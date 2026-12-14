@@ -1,0 +1,27 @@
+{
+  "conditions": {
+    "bleeding_minor":    {"category": "bleed",    "score_weight": 4,  "pain_weight": 1, "requires_rear": false, "blocks_revive": false, "field_treatable": true,  "procedure": null},
+    "bleeding_moderate": {"category": "bleed",    "score_weight": 8,  "pain_weight": 1, "requires_rear": false, "blocks_revive": false, "field_treatable": true,  "procedure": null},
+    "bleeding_severe":   {"category": "bleed",    "score_weight": 14, "pain_weight": 2, "requires_rear": false, "blocks_revive": false, "field_treatable": true,  "procedure": null},
+    "fracture":         {"category": "limb",     "score_weight": 7,  "pain_weight": 2, "requires_rear": false, "blocks_revive": false, "field_treatable": true,  "procedure": "fracture_repair", "note": "splint stops effects in the field; only surgery repairs"},
+    "internal_bleeding": {"category": "critical", "score_weight": 18, "pain_weight": 2, "requires_rear": true,  "blocks_revive": true,  "field_treatable": false, "procedure": "ib_repair"},
+    "organ_heart":       {"category": "organ",    "score_weight": 26, "pain_weight": 3, "requires_rear": true,  "blocks_revive": true,  "field_treatable": false, "procedure": "organ_repair", "symptoms": "oxy damage + unrevivable while untreated"},
+    "organ_lung":        {"category": "organ",    "score_weight": 22, "pain_weight": 2, "requires_rear": true,  "blocks_revive": true,  "field_treatable": false, "procedure": "organ_repair", "symptoms": "oxygen death spiral"},
+    "organ_liver":       {"category": "organ",    "score_weight": 16, "pain_weight": 2, "requires_rear": true,  "blocks_revive": true,  "field_treatable": false, "procedure": "organ_repair", "symptoms": "toxin buildup"},
+    "organ_kidney":      {"category": "organ",    "score_weight": 14, "pain_weight": 2, "requires_rear": true,  "blocks_revive": true,  "field_treatable": false, "procedure": "organ_repair", "symptoms": "toxin buildup"},
+    "organ_brain":       {"category": "organ",    "score_weight": 24, "pain_weight": 3, "requires_rear": true,  "blocks_revive": true,  "field_treatable": false, "procedure": "organ_repair"},
+    "organ_eyes":        {"category": "organ",    "score_weight": 8,  "pain_weight": 1, "requires_rear": true,  "blocks_revive": false, "field_treatable": false, "procedure": "organ_repair", "symptoms": "blindness"},
+    "eschar":           {"category": "burn",     "score_weight": 14, "pain_weight": 2, "requires_rear": true,  "blocks_revive": true,  "field_treatable": false, "procedure": "eschar_debridement", "note": "chems alone cannot heal; needs debridement"},
+    "shrapnel":         {"category": "embedded", "score_weight": 5,  "pain_weight": 1, "requires_rear": false, "blocks_revive": false, "field_treatable": true,  "procedure": "shrapnel_removal", "note": "yankable in the field (rough) or surgically removed"},
+    "toxin_od":          {"category": "overdose", "score_weight": 10, "pain_weight": 1, "requires_rear": true,  "blocks_revive": true,  "field_treatable": false, "procedure": "dialysis", "note": "drug overdose; dosage history visible on the scanner; OD treatment is doctor-tier"}
+  },
+  "roll_rules": {
+    "bleeding_chance_by_wound_tier": {"minor": 0.08, "moderate": 0.55, "critical": 0.90},
+    "bleeding_condition_by_wound_tier": {"minor": "bleeding_minor", "moderate": "bleeding_moderate", "critical": "bleeding_severe"},
+    "fracture": {"min_brute_damage": 25, "regions": ["arm_l", "arm_r", "leg_l", "leg_r"], "chance_per_eligible_wound": 0.6},
+    "internal_bleeding": {"regions": ["chest", "groin"], "chance_per_critical_brute": 0.35},
+    "organ_damage": {"chance_per_critical_brute": 0.45, "by_region": {"head": ["organ_brain", "organ_eyes"], "chest": ["organ_heart", "organ_lung"], "groin": ["organ_liver", "organ_kidney"]}},
+    "eschar": {"chance_per_critical_burn": 0.5},
+    "shrapnel": {"chance_per_blast_wound": 0.4}
+  }
+}

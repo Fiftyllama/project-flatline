@@ -1,0 +1,15 @@
+{
+  "regions": {"head": 0.10, "chest": 0.28, "groin": 0.10, "arm_l": 0.13, "arm_r": 0.13, "leg_l": 0.13, "leg_r": 0.13},
+  "wound_tiers": {
+    "minor":    {"damage_range": [5, 15],  "stabilize_cost_min": 0.3, "pain_weight": 0.5},
+    "moderate": {"damage_range": [15, 35], "stabilize_cost_min": 0.8, "pain_weight": 1.5},
+    "critical": {"damage_range": [35, 70], "stabilize_cost_min": 1.5, "pain_weight": 3.0}
+  },
+  "severity_classes": {
+    "light":        {"wound_count": [1, 2], "tier_weights": {"minor": 0.85, "moderate": 0.15, "critical": 0.00}},
+    "moderate":     {"wound_count": [2, 3], "tier_weights": {"minor": 0.35, "moderate": 0.55, "critical": 0.10}},
+    "severe":       {"wound_count": [3, 5], "tier_weights": {"minor": 0.15, "moderate": 0.45, "critical": 0.40}},
+    "catastrophic": {"wound_count": [4, 7], "tier_weights": {"minor": 0.05, "moderate": 0.25, "critical": 0.70}}
+  },
+  "notes": "damage cascade: wounds -> condition rolls -> bleed drains blood volume -> arrest at arrest_blood_ml -> revival window; per-limb damage over 7 regions"
+}

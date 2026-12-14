@@ -1,0 +1,23 @@
+{
+  "engagement_types": {
+    "skirmish": {
+      "interval_min": [8, 18],
+      "casualty_counts": {"0": 0.30, "1": 0.50, "2": 0.20},
+      "severity_mix": {"light": 0.45, "moderate": 0.35, "severe": 0.15, "catastrophic": 0.04, "lost": 0.01},
+      "wound_source_weights": {"brute": 0.80, "burn": 0.20}
+    },
+    "assault": {
+      "interval_min": [5, 10],
+      "casualty_counts": {"1": 0.25, "2": 0.35, "3": 0.25, "4": 0.15},
+      "severity_mix": {"light": 0.22, "moderate": 0.30, "severe": 0.32, "catastrophic": 0.13, "lost": 0.03},
+      "wound_source_weights": {"brute": 0.65, "burn": 0.25, "blast": 0.10}
+    },
+    "barrage": {
+      "one_shot": true,
+      "duration_min": 2.0,
+      "casualty_range": [10, 16],
+      "severity_mix": {"light": 0.10, "moderate": 0.22, "severe": 0.36, "catastrophic": 0.26, "lost": 0.06},
+      "wound_source_weights": {"blast": 0.60, "brute": 0.30, "burn": 0.10}
+    }
+  }
+}

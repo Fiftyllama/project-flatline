@@ -1,0 +1,32 @@
+{
+  "scenarios": {
+    "baseline_skirmish": {
+      "round_min": 120, "force_size": 40, "corpsmen": 4, "doctors": 1, "revival_window_min": 15,
+      "schedule": [{"type": "stream", "engagement": "skirmish", "from_min": 5, "until_min": 115}]
+    },
+    "mci_single": {
+      "round_min": 120, "force_size": 40, "corpsmen": 4, "doctors": 2, "revival_window_min": 15,
+      "schedule": [
+        {"type": "stream", "engagement": "skirmish", "from_min": 5, "until_min": 115},
+        {"type": "event", "engagement": "barrage", "at_min": 45}
+      ]
+    },
+    "mci_double": {
+      "round_min": 150, "force_size": 40, "corpsmen": 4, "doctors": 2, "revival_window_min": 15,
+      "schedule": [
+        {"type": "stream", "engagement": "skirmish", "from_min": 5, "until_min": 145},
+        {"type": "event", "engagement": "barrage", "at_min": 40},
+        {"type": "event", "engagement": "barrage", "at_min": 85}
+      ]
+    },
+    "sustained_grind": {
+      "round_min": 180, "force_size": 40, "corpsmen": 4, "doctors": 2, "revival_window_min": 15,
+      "schedule": [{"type": "stream", "engagement": "assault", "from_min": 5, "until_min": 175}]
+    }
+  },
+  "sweep": {
+    "revival_window_min": [5, 15, 30],
+    "doctors": [1, 2, 3],
+    "seeds": 5
+  }
+}

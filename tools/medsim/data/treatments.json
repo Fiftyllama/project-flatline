@@ -1,0 +1,21 @@
+{
+  "actions": {
+    "gauze":              {"tier": 1, "time_min": 1.5, "effect": "stop minor bleed slowly", "supply": ["gauze"]},
+    "adv_trauma_kit":     {"tier": 2, "time_min": 2.0, "effect": "stop bleed", "supply": ["adv_trauma_kit"]},
+    "splint":             {"tier": 2, "time_min": 1.0, "effect": "splint fracture (stops effects, not a cure)", "supply": ["splint"]},
+    "iv":                 {"tier": 2, "time_min": 1.0, "effect": "restore blood volume", "supply": ["iv_kit", "blood_bag"]},
+    "cpr":                {"tier": 1, "time_min": 0.0, "effect": "hold window decay during treatment + one-time extension", "supply": []},
+    "stasis_bag":         {"tier": 2, "time_min": 1.0, "effect": "pause bleed & chem metabolism during transport", "supply": ["stasis_bag"]},
+    "defib":              {"tier": 2, "time_min": 1.5, "effect": "revive attempt; each shock damages the heart 2", "supply": ["defib_charge"]},
+    "yank_shrapnel":      {"tier": 1, "time_min": 1.0, "effect": "remove embedded object in the field (rough)", "supply": []},
+    "health_analyzer_scan": {"tier": 2, "time_min": 0.5, "effect": "wound picture + dosage history readout", "supply": []}
+  },
+  "stabilize": {
+    "base_time_min": 1.0,
+    "per_wound_cost": "from wounds.json wound_tiers stabilize_cost_min",
+    "fracture_splint_add_min": 0.5,
+    "shrapnel_yank_add_min": 1.0
+  },
+  "bag_time_min": 2.5,
+  "field_revive": {"time_min": 6.0, "note": "T2 corpsman defib on a low-difficulty arrest, at the frontline"}
+}

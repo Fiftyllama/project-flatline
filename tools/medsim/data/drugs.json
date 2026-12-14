@@ -1,0 +1,24 @@
+{
+  "drugs": {
+    "painstop":     {"name": "Pain-Stop autoinjector",        "tier": 1, "od_threshold": 3, "od_condition": "toxin_od"},
+    "firstaid_mix": {"name": "First-Aid autoinjector",         "tier": 1, "od_threshold": 3, "od_condition": "toxin_od"},
+    "tramadol_x":   {"name": "Toradol-S (analgesic)",          "tier": 2, "od_threshold": 4, "od_condition": "toxin_od"},
+    "bicaridine_x": {"name": "Bikaridin (brute healer)",       "tier": 2, "od_threshold": 5, "od_condition": "toxin_od"},
+    "kelotane_x":   {"name": "Kelotan (burn healer)",          "tier": 2, "od_threshold": 5, "od_condition": "toxin_od"},
+    "epinephrine_x": {"name": "Adrenalin-Plus (revive booster)", "tier": 2, "od_threshold": 2, "od_condition": "toxin_od", "note": "heart strain above threshold"},
+    "peridaxon_x":  {"name": "Peridakson (organ symptom blocker)", "tier": 2, "od_threshold": 3, "od_condition": "toxin_od"},
+    "dylovene_x":   {"name": "Dyloven (antitoxin)",            "tier": 2, "od_threshold": 4, "od_condition": "toxin_od"}
+  },
+  "admin_plans_by_severity": {
+    "light": [],
+    "moderate": ["firstaid_mix"],
+    "severe": ["firstaid_mix", "tramadol_x", "epinephrine_x"],
+    "catastrophic": ["firstaid_mix", "tramadol_x", "epinephrine_x", "peridaxon_x"]
+  },
+  "self_medication": {
+    "drug": "painstop",
+    "chance_by_severity": {"light": 0.10, "moderate": 0.25, "severe": 0.35, "catastrophic": 0.20},
+    "extra_doses_range": [1, 4]
+  },
+  "od_note": "crossing a threshold creates NEW problems (toxin damage / heart strain); dosage history is visible on the scanner; OD treatment is doctor-tier dialysis"
+}

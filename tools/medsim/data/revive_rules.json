@@ -1,0 +1,15 @@
+{
+  "score": {
+    "damage_weight": 0.15,
+    "pain_weight": 1.0,
+    "note": "wound-picture totality (all accumulated wounds + conditions + pain) -> difficulty score; the revival-window length is an INDEPENDENT global dial"
+  },
+  "field_revive": {"max_score": 22, "time_min": 6.0, "tier": 2},
+  "rear_revive": {"tier": 3, "base_time_min": 5.0, "per_condition": "procedure of each revive-blocking condition, from surgeries.json"},
+  "window_rules": {
+    "reset_on_revive": true,
+    "cpr_extension_min": 2.0,
+    "hold_factor_active_treatment": 0.25,
+    "note": "active hands-on treatment (CPR/life support) slows window decay to hold_factor; window fully resets on each successful revive"
+  }
+}
