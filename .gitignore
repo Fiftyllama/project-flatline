@@ -1,0 +1,31 @@
+# Engine (updated after ADR-001)
+# --- Unreal ---
+/Content/Collections/
+/*.sln
+/Binaries/
+/DerivedDataCache/
+/Saved/
+/Intermediate/
+/.vs/
+# --- Unity ---
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/*.unitypackage
+/Unity.asset
+# --- Godot ---
+/.godot/
+*.import
+# --- Python tools ---
+__pycache__/
+.venv/
+venv/
+*.pyc
+# --- General ---
+Thumbs.db
+.DS_Store
+*.log
