@@ -1,64 +1,62 @@
-[gd_scene load_steps=7 format=3 uid="uid://bflatline_main"]
+[gd_scene format=3 uid="uid://bs14wuause0df"]
 
-[ext_resource type="Script" path="res://scripts/player.gd" id="1"]
-[ext_resource type="Script" path="res://scripts/main.gd" id="2"]
-[ext_resource type="Script" path="res://scripts/weapon.gd" id="3"]
+[ext_resource type="Script" uid="uid://d32e41bhjgvly" path="res://scripts/player.gd" id="1"]
+[ext_resource type="Script" uid="uid://br6hglbr88g4i" path="res://scripts/main.gd" id="2"]
+[ext_resource type="Script" uid="uid://ca4x8icrqccyu" path="res://scripts/weapon.gd" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/mannequin.tscn" id="4"]
 
 [sub_resource type="BoxShape3D" id="BoxShape3D_floor"]
 size = Vector3(120, 1, 120)
-
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
-radius = 0.4
-height = 1.8
 
 [sub_resource type="Environment" id="Env"]
 background_mode = 1
 background_color = Color(0.35, 0.42, 0.5, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.6, 0.65, 0.7, 1)
-ambient_light_energy = 1.0
 tonemap_mode = 2
 
-[node name="Main" type="Node3D"]
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.4
+height = 1.8
+
+[node name="Main" type="Node3D" unique_id=252179805]
 script = ExtResource("2")
 
-[node name="Floor" type="StaticBody3D" parent="."]
+[node name="Floor" type="StaticBody3D" parent="." unique_id=155926026]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 
-[node name="FloorShape" type="CollisionShape3D" parent="Floor"]
+[node name="FloorShape" type="CollisionShape3D" parent="Floor" unique_id=1374926658]
 shape = SubResource("BoxShape3D_floor")
 
-[node name="FloorMesh" type="CSGBox3D" parent="Floor"]
+[node name="FloorMesh" type="CSGBox3D" parent="Floor" unique_id=552472012]
 size = Vector3(120, 1, 120)
 
-[node name="Sun" type="DirectionalLight3D" parent="."]
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=742807096]
 transform = Transform3D(1, 0, 0, 0, 0.707107, 0.707107, 0, -0.707107, 0.707107, 0, 30, 0)
 shadow_enabled = true
 
-[node name="WorldEnv" type="WorldEnvironment" parent="."]
+[node name="WorldEnv" type="WorldEnvironment" parent="." unique_id=2115982319]
 environment = SubResource("Env")
 
-[node name="Player" type="CharacterBody3D" parent="."]
+[node name="Player" type="CharacterBody3D" parent="." unique_id=484374840]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2, 6)
 script = ExtResource("1")
 
-[node name="Body" type="CollisionShape3D" parent="Player"]
+[node name="Body" type="CollisionShape3D" parent="Player" unique_id=2129781945]
 shape = SubResource("CapsuleShape3D_body")
 
-[node name="Camera" type="Camera3D" parent="Player"]
+[node name="Camera" type="Camera3D" parent="Player" unique_id=2001807849]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
 
-[node name="Weapon" type="Node3D" parent="Player"]
+[node name="Weapon" type="Node3D" parent="Player" unique_id=890880839]
 script = ExtResource("3")
 
-[node name="Mannequin" parent="." instance=ExtResource("4")]
+[node name="Mannequin" parent="." unique_id=1158733116 instance=ExtResource("4")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 3, 1, -4)
 
-[node name="HUD" type="CanvasLayer" parent="."]
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1929359064]
 
-[node name="Status" type="Label" parent="HUD"]
-anchors_preset = 0
+[node name="Status" type="Label" parent="HUD" unique_id=380477672]
 offset_left = 12.0
 offset_top = 12.0
 offset_right = 900.0

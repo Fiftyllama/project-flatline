@@ -22,9 +22,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _physics_process(delta: float) -> void:
-	var dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-	velocity.x = dir.x * SPEED
-	velocity.z = dir.y * SPEED
+	# camera-relative movement: project camera basis onto the ground plane
+	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	var fwd := -cam.global_transform.basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var right := cam.global_transform.basis.x
+	right.y = 0.0
+	right = right.normalized()
+	var dir := (fwd * -input.y + right * input.x) * SPEED
+	velocity.x = dir.x
+	velocity.z = dir.z
 	if not is_on_floor():
 		velocity.y -= 9.8 * delta
 	move_and_slide()
