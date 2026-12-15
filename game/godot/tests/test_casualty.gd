@@ -32,7 +32,8 @@ func _initialize() -> void:
 	check("mannequin scene loads", scene != null)
 	var m = scene.instantiate()
 	root.add_child(m)
-	_inject_tables(m)  # AFTER add_child: @onready grabs (empty) autoloads first, we overwrite
+	_inject_tables(m)  # -s mode has no autoloads; feed the canonical tables directly
+	m._setup_visuals()  # -s mode never fires _ready; init visuals manually
 
 	# --- basic hit + region damage ---
 	m.take_hit("leg_r", 30.0)
@@ -52,6 +53,7 @@ func _initialize() -> void:
 		m.take_hit("chest", 30.0)
 		hits += 1
 	check("casualty went down", m.state == m.State.DOWNED)
+	check("visual: downed plays Lie_Down", m.current_anim() == "Lie_Down")
 	check("window started at 15 min", approx(m.window_remaining_min(), 15.0))
 	var wound_count: int = m.wounds.size()
 
@@ -59,11 +61,13 @@ func _initialize() -> void:
 	m.treated = true
 	m.tick(60.0)  # one minute hands-on -> 15s of window used = 0.25 min
 	check("treated decay = 0.25 min", approx(m.window_remaining_min(), 15.0 - 0.25))
+	check("blood pool grew with bleeding", m.blood_pool != null and m.blood_pool.radius > 0.02)
 	m.treated = false
 
 	# --- window expiry -> DEAD ---
 	m.tick(15.0 * 60.0 + 1.0)
 	check("window expired -> DEAD", m.state == m.State.DEAD)
+	check("visual: dead plays Death_A", m.current_anim() == "Death_A")
 	m.take_hit("leg_l", 10.0)
 	check("dead ignores further hits", m.wounds.size() == wound_count)
 
@@ -71,6 +75,7 @@ func _initialize() -> void:
 	var m2 = scene.instantiate()
 	root.add_child(m2)
 	_inject_tables(m2)
+	m2._setup_visuals()
 	var h2 := 0
 	while m2.state == m2.State.CONSCIOUS and h2 < 40:
 		m2.take_hit("chest", 30.0)
@@ -80,6 +85,7 @@ func _initialize() -> void:
 	m2.tick(5.0 * 60.0)  # five minutes pass
 	m2.revive()
 	check("revived -> CONSCIOUS", m2.state == m2.State.CONSCIOUS)
+	check("visual: revive plays Lie_StandUp", m2.current_anim() == "Lie_StandUp")
 	check("window fully reset on revive", approx(m2.window_remaining_min(), 15.0))
 	check("wounds persist through revive (wound picture carries)", m2.wounds.size() == w_count)
 	m2.take_hit("chest", 30.0)  # goes down again almost immediately

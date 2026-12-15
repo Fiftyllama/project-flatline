@@ -1,7 +1,7 @@
 [gd_scene load_steps=10 format=3 uid="uid://bflatline_mannequin"]
 
 [ext_resource type="Script" path="res://scripts/casualty.gd" id="1"]
-[ext_resource type="PackedScene" path="res://assets/characters/base_characters/Superhero_Male_FullBody.gltf" id="5"]
+[ext_resource type="PackedScene" path="res://assets/characters/kaykit/Knight.fbx" id="5"]
 
 [sub_resource type="BoxShape3D" id="s_head"]
 size = Vector3(0.32, 0.32, 0.32)
