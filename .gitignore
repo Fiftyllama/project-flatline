@@ -31,3 +31,8 @@ Thumbs.db
 *.log
 
 __pycache__/
+
+# Godot
+/game/godot/.godot/
+*.translation
+tools/bin/
