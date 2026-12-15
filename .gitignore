@@ -37,3 +37,6 @@ __pycache__/
 *.translation
 tools/bin/
 *.tmp
+
+# raw asset source zips
+/game/godot/assets/characters/_src/
