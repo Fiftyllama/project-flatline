@@ -1,4 +1,4 @@
-[gd_scene load_steps=10 format=3 uid="uid://bflatline_mannequin"]
+[gd_scene load_steps=16 format=3 uid="uid://bflatline_mannequin"]
 
 [ext_resource type="Script" path="res://scripts/casualty.gd" id="1"]
 [ext_resource type="PackedScene" path="res://assets/characters/kaykit/Knight.fbx" id="5"]
@@ -13,6 +13,18 @@ size = Vector3(0.5, 0.2, 0.3)
 size = Vector3(0.15, 0.6, 0.15)
 [sub_resource type="BoxShape3D" id="s_leg"]
 size = Vector3(0.18, 0.7, 0.18)
+[sub_resource type="BoxShape3D" id="s_heart"]
+size = Vector3(0.14, 0.16, 0.14)
+[sub_resource type="BoxShape3D" id="s_liver"]
+size = Vector3(0.2, 0.2, 0.15)
+[sub_resource type="BoxShape3D" id="s_lung"]
+size = Vector3(0.16, 0.3, 0.15)
+[sub_resource type="BoxShape3D" id="s_brain"]
+size = Vector3(0.2, 0.18, 0.24)
+[sub_resource type="BoxShape3D" id="s_eyes"]
+size = Vector3(0.16, 0.06, 0.08)
+[sub_resource type="BoxShape3D" id="s_ears"]
+size = Vector3(0.05, 0.08, 0.1)
 
 [node name="Mannequin" type="StaticBody3D"]
 script = ExtResource("1")
@@ -60,3 +72,45 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.44, 0)
 
 [node name="LegRShape" type="CollisionShape3D" parent="LegR"]
 shape = SubResource("s_leg")
+
+[node name="Heart" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.3, 0)
+
+[node name="HeartShape" type="CollisionShape3D" parent="Heart"]
+shape = SubResource("s_heart")
+
+[node name="Liver" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 1.05, 0)
+
+[node name="LiverShape" type="CollisionShape3D" parent="Liver"]
+shape = SubResource("s_liver")
+
+[node name="LungL" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.12, 1.35, 0)
+
+[node name="LungLShape" type="CollisionShape3D" parent="LungL"]
+shape = SubResource("s_lung")
+
+[node name="LungR" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 1.35, 0)
+
+[node name="LungRShape" type="CollisionShape3D" parent="LungR"]
+shape = SubResource("s_lung")
+
+[node name="Brain" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.72, 0)
+
+[node name="BrainShape" type="CollisionShape3D" parent="Brain"]
+shape = SubResource("s_brain")
+
+[node name="Eyes" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.76, 0.13)
+
+[node name="EyesShape" type="CollisionShape3D" parent="Eyes"]
+shape = SubResource("s_eyes")
+
+[node name="Ears" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.72, 0)
+
+[node name="EarsShape" type="CollisionShape3D" parent="Ears"]
+shape = SubResource("s_ears")

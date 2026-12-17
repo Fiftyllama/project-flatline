@@ -1,0 +1,16 @@
+{
+  "_doc": "Simple A/B/AB/O ± blood ruleset per medical-system-v1.md §1.1 — compatible transfusion restores blood; incompatible causes toxin damage.",
+  "types": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
+  "compatibility": {
+    "A+":  ["A+", "A-", "O+", "O-"],
+    "A-":  ["A-", "O-"],
+    "B+":  ["B+", "B-", "O+", "O-"],
+    "B-":  ["B-", "O-"],
+    "AB+": ["A+", "A-", "B+", "B-", "AB+", "AB-", "O+", "O-"],
+    "AB-": ["A-", "B-", "AB-", "O-"],
+    "O+":  ["O+", "O-"],
+    "O-":  ["O-"]
+  },
+  "incompatible_tox_per_100ml": 8.0,
+  "transfusion_rate_ml_min": 200.0
+}

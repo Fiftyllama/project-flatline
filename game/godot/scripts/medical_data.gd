@@ -12,6 +12,8 @@ var treatments: Dictionary = {}
 var surgeries: Dictionary = {}
 var revive_rules: Dictionary = {}
 var physiology: Dictionary = {}
+var organs: Dictionary = {}
+var blood_types: Dictionary = {}
 var engagements: Dictionary = {}
 
 func _ready() -> void:
@@ -19,7 +21,8 @@ func _ready() -> void:
 
 func load_all() -> void:
 	for tbl in ["wounds", "drugs", "conditions", "treatments",
-				"surgeries", "revive_rules", "physiology", "engagements"]:
+				"surgeries", "revive_rules", "physiology", "organs",
+				"blood_types", "engagements"]:
 		var data := _load_table(tbl)
 		if data == null:
 			push_error("MedicalData: failed to load table '%s'" % tbl)
