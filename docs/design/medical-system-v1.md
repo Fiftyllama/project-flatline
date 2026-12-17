@@ -27,10 +27,18 @@ General rules:
 - **Critical damage destroys an organ's function.** Function can be lost without the organ
   being "gone" — and the door stays open for surgical repair of destroyed organs, including
   the brain (see §2.5 — this is why brain death is special-cased, not impossible-by-rule).
-- Organ damage sources (RATIFIED): **penetrating damage** (knives, bullets, shrapnel-class)
-  that physically reaches an organ's hitbox damages that organ. Architectural consequence:
-  organs need real hitboxes INSIDE the body volumes — hitscan/penetration must pass through
-  the outer body and register on internal organ volumes (layered hit detection).
+- Organ damage sources (RATIFIED): **two channels**
+  1. **Physical:** penetrating damage (knives, bullets, shrapnel-class) that physically
+     reaches an organ's hitbox damages that organ. Architectural consequence: organs need
+     real hitboxes INSIDE the body volumes — hitscan/penetration must pass through the outer
+     body and register on internal organ volumes (layered hit detection).
+  2. **Pharmacological:** overdose effects can damage organs, and some drugs may damage
+     specific organs even within safe dosage. Additionally (OPEN DOOR, NOT V1): **drug-drug
+     interactions** — drug A safe alone, drug B safe alone, combined → organ damage (specific
+     or all organs). V1 will NOT implement interactions, but the chem/organ architecture must
+     not preclude them: drug effects as declarative data keyed by organ, and combination rules
+     as a future lookup table, not conditional spaghetti. (Pillar 0 ruling — "open for, not
+     necessarily in V1".)
   Explosive/concussive sources for eyes/ears remain a likely later addition (tuning detail,
   not ratified).
 
