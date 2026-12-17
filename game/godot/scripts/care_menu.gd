@@ -5,7 +5,11 @@ extends CanvasLayer
 @onready var kit = get_node("../Pack")
 var patient
 var targets := VBoxContainer.new()
-var exam := VBoxContainer.new()
+var exam := HBoxContainer.new()
+var region_filter := ""
+var regions := {}
+var matches: Array[int] = []
+const LIMBS := {"arm_l":"Left arm","arm_r":"Right arm","leg_l":"Left leg","leg_r":"Right leg"}
 var me: Button
 var nearby: Button
 var back: Button
@@ -56,25 +60,67 @@ func _ready() -> void:
 	me = _button(targets,"Self","Self",_select.bind(player))
 	nearby = _button(targets,"Nearby","Mannequin",_select.bind(mannequin))
 	_label(targets,"Arrows / D-pad    •    Enter / A    •    M to close",17)
-	exam.custom_minimum_size.x = 660
-	heading = _label(exam,"",30)
-	status = _label(exam,"")
-	exam.add_child(pager)
+	exam.add_theme_constant_override("separation",40)
+	var diagram := Control.new()
+	diagram.name = "Diagram"
+	diagram.custom_minimum_size = Vector2(264,516)
+	diagram.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	exam.add_child(diagram)
+	# Front view: the patient's right is on the viewer's left.
+	_region_button(diagram,"head","Head",Rect2(94,0,76,70))
+	_region_button(diagram,"arm_r","R\narm",Rect2(0,78,60,194))
+	_region_button(diagram,"chest","Chest",Rect2(68,78,128,110))
+	_region_button(diagram,"arm_l","L\narm",Rect2(204,78,60,194))
+	_region_button(diagram,"groin","Groin",Rect2(68,196,128,62))
+	_region_button(diagram,"leg_r","R leg",Rect2(60,266,68,182))
+	_region_button(diagram,"leg_l","L leg",Rect2(136,266,68,182))
+	_region_button(diagram,"","All wounds",Rect2(0,470,264,46))
+	for leg in [regions.leg_l,regions.leg_r]:
+		leg.focus_neighbor_top = leg.get_path_to(regions.groin)
+	var details := VBoxContainer.new()
+	details.custom_minimum_size.x = 700
+	details.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	details.add_theme_constant_override("separation",14)
+	exam.add_child(details)
+	heading = _label(details,"",30)
+	status = _label(details,"")
+	details.add_child(pager)
 	var prev := _button(pager,"Previous","<   Previous wound",_step.bind(-1))
 	next = _button(pager,"Next","Next wound   >",_step.bind(1))
 	prev.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	next.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cue = _label(exam,"",22)
+	cue = _label(details,"",22)
 	cue.name = "Cue"
 	cue.modulate = Color("f8d395")
-	scan = _label(exam,"")
+	scan = _label(details,"")
 	scan.name = "Scan"
 	scan.modulate = Color("93e8dd")
-	packing = _button(exam,"Packing","",_apply.bind("packing"))
-	dress = _button(exam,"Dress","",_apply.bind("dressing"))
-	tq = _button(exam,"Tourniquet","",_apply.bind("tourniquet"))
-	revive = _button(exam,"Revive","Revive",_apply.bind("revive"))
-	back = _button(exam,"Back","Change patient",_choose)
+	packing = _button(details,"Packing","",_apply.bind("packing"))
+	dress = _button(details,"Dress","",_apply.bind("dressing"))
+	tq = _button(details,"Tourniquet","",_apply.bind("tourniquet"))
+	revive = _button(details,"Revive","Revive",_apply.bind("revive"))
+	back = _button(details,"Back","Change patient",_choose)
+
+func _region_button(parent:Control, region:String, title:String, rect:Rect2) -> void:
+	var id := "AllWounds" if region.is_empty() else "Region_" + region
+	var button := _button(parent,id,title,_filter.bind(region))
+	button.position = rect.position
+	button.size = rect.size
+	button.toggle_mode = true
+	button.add_theme_color_override("font_pressed_color",Color("93e8dd"))
+	regions[region] = button
+
+func _filter(region:String) -> void:
+	if not patient: return
+	region_filter = region
+	index = 0
+	for button in [pager.get_child(0),packing,dress,tq,revive,back]:
+		button.focus_neighbor_left = button.get_path_to(regions[region])
+	_refresh()
+	if region != "" and matches.is_empty():
+		regions[region].grab_focus()
+	else:
+		_focus_action()
 
 func set_open(open:bool) -> void:
 	visible = open
@@ -110,9 +156,7 @@ func _select(actor:Node3D) -> void:
 	patient = actor
 	targets.hide()
 	exam.show()
-	index = 0
-	_refresh()
-	_focus_action()
+	_filter("")
 
 func _focus_action() -> void:
 	for button in [packing,dress,revive,next,back]:
@@ -121,13 +165,23 @@ func _focus_action() -> void:
 			return
 
 func _step(direction:int) -> void:
-	if not patient or patient.ph.wounds.is_empty(): return
-	index = posmod(index + direction,patient.ph.wounds.size())
+	if not patient or matches.is_empty(): return
+	index = posmod(index + direction,matches.size())
 	_refresh()
 
 func _refresh() -> void:
 	var ph = patient.ph
-	var count:int = ph.wounds.size()
+	matches.clear()
+	var wounded := {}
+	for i in ph.wounds.size():
+		var key:String = ph.wounds[i].region
+		wounded[key] = true
+		if region_filter.is_empty() or key == region_filter: matches.append(i)
+	for key in regions:
+		var button:Button = regions[key]
+		button.set_pressed_no_signal(key == region_filter)
+		button.self_modulate = Color("f8d395") if wounded.has(key) else Color.WHITE
+	var count := matches.size()
 	index = clampi(index,0,maxi(0,count-1))
 	heading.text = "02    /    Examine    •    " + ("Self" if patient == player else "Mannequin")
 	status.text = "Unresponsive" if ph.oxygen_band() == 3 else "Responsive"
@@ -144,9 +198,10 @@ func _refresh() -> void:
 		dress.hide()
 		tq.hide()
 		cue.text = "No visible wounds"
+		if region_filter != "": cue.text += "    /    " + LIMBS.get(region_filter,region_filter.capitalize())
 		return
-	var w:Dictionary = ph.wounds[index]
-	var region:String = {"arm_l":"Left arm","arm_r":"Right arm","leg_l":"Left leg","leg_r":"Right leg"}.get(w.region,String(w.region).capitalize())
+	var w:Dictionary = ph.wounds[matches[index]]
+	var region:String = LIMBS.get(w.region,String(w.region).capitalize())
 	var deep:bool = w.needs_pack and not w.packed
 	var sign := "Burn" if w.type == "burn" else "Open wound"
 	if deep: sign = "Deep wound"
@@ -156,7 +211,7 @@ func _refresh() -> void:
 	if scan.visible: scan.text += "\n%s    /    %s    /    %.1f damage" % [w.type,w.tier,w.damage]
 	var alive:bool = ph.state != ph.State.DEAD
 	var applied:bool = ph.tourniquets.has(w.region)
-	var limb:bool = w.region in ["arm_l","arm_r","leg_l","leg_r"]
+	var limb:bool = w.region in LIMBS
 	var supply:int = kit.count_item("tourniquet")
 	tq.visible = alive and limb and (applied or (not w.dressed and supply > 0))
 	tq.text = "Remove tourniquet" if applied else "Apply tourniquet    × %d" % supply
@@ -183,15 +238,18 @@ func _apply(item:String) -> void:
 	if ph.state == ph.State.DEAD: return
 	if item == "revive":
 		ph.revive()
-	elif index < ph.wounds.size():
-		var region:String = ph.wounds[index].region
+	elif index < matches.size():
+		var wound_index := matches[index]
+		if wound_index >= ph.wounds.size(): return
+		var region:String = ph.wounds[wound_index].region
+		if region_filter != "" and region_filter != region: return
 		if item == "tourniquet" and ph.tourniquets.has(region):
 			ph.toggle_tourniquet(region)
 		elif kit.count_item(item) > 0:
 			var accepted := false
 			match item:
-				"packing": accepted = ph.pack_wound(index)
-				"dressing": accepted = ph.dress_wound(index)
+				"packing": accepted = ph.pack_wound(wound_index)
+				"dressing": accepted = ph.dress_wound(wound_index)
 				"tourniquet":
 					ph.toggle_tourniquet(region)
 					accepted = ph.tourniquets.has(region)

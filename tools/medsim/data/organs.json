@@ -10,7 +10,9 @@
       "on_destroyed": "true_death",
       "on_damaged_effects": [
         "input_warp"
-      ]
+      ],
+      "profile_hits": 2,
+      "demand_multiplier": 2
     },
     "heart": {
       "hitbox_regions": [
@@ -18,13 +20,14 @@
       ],
       "damaged_at": 40,
       "destroyed_at": 80,
-      "oxy_rate_damaged_per_min": 6.0,
+      "oxy_rate_damaged_per_min": 1200,
       "oxy_rate_destroyed_per_min": 1200.0,
       "treatment_effectiveness_damaged": 0.7,
-      "defib_shock_damage": 12
+      "defib_shock_damage": 12,
+      "profile_hits": 2
     },
     "lungs": {
-      "is_set": true,
+      "is_set": false,
       "slots": [
         "lung_l",
         "lung_r"
@@ -34,9 +37,8 @@
       ],
       "damaged_at": 40,
       "destroyed_at": 80,
-      "oxy_rate_per_damaged_slot_per_min": 60,
-      "oxy_rate_set_destroyed_per_min": 720,
-      "oxy_rate_per_destroyed_slot_per_min": 120
+      "profile_hits": 2,
+      "damaged_output": 0.5
     },
     "liver": {
       "hitbox_regions": [
@@ -45,7 +47,8 @@
       "damaged_at": 40,
       "destroyed_at": 80,
       "tox_filter_per_min": 3.0,
-      "tox_rate_destroyed_per_min": 10.0
+      "tox_rate_destroyed_per_min": 10.0,
+      "profile_hits": 4
     },
     "eyes": {
       "hitbox_regions": [

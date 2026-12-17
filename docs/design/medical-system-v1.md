@@ -42,13 +42,8 @@ General rules:
   Explosive/concussive sources for eyes/ears remain a likely later addition (tuning detail,
   not ratified).
 
-### 2.1 Lungs (RATIFIED — treated as a SET for simplicity, not individually)
-- **Set damaged (one of two):** causes oxygen damage at half the rate of full failure —
-  survivable, degraded.
-- **Set destroyed (both):** oxygen damage at a rate that is *effectively untreatable with
-  medicine* — medicine still works mechanically, but the oxy damage accrues faster than any
-  but the most optimal treatment can counter. Design intent: full lung destruction is a dying
-  patient you can only slow down; the fix is surgical/structural.
+### 2.1 Independent lungs (playtest ruling)
+Each lung supplies one healthy brain's baseline demand. One registered organ hit halves its output, a second disables that lung. One remaining healthy lung exactly balances a healthy brain at full blood volume, with no stamina or OXY recovery surplus. The other lung is independent. A damaged brain consumes double its usual amount after one hit; a second destroys it. The liver fails on the fourth direct hit. Prior toxin damage still counts. These staged effects supersede ammo-specific internal values for these organs; they do not change surface wounds.
 
 ### 2.2 Liver
 - **Healthy:** passively filters toxin damage at a low rate (the body's own detox).
@@ -57,7 +52,8 @@ General rules:
 - Design note: this makes the liver the silent killer — tox accumulates invisibly and the
   patient degrades without obvious trauma. Scanner-relevant.
 
-### 2.3 Heart (RATIFIED — proposal accepted, plus defib ruling)
+### 2.3 Heart
+- First direct heart injury should produce delirium in seconds. Prototype: approximately eight seconds at baseline, no support. A second hit destroying it is provisional.
 - **Damaged:** impaired circulation → accelerated oxygen damage, reduced treatment effectiveness.
 - **Destroyed:** cardiac arrest — the defib's target state. Defib shocks damage the heart
   (careless revival creates worse patients — CM's heartbreak loop, kept deliberately).
@@ -143,7 +139,7 @@ General rules:
 ## Open questions (designer's call — answers get folded in and ratified)
 - ~~OQ-1: Heart~~ RATIFIED (§2.3) — proposal accepted; organ transplants required as future capability.
 - ~~OQ-2: organ damage sources~~ RATIFIED (§2 preamble) — penetrating damage reaching organ hitboxes.
-- ~~OQ-2b: single destroyed lung~~ RATIFIED (§2.1) — lungs are a set; one down = half capacity.
+- ~~OQ-2b: single destroyed lung~~ RATIFIED (§2.1) — independent output; one down = half total capacity.
 - **OQ-3: RATIFIED (§2.5)** — destroyed brain = the only true death at v1, but the brain object
   is never deleted; total-brain-destruction repair stays architecturally open for the future.
 - ~~OQ-4: IV/transfusion~~ RATIFIED (§1.1) — in v1, simple A/B/AB/O ± types, incompatible = tox damage.

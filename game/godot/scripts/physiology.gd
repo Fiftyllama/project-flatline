@@ -28,6 +28,7 @@ var exhausted := false
 var support_oxy_s := 0.0
 var wounds: Array = []
 var tourniquets := {}
+var tq_damage := {}
 var organ_damage := {}                # organ -> float (0..100+)
 var organ_destroyed := {}             # organ -> bool
 var window_remaining_s: float = 0.0
@@ -75,7 +76,11 @@ func take_hit(region: String, damage: float, type: String = "brute", organ: Stri
 			"packed":false,"needs_pack":profile.get("deep",type=="brute" and damage>=float(phys.packing_threshold))})
 		_recount()
 	if organ != "":
-		apply_organ_damage(organ, profile.get("internal",damage))
+		var amount: float = profile.get("internal",damage)
+		var stages := int(_organ_rule(organ,"profile_hits",0))
+		if stages > 0 and profile.has("internal"):
+			amount = float(_organ_rule(organ,"destroyed_at",80))/stages
+		apply_organ_damage(organ, amount)
 	_evaluate_state()
 	hit_feedback.emit("%s %d %s%s" % [region, int(damage), type,
 		("-> %s" % organ) if organ != "" else ""])
@@ -127,18 +132,18 @@ func oxygen_band() -> int:
 	if oxy_total >= phys.oxy_blur: return 1
 	return 0
 
+func lung_output(slot: String) -> float:
+	if organ_destroyed.get(slot,false): return 0.0
+	var nominal := float(phys.brain_oxy_s)
+	return nominal * float(_organ_rule(slot,"damaged_output",.5)) if _organ_damaged(slot) else nominal
+
 func oxygen_balance() -> float:
-	# Positive = surplus. Lung function is a shared budget, not two health bars.
 	var demand := float(phys.brain_oxy_s)
+	if _organ_damaged("brain"): demand *= float(_organ_rule("brain","demand_multiplier",2))
 	if not vital_pair_active(): return -demand
 	if organ_destroyed.get("heart",false): return -float(_organ_rule("heart","oxy_rate_destroyed_per_min",1200))/60.0
-	var supply := demand * float(phys.lung_output_factor)
+	var supply := lung_output("lung_l") + lung_output("lung_r")
 	var penalty := 0.0
-	for slot in ["lung_l","lung_r"]:
-		if _organ_damaged(slot) or organ_destroyed.get(slot,false):
-			supply -= demand
-			var rate_key := "oxy_rate_per_destroyed_slot_per_min" if organ_destroyed.get(slot,false) else "oxy_rate_per_damaged_slot_per_min"
-			penalty += float(_organ_rule(slot,rate_key,60))/60.0
 	if _organ_damaged("heart"):
 		supply = minf(demand,supply)
 		penalty += float(_organ_rule("heart","oxy_rate_damaged_per_min",6))/60.0
@@ -209,7 +214,9 @@ func tick(delta: float) -> void:
 		var active := clampf(tourniquets[region] - phys.tourniquet_delay_s,0,delta)
 		if active > 0:
 			var parts: Dictionary = region_damage.get(region,{})
-			parts.brute = minf(400,parts.get("brute",0.0)+active*phys.tourniquet_damage_s)
+			var previous := float(parts.get("brute",0))
+			parts.brute = maxf(previous,minf(400,previous+active*phys.tourniquet_damage_s))
+			tq_damage[region] = tq_damage.get(region,0.0) + parts.brute - previous
 			region_damage[region] = parts
 	# §1: blood only drains over time
 	blood_ml = maxf(0.0, blood_ml - bleed_rate_ml_min * delta / 60.0)
@@ -292,7 +299,7 @@ func _tier_for_damage(damage: float) -> String:
 
 ## Sandbox only; does not replace the brain or grant an in-round revive.
 func reset_test_subject() -> void:
-	for collection in [organ_damage, organ_destroyed, region_damage, wounds, tourniquets]: collection.clear()
+	for collection in [organ_damage, organ_destroyed, region_damage, wounds, tourniquets, tq_damage]: collection.clear()
 	blood_ml = phys.blood_volume_ml
 	bleed_rate_ml_min = 0
 	tox_total = 0
@@ -363,7 +370,9 @@ func lab_heal(kind: String) -> void:
 		if kind in REGIONS:
 			region_damage.erase(kind)
 			tourniquets.erase(kind)
+			tq_damage.erase(kind)
 		else:
+			if kind == "brute": tq_damage.clear()
 			for key in region_damage: region_damage[key].erase(kind)
 		_recount()
 	elif kind in ORGANS:

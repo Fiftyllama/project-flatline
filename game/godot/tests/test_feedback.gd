@@ -71,6 +71,8 @@ func run():
 	check("outside care no free dressing", not dummy.ph.wounds.any(func(item): return item.dressed))
 	check("bounded free aim available", tool.has_method("free_look"))
 	if tool.has_method("free_look"):
+		player.position.z += 3.0
+		player.cam.look_at(dummy.get_node("Chest").global_position)
 		var center: Vector2 = root.get_visible_rect().size * .5
 		var small := Vector2(.025,-.015)
 		var rest: Vector2 = tool.free_look(small)

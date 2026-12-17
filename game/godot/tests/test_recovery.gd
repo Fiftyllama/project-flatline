@@ -69,11 +69,11 @@ func run():
 	a.reset_test_subject()
 	a.apply_organ_damage("lung_l",90)
 	a.tick(10)
-	check("one destroyed lung noticeable",a.oxy_total>=20)
+	check("one healthy lung has no surplus",a.oxygen_balance()==0 and a.oxy_total==0)
 	a.reset_test_subject()
 	a.apply_organ_damage("lung_l",45)
 	a.tick(10)
-	check("damaged lung noticeable",a.oxy_total>=10)
+	check("half capacity leaves half a brain surplus",a.oxygen_balance()==a.phys.brain_oxy_s*.5)
 	a.reset_test_subject()
 	a.blood_ml=2000
 	a.support_oxy_s=12

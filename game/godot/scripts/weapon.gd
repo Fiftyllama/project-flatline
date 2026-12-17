@@ -97,7 +97,7 @@ func _cue(label: String, length_s: float, hz: float, noise: float, gain: float) 
 	add_child(sound)
 
 # Signed radians in screen axes. Only overflow rotates the camera.
-const AIM_LIMIT := Vector2(.14, .095)
+const AIM_LIMIT := Vector2(.112, .076)
 var aim_offset := Vector2.ZERO
 
 func free_look(turn: Vector2) -> Vector2:
@@ -220,6 +220,11 @@ func can_fire() -> bool:
 	return (left or right) if view.variant_index == 0 else (left and right)
 
 func _fire() -> void:
+	if view.variant_index == 1 and not feed_state().chamber:
+		var actor = get_parent()
+		if actor.can_move() and actor.ph.limb_load("arm_l") < 1 and actor.ph.limb_load("arm_r") < 1:
+			cycle()
+		return
 	if cooldown > 0 or not can_fire(): return
 	var feel: Dictionary = FEEL[view.variant_index]
 	feed_state().chamber = false

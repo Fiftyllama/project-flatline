@@ -54,7 +54,7 @@ func run():
 		var profile=tool.profile()
 		a.reset_test_subject()
 		dummy.take_hit("chest",profile.brute,"brute","liver",profile)
-		check("independent damage channels",a.organ_damage.liver==profile.internal and a.bleed_rate_ml_min==profile.flow and a.wounds[0].needs_pack)
+		check("independent damage channels",a.organ_damage.liver==20 and a.wounds[0].damage==profile.brute and a.bleed_rate_ml_min==profile.flow and a.wounds[0].needs_pack)
 		await create_timer(.65).timeout
 	check("modal controls",world.has_method("set_panel"))
 	if world.has_method("set_panel"):

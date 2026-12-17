@@ -32,7 +32,6 @@
   "oxy_blackout": 250,
   "oxy_defib": 200,
   "brain_oxy_s": 8,
-  "lung_output_factor": 2,
   "critical_blood_fraction": 0.4,
   "stamina_cost_s": 12,
   "stamina_per_oxy": 3,

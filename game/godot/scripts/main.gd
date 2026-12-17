@@ -154,6 +154,9 @@ func _refresh() -> void:
 		lines.append("%s  < %s %d >    Tab/Start target    Arrows/D-pad select   Down injure" % ["DUMMY" if puppet else "SELF",kind.to_upper(),value])
 		lines.append("R/A repair selection   H/X reset subject   G/Y dress one   T/B toggle limb TQ")
 		lines.append("Wounds %d   TQ %s   O2 net %+.1f/s   Stamina %d   %s" % [target.wounds.size(), str(target.tourniquets.keys()),target.oxygen_balance(),target.stamina,["Clear","Impaired","Delirious","Out"][target.oxygen_band()]])
+		var tq_total := 0.0
+		for points in target.tq_damage.values(): tq_total += points
+		lines.append("Lung L/R  %.1f / %.1f    |   Brute from TQ: %.1f" % [target.lung_output("lung_l"),target.lung_output("lung_r"),tq_total])
 		lines.append("YOU   " + _reading(player.ph))
 		lines.append("DUMMY   " + _reading($Mannequin.ph))
 		lines.append("Vital pair  |  You: %s  |  Dummy: %s" % [player.ph.arrest_cause if player.ph.arrest_cause else "active", $Mannequin.ph.arrest_cause if $Mannequin.ph.arrest_cause else "active"])

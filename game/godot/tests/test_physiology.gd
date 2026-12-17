@@ -85,17 +85,17 @@ func _initialize() -> void:
 	m5.tick(10.0)
 	check("§2.3 re-arrest within seconds (oxy spiral)", m5.state != m5.State.CONSCIOUS)
 
-	# ---- §2.1 lungs as a set ----
+	# ---- §2.1 independent lung function ----
 	var m6 = fresh()
 	m6.apply_organ_damage("lung_l", 50.0)
 	m6.tick(60.0)
 	var one_lung_oxy: float = m6.oxy_total
-	check("§2.1 one damaged lung gives oxy rate", one_lung_oxy > 0.0)
+	check("§2.1 one damaged lung still covers demand", one_lung_oxy == 0 and m6.oxygen_balance()>0)
 	var m7 = fresh()
 	m7.apply_organ_damage("lung_l", 90.0)
 	m7.apply_organ_damage("lung_r", 90.0)
 	m7.tick(60.0)
-	check("§2.1 both lungs destroyed = much larger oxy rate", m7.oxy_total > one_lung_oxy * 4.0)
+	check("§2.1 both lungs destroyed = much larger oxy rate", m7.oxy_total == 400)
 
 	# ---- §2.2 liver ----
 	var m8 = fresh()

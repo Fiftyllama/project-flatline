@@ -66,6 +66,7 @@ func run():
 		await process_frame
 		await process_frame
 		check("scanner live detail",shown("Scan") and "ml/min" in ui("Scan").text and "50" in ui("Scan").text)
+		check("full scanner and actions fit",root.get_visible_rect().encloses(care.exam.get_global_rect()))
 		ui("Packing").pressed.emit()
 		check("packing spent on selected wound",kit.stock.packing == 0 and dummy.ph.wounds[1].packed and shown("Dress"))
 		ui("Dress").pressed.emit()
@@ -129,6 +130,51 @@ func run():
 	await process_frame
 	check("mouse selects mannequin",shown("Next"))
 	check("exam fits viewport",root.get_visible_rect().encloses(care.exam.get_global_rect()))
+	for region in dummy.ph.REGIONS:
+		check("diagram includes " + region,shown("Region_" + region))
+	if shown("Region_leg_r"):
+		mouse.position = ui("Region_leg_r").get_global_rect().get_center()
+		mouse.pressed = true
+		root.push_input(mouse,true)
+		mouse.pressed = false
+		root.push_input(mouse,true)
+		check("mouse isolates right leg",not shown("Next") and "Right leg" in ui("Cue").text and "1 of 1" in ui("Cue").text)
+		dummy.ph.take_hit("arm_l",5)
+		dummy.ph.take_hit("leg_r",8,"burn")
+		kit.stock.dressing = 1
+		await process_frame
+		await process_frame
+		ui("Next").pressed.emit()
+		check("live filtered pager skips other regions",shown("Next") and "2 of 2" in ui("Cue").text and "Burn" in ui("Cue").text)
+		ui("Dress").pressed.emit()
+		check("filtered care uses actual wound index",dummy.ph.wounds[3].dressed and not dummy.ph.wounds[2].dressed and kit.stock.dressing == 0)
+		pad.button_index = JOY_BUTTON_DPAD_LEFT
+		pad.pressed = true
+		root.push_input(pad)
+		pad.pressed = false
+		root.push_input(pad)
+		check("pad left from pager reaches previous",ui("Previous").has_focus())
+		pad.pressed = true
+		root.push_input(pad)
+		pad.pressed = false
+		root.push_input(pad)
+		check("left from controls returns to selected leg",ui("Region_leg_r").has_focus())
+		key.keycode = KEY_UP
+		key.pressed = true
+		root.push_input(key)
+		key.pressed = false
+		root.push_input(key)
+		check("up reaches groin",ui("Region_groin").has_focus())
+		pad.button_index = JOY_BUTTON_A
+		pad.pressed = true
+		root.push_input(pad)
+		pad.pressed = false
+		root.push_input(pad)
+		check("empty region keeps focus for browsing",ui("Region_groin").has_focus() and "Groin" in ui("Cue").text)
+		ui("Region_head").pressed.emit()
+		check("empty region hides wound actions","No visible wounds" in ui("Cue").text and not shown("Next") and not shown("Tourniquet") and not shown("Dress"))
+		ui("AllWounds").pressed.emit()
+		check("all wounds restores full pager",shown("Next") and "1 of 4" in ui("Cue").text)
 	dummy.position.x = 8
 	await process_frame
 	await process_frame
