@@ -10,10 +10,64 @@ const PENETRATION_STEPS := 4
 @onready var cam: Camera3D = get_parent().get_node("Camera")
 var _space: PhysicsDirectSpaceState3D
 
+var view := preload("res://scripts/training_view.gd").new()
+var distance := 0.0
+var trigger_down := false
+
 func _ready() -> void:
+	view.name = "Viewmodel"
+	get_parent().get_node("HUD").add_child(view)
+	_cue("Shot", 0.32, 165, 0.62, -7)
+	_cue("Impact", 0.15, 650, 0.28, -9)
+	_cue("Step", 0.14, 92, 0.32, -15)
 	_space = get_world_3d().direct_space_state
 
+# Short, deterministic synthesized sounds. No external audio assets.
+func _cue(label: String, length_s: float, hz: float, noise: float, gain: float) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 207
+	var wav := AudioStreamWAV.new()
+	wav.mix_rate = 22050
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	var samples := PackedByteArray()
+	samples.resize(2 * int(length_s * wav.mix_rate))
+	var low := 0.0
+	for i in range(samples.size() >> 1):
+		var t := float(i) / wav.mix_rate
+		var u := t / length_s
+		var raw := rng.randf_range(-1, 1)
+		low = lerpf(low, raw, 0.23)
+		var tone := sin(TAU * hz * t * (1.0 - .42 * u))
+		var value := (tone * (1-noise) + noise * lerpf(low,raw,exp(-28*u))) * exp(-6*u)
+		samples.encode_s16(i*2, int(value * 30000))
+	wav.data = samples
+	var sound := AudioStreamPlayer.new()
+	sound.name = label
+	sound.stream = wav
+	sound.volume_db = gain
+	sound.max_polyphony = 4
+	add_child(sound)
+
+func _physics_process(delta: float) -> void:
+	var actor := get_parent() as CharacterBody3D
+	view.visible = actor.can_move()
+	var speed := Vector2(actor.velocity.x,actor.velocity.z).length() if actor.is_on_floor() else 0.0
+	view.update_pose(delta, speed)
+	if speed < .2 or not view.visible:
+		distance = 0
+	else:
+		distance += speed * delta
+		if distance >= clampf(speed*.29, .65, 1.65):
+			distance = 0
+			$Step.pitch_scale = randf_range(.92,1.06)
+			$Step.play()
+
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_TRIGGER_RIGHT:
+		if event.axis_value > .55 and not trigger_down:
+			trigger_down = true
+			_fire()
+		elif event.axis_value < .25: trigger_down = false
 	if event is InputEventMouseButton and event.pressed \
 			and event.button_index == MOUSE_BUTTON_LEFT \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
@@ -55,7 +109,7 @@ func _ray_hits() -> Array:
 			var body = collider.get_parent()
 			if body != null and body.has_method("take_hit"):
 				entry["casualty"] = body
-				var n := str(collider.name).to_lower()
+				var n := str(collider.name).to_snake_case()
 				if _is_organ(n):
 					entry["organ"] = n
 				else:
@@ -90,6 +144,9 @@ func _norm_region(n: String) -> String:
 	return n
 
 func _fire() -> void:
+	if not get_parent().can_move(): return
+	view.kick = 1.0
+	$Shot.play()
 	var hits := _ray_hits()
 	if hits.is_empty():
 		print("Weapon: miss")
@@ -108,5 +165,7 @@ func _fire() -> void:
 	if casualty and region != "":
 		# outer region damage + organ damage if the bullet reached an organ volume
 		casualty.take_hit(region, HIT_DAMAGE, "brute", organ)
+		view.confirm = .14
+		$Impact.play()
 	else:
 		print("Weapon: hit environment")

@@ -60,7 +60,10 @@ func run() -> void:
 		m.take_hit("chest", 30.0)
 		hits += 1
 	check("casualty went down (threshold path)", ph.state == ph.State.DOWNED)
-	check("visual: downed plays Lie_Down", m.current_anim() == "Lie_Down")
+	check("original mannequin geometry", m.has_node("Chest/Shell") and not m.has_node("Model"))
+	ph.set_process(false)
+	for i in 40: await physics_frame
+	check("fallen shapes follow body", m.get_node("Chest").position.y < 0.3 and m.get_node("Head").position.z < -1.0)
 	check("window started at 15 min", approx(ph.window_remaining_min(), 15.0))
 	var wound_count: int = ph.wounds.size()
 
@@ -73,9 +76,10 @@ func run() -> void:
 	# --- window expiry -> DEAD ---
 	ph.tick(15.0 * 60.0 + 1.0)
 	check("window expired -> DEAD", ph.state == ph.State.DEAD)
-	check("visual: dead plays Death_A", m.current_anim() == "Death_A")
+	check("dead stays horizontal", m.get_node("Chest").position.y < 0.3)
 	m.take_hit("leg_l", 10.0)
-	check("dead ignores further hits", ph.wounds.size() == wound_count)
+	check("postmortem wound recorded", ph.wounds.size() == wound_count + 1)
+	check("no new window or revival", ph.window_remaining_s == 0 and not m.revive())
 
 	# --- revive resets window; wounds persist ---
 	var m2 = fresh()
@@ -89,7 +93,9 @@ func run() -> void:
 	ph2.tick(5.0 * 60.0)
 	check("revive succeeds via body API", m2.revive() == true)
 	check("revived -> CONSCIOUS", ph2.state == ph2.State.CONSCIOUS)
-	check("visual: revive plays Lie_StandUp", m2.current_anim() == "Lie_StandUp")
+	ph2.set_process(false)
+	for i in 40: await physics_frame
+	check("revive restores upright pose", m2.get_node("Chest").position.y > 1.1)
 	check("window fully reset on revive", approx(ph2.window_remaining_min(), 15.0))
 	check("wounds persist through revive", ph2.wounds.size() == w_count)
 	m2.take_hit("chest", 30.0)

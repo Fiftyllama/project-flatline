@@ -73,5 +73,6 @@ func run():
 	check("sprint reaches higher speed", -actor.velocity.z > walk)
 	Input.action_release("move_forward")
 	Input.action_release("dash")
+	await frames(40) # Let braking and the final footstep finish before teardown.
 	print("movement failures: ", failed)
 	quit(int(failed > 0))

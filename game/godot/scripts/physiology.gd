@@ -50,8 +50,7 @@ func _process(delta: float) -> void:
 # ============================================================
 ## §1 Blood: NEVER lost instantly; bleeds over time from carried damage.
 func take_hit(region: String, damage: float, type: String = "brute", organ: String = "") -> void:
-	if state == State.DEAD or truly_dead:
-		return
+	# Physical damage persists after death. State evaluation still forbids revival.
 	if not REGIONS.has(region):
 		push_error("Physiology: unknown region '%s'" % region)
 		return
