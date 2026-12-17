@@ -71,7 +71,8 @@ General rules:
 - Damage graded; effects on the corresponding channel:
   - **Eyes → vision** (graded: blur → tunnel → blind)
   - **Ears → sound** (graded: muffle → tinnitus → deaf)
-- Sources presumably flash/explosive/concussive (OQ-2).
+- Damage sources for eyes/ears beyond penetrating hits (flash/explosive/concussive) remain
+  a likely later addition — tuning detail, not ratified.
 
 ### 2.5 Brain — THE special case (RATIFIED)
 - **Damaged:** interaction impairment — delayed inputs, mirrored view, other cognition-warping
