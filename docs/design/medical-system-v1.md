@@ -73,14 +73,16 @@ General rules:
   - **Ears → sound** (graded: muffle → tinnitus → deaf)
 - Sources presumably flash/explosive/concussive (OQ-2).
 
-### 2.5 Brain — THE special case
+### 2.5 Brain — THE special case (RATIFIED)
 - **Damaged:** interaction impairment — delayed inputs, mirrored view, other cognition-warping
   effects. (These are gameplay-feel effects, deliberately adversarial to the player's control.)
-- **Destroyed: equals death.** Moreover, the brain is what the player's login session is
-  bound to: destroyed brain = the one state that should be treated as TRUE death — no
-  revival window, no recovery — even though the system keeps the door open for brain repair
-  as a future possibility (OQ-3: confirm brain destruction is the single non-revivable state
-  at v1, i.e. "lost cause" alongside decapitation-style total destruction).
+- **Destroyed: equals TRUE death at v1** — the only non-revivable state; the revival window does
+  not apply (the player's session binds to the brain). **BUT the brain object/state is NEVER
+  deleted:** a destroyed brain remains a fully persisted, addressable game object. This is a
+  deliberate architectural ruling so "fixing a totally destroyed brain" can open later
+  (exotic surgery, faction macguffin, whatever) without any engine work — the door is not just
+  unlocked, it's un-bricked. No content is scheduled for it in v1; the ruling is that nothing
+  in the system may foreclose it.
 
 ## 3. Wound layer
 - Wounds WILL be modeled (per-region wounds exist already) but per designer priority the
@@ -98,5 +100,6 @@ General rules:
 - ~~OQ-1: Heart~~ RATIFIED (§2.3) — proposal accepted; organ transplants required as future capability.
 - ~~OQ-2: organ damage sources~~ RATIFIED (§2 preamble) — penetrating damage reaching organ hitboxes.
 - ~~OQ-2b: single destroyed lung~~ RATIFIED (§2.1) — lungs are a set; one down = half capacity.
-- **OQ-3 (still open):** Confirm destroyed brain is the ONLY non-revivable "true death" at v1.
+- **OQ-3: RATIFIED (§2.5)** — destroyed brain = the only true death at v1, but the brain object
+  is never deleted; total-brain-destruction repair stays architecturally open for the future.
 - ~~OQ-4: IV/transfusion~~ RATIFIED (§1.1) — in v1, simple A/B/AB/O ± types, incompatible = tox damage.
