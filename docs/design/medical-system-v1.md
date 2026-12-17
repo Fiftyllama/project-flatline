@@ -7,8 +7,7 @@
 - Blood volume is a per-player pool (~5000 ml reference, tunable).
 - **Blood is NEVER lost instantly on damage.** All blood loss happens over time, driven by
   the damage a player carries (wounds cause ongoing bleeding; severity and count set the rate).
-  *This supersedes the current implementation's "initial blood loss per hit" — that immediate-
-  loss component must be removed in the next code pass.*
+- Each hit creates a separate wound. A dressing stops one wound (highest flow in selection); it never restores blood or limb function. Limb tourniquets suppress all current and subsequent wound flow on that limb. Removing one exposes undressed wounds. Configurable delayed local damage does not create recursive bleeding.
 - Consequences of low blood: oxygen cascade (blood volume -> oxygen supply -> oxygen damage),
   leading to unconsciousness and arrest at thresholds.
 ### 1.1 IV & blood types (RATIFIED — v1 scope)
@@ -94,10 +93,13 @@ General rules:
   in the system may foreclose it.
 
 ## 3. Vital failure — replaces aggregate death thresholds
-- Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling.
+- Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling. Two disabled arms prevent held-item use.
 - The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction remains terminal under §2.5. DEAD means irreversible in this build, including window expiry.
 - Low blood increases oxygen damage; lungs and liver feed the oxygen and toxin channels independently. Remaining toxin damages organs at different rates over time. No direct toxin-total kill.
-- Prototype tuning, not rulings: 200 oxy arrest, 100 damage per disabled limb, rates in physiology.json. A successful shock does not repair organs or clear oxygen debt.
+- Brain demand X/s; healthy lungs supply 2X/s. Blood loss reduces delivery. At 60% loss, a deficit enforces blackout; enough external support can counter it. Surplus heals OXY and can refill a separate stamina pool. No refill on a deficit. Sprint drains stamina.
+- Below 100 OXY: normal. 100–149: blur and slowed movement. 150–249: delirious, severe visual restriction, crouch/prone only. Provisional interpretation: 250–399 unconscious with circulation (no revival timer), 400 arrest. Damage channels display at most 400; wounds are retained independently.
+- Successful defib sets OXY to 200. It does not restore blood, close wounds or repair organs. A destroyed heart can result in immediate deterioration after revival.
+- Simulation rates and limb failure points are sandbox tuning, not medical guidance. See physiology.json and organs.json.
 
 ## 4. Revival rules (RATIFIED)
 - **For a viable patient, non-brain organ damage does not block revival.** A destroyed organ doesn't block the

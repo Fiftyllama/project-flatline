@@ -59,7 +59,7 @@ func _initialize() -> void:
 	check("arrest does not skip window", m3.state == m3.State.DOWNED and m3.window_remaining_s == 870)
 	check("revive resets", m3.revive())
 	m3.tick(.1)
-	check("unresolved oxygen re-arrest", m3.state == m3.State.DOWNED and m3.window_remaining_s == 900)
+	check("healthy post-shock recovery", m3.vital_pair_active() and m3.oxy_total < 200)
 	var toxic = fresh()
 	toxic.apply_damage(500,"tox")
 	check("toxin not instant death", toxic.state == toxic.State.CONSCIOUS)

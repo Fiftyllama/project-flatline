@@ -11,10 +11,20 @@ const PENETRATION_STEPS := 4
 var _space: PhysicsDirectSpaceState3D
 
 var view := preload("res://scripts/training_view.gd").new()
-const PROPS := ["Standard", "Compact", "Heat pulse"]
+const PROPS := ["Pistol", "Bolt-action rifle", "SMG", "MG"]
+const FEEL := [
+	{ "pitch": 1.15, "kick": .82, "delay": .25, "repeat": false },
+	{ "pitch": .76, "kick": 1.4, "delay": .92, "repeat": false },
+	{ "pitch": 1.37, "kick": .58, "delay": .08, "repeat": true },
+	{ "pitch": .62, "kick": 1.1, "delay": .15, "repeat": true },
+]
+var cooldown := 0.0
+var mouse_down := false
+
 func select_prop(index: int) -> void:
 	view.variant_index = wrapi(index,0,PROPS.size())
-	$Shot.pitch_scale = [1.0,1.28,.61][view.variant_index]
+	$Shot.pitch_scale = FEEL[view.variant_index].pitch
+	view.queue_redraw()
 
 var distance := 0.0
 var trigger_down := false
@@ -25,6 +35,7 @@ func _ready() -> void:
 	_cue("Shot", 0.43, 116, 0.70, -7)
 	_cue("Impact", 0.15, 650, 0.28, -9)
 	_cue("Step", 0.14, 92, 0.32, -15)
+	select_prop(0)
 	_space = get_world_3d().direct_space_state
 
 # Short, deterministic synthesized sounds. No external audio assets.
@@ -56,12 +67,32 @@ func _cue(label: String, length_s: float, hz: float, noise: float, gain: float) 
 	sound.max_polyphony = 4
 	add_child(sound)
 
+# Signed radians in screen axes. Only overflow rotates the camera.
+const AIM_LIMIT := Vector2(.14, .095)
+var aim_offset := Vector2.ZERO
+
+func free_look(turn: Vector2) -> Vector2:
+	if not get_parent().can_move(): return turn
+	var wanted := aim_offset + turn
+	aim_offset = wanted.clamp(-AIM_LIMIT, AIM_LIMIT)
+	view.position = cam.unproject_position(cam.to_global(_local_direction()))
+	return wanted - aim_offset
+
+func _local_direction() -> Vector3:
+	return Vector3(tan(aim_offset.x), -tan(aim_offset.y), -1)
+
 func _physics_process(delta: float) -> void:
 	var actor := get_parent() as CharacterBody3D
 	view.visible = actor.can_move()
+	if not view.visible: aim_offset = Vector2.ZERO
+	view.position = cam.unproject_position(cam.to_global(_local_direction()))
 	view.impairment = actor.ph.arm_load()
 	var speed := Vector2(actor.velocity.x,actor.velocity.z).length() if actor.is_on_floor() else 0.0
 	view.update_pose(delta, speed)
+	cooldown = maxf(0, cooldown - delta)
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED: mouse_down = false
+	if (mouse_down or trigger_down) and FEEL[view.variant_index].repeat:
+		_fire()
 	if speed < .2 or not view.visible:
 		distance = 0
 	else:
@@ -74,7 +105,7 @@ func _physics_process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X and not get_parent().get_parent().get("debug_visible"):
 		select_prop(view.variant_index + 1)
-	if event is InputEventKey and event.pressed and event.keycode in [KEY_1, KEY_2, KEY_3]:
+	if event is InputEventKey and event.pressed and event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
 		select_prop(event.keycode - KEY_1)
 		return
 	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_TRIGGER_RIGHT:
@@ -82,15 +113,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			trigger_down = true
 			_fire()
 		elif event.axis_value < .25: trigger_down = false
-	if event is InputEventMouseButton and event.pressed \
-			and event.button_index == MOUSE_BUTTON_LEFT \
-			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		_fire()
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		mouse_down = event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+		if mouse_down: _fire()
 	elif event is InputEventKey and event.pressed:
 		var casualty = _aimed_casualty()
 		if event.keycode == KEY_B and casualty:
-			casualty.ph.bleed_rate_ml_min = maxf(casualty.ph.bleed_rate_ml_min - 60.0, 0.0)
-			print("PoC bandage: reduced bleed rate to ", casualty.ph.bleed_rate_ml_min, " ml/min")
+			casualty.ph.bandage()
 		elif event.keycode == KEY_V and casualty:
 			casualty.revive()
 
@@ -107,7 +136,7 @@ func _aimed_casualty():
 func _ray_hits() -> Array:
 	var results := []
 	var from := cam.global_position
-	var dir := -cam.global_transform.basis.z
+	var dir := (cam.global_basis * _local_direction()).normalized()
 	for i in range(PENETRATION_STEPS):
 		var to := from + dir * 100.0
 		var query := PhysicsRayQueryParameters3D.create(from, to)
@@ -157,9 +186,18 @@ func _norm_region(n: String) -> String:
 	if n.begins_with("legr"): return "leg_r"
 	return n
 
+func can_fire() -> bool:
+	var actor := get_parent()
+	if not actor.can_move(): return false
+	var left: bool = actor.ph.limb_load("arm_l") < 1
+	var right: bool = actor.ph.limb_load("arm_r") < 1
+	return (left or right) if view.variant_index == 0 else (left and right)
+
 func _fire() -> void:
-	if not get_parent().can_move(): return
-	view.kick = 1.0
+	if cooldown > 0 or not can_fire(): return
+	var feel: Dictionary = FEEL[view.variant_index]
+	cooldown = feel.delay
+	view.kick = feel.kick
 	$Shot.play()
 	var hits := _ray_hits()
 	if hits.is_empty():
@@ -178,10 +216,7 @@ func _fire() -> void:
 			organ = h["organ"]
 	if casualty and region != "":
 		# outer region damage + organ damage if the bullet reached an organ volume
-		match view.variant_index:
-			0: casualty.take_hit(region, HIT_DAMAGE, "brute", organ)
-			1: casualty.take_hit(region, 18.0, "brute", organ)
-			2: casualty.take_hit(region, 20.0, "burn")
+		casualty.take_hit(region, HIT_DAMAGE, "brute", organ)
 		view.confirm = .14
 		$Impact.play()
 	else:

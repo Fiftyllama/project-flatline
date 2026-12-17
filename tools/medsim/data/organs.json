@@ -1,15 +1,21 @@
 {
-  "_doc": "Organ units per medical-system-v1.md §2 — transplant-shaped: slot + state + typed effects, no hardcoded physiology elsewhere. Damage scale 0-100+.",
+  "_doc": "Organ units per medical-system-v1.md \u00a72 \u2014 transplant-shaped: slot + state + typed effects, no hardcoded physiology elsewhere. Damage scale 0-100+.",
   "organs": {
     "brain": {
-      "hitbox_regions": ["head"],
+      "hitbox_regions": [
+        "head"
+      ],
       "damaged_at": 40,
       "destroyed_at": 80,
       "on_destroyed": "true_death",
-      "on_damaged_effects": ["input_warp"]
+      "on_damaged_effects": [
+        "input_warp"
+      ]
     },
     "heart": {
-      "hitbox_regions": ["chest"],
+      "hitbox_regions": [
+        "chest"
+      ],
       "damaged_at": 40,
       "destroyed_at": 80,
       "oxy_rate_damaged_per_min": 6.0,
@@ -19,33 +25,53 @@
     },
     "lungs": {
       "is_set": true,
-      "slots": ["lung_l", "lung_r"],
-      "hitbox_regions": ["chest"],
+      "slots": [
+        "lung_l",
+        "lung_r"
+      ],
+      "hitbox_regions": [
+        "chest"
+      ],
       "damaged_at": 40,
       "destroyed_at": 80,
-      "oxy_rate_per_damaged_slot_per_min": 8.0,
-      "oxy_rate_set_destroyed_per_min": 45.0
+      "oxy_rate_per_damaged_slot_per_min": 60,
+      "oxy_rate_set_destroyed_per_min": 720,
+      "oxy_rate_per_destroyed_slot_per_min": 120
     },
     "liver": {
-      "hitbox_regions": ["chest"],
+      "hitbox_regions": [
+        "chest"
+      ],
       "damaged_at": 40,
       "destroyed_at": 80,
       "tox_filter_per_min": 3.0,
       "tox_rate_destroyed_per_min": 10.0
     },
     "eyes": {
-      "hitbox_regions": ["head"],
+      "hitbox_regions": [
+        "head"
+      ],
       "damaged_at": 40,
       "destroyed_at": 80,
-      "on_damaged_effects": ["vision_degrade"],
-      "on_destroyed_effects": ["blind"]
+      "on_damaged_effects": [
+        "vision_degrade"
+      ],
+      "on_destroyed_effects": [
+        "blind"
+      ]
     },
     "ears": {
-      "hitbox_regions": ["head"],
+      "hitbox_regions": [
+        "head"
+      ],
       "damaged_at": 40,
       "destroyed_at": 80,
-      "on_damaged_effects": ["hearing_degrade"],
-      "on_destroyed_effects": ["deaf"]
+      "on_damaged_effects": [
+        "hearing_degrade"
+      ],
+      "on_destroyed_effects": [
+        "deaf"
+      ]
     }
   }
 }

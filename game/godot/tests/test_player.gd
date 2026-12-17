@@ -35,7 +35,7 @@ func _initialize() -> void:
 	check("player hit -> wound in core", ph.wounds.size() == 1)
 	check("player still mobile under threshold", p.can_move() == true)
 
-	ph.apply_damage(200,"oxy")
+	ph.apply_damage(400,"oxy")
 	check("player goes down", ph.state == ph.State.DOWNED)
 	check("downed player cannot move", p.can_move() == false)
 	check("player downed window active", ph.window_remaining_min() > 14.9)
@@ -46,7 +46,8 @@ func _initialize() -> void:
 
 	# window expiry -> dead, still locked (re-down first: revive reset to CONSCIOUS)
 	ph.tick(0.1)
-	check("player re-downs immediately after revive", ph.state == ph.State.DOWNED)
+	check("post-shock recovery", ph.oxy_total < 200 and p.can_move())
+	ph.apply_damage(400,"oxy")
 	ph.treated = false
 	ph.tick(15.0 * 60.0 + 1.0)
 	check("player dies on window expiry", ph.state == ph.State.DEAD)

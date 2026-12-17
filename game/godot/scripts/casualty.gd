@@ -9,6 +9,7 @@ var ph: Node  # $Physiology — assigned in _ready (tests may set directly)
 var upright := {}
 var fall: Tween
 var surfaces := {}
+var lying := false
 var fallen := 0.0
 var blood_pool: CSGCylinder3D
 
@@ -21,6 +22,7 @@ func _ready() -> void:
 
 func _process(_delta: float) -> void:
 	_update_blood_pool()
+	_sync_pose()
 
 func take_hit(region: String, damage: float, type: String = "brute", organ: String = "") -> void:
 	ph.take_hit(region, damage, type, organ)
@@ -76,7 +78,7 @@ func _setup_visuals() -> void:
 	_block($Chest, Vector3(.53,.1,.02), Vector3(0,.18,.15), Color("ff9233"))
 	for arm in [$ArmL,$ArmR]:
 		_block(arm, Vector3(.16,.085,.16), Vector3(0,.15,0), Color("ff9233"))
-	ph.state_changed.connect(_on_state_changed)
+	ph.state_changed.connect(func(_old,_new): _sync_pose())
 	blood_pool = CSGCylinder3D.new()
 	blood_pool.radius = 0.01
 	blood_pool.height = 0.02
@@ -86,10 +88,13 @@ func _setup_visuals() -> void:
 	blood_pool.material = mat
 	add_child(blood_pool)
 
-func _on_state_changed(_old: int, new_state: int) -> void:
+func _sync_pose() -> void:
+	var target_down: bool = ph.crawl_only() or ph.oxygen_band() == 3
+	if target_down == lying: return
+	lying = target_down
 	if fall: fall.kill()
 	fall = create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
-	var target := 0.0 if new_state == ph.State.CONSCIOUS else 1.0
+	var target := 1.0 if lying else 0.0
 	fall.tween_method(_pose, fallen, target, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 
 func _pose(amount: float) -> void:

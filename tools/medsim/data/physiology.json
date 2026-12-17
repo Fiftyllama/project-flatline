@@ -12,9 +12,9 @@
   "iv_blood_restore_ml": 600,
   "triage_declare_time_min": 1.0,
   "pain_max_tier": 6,
-  "oxy_rate_low_blood_per_min": 120,
+  "oxy_rate_low_blood_per_min": 450,
   "notes": "Sandbox knobs: organ points/min per 100 tox. Low blood ramps oxygen loss. Brute and burn do not directly stop circulation.",
-  "oxy_arrest": 200,
+  "oxy_arrest": 400,
   "limb_failure": 100,
   "tox_organ_rates": {
     "heart": 2,
@@ -24,5 +24,16 @@
     "lung_r": 3,
     "eyes": 0.7,
     "ears": 0.5
-  }
+  },
+  "tourniquet_delay_s": 90,
+  "tourniquet_damage_s": 0.6,
+  "oxy_blur": 100,
+  "oxy_delirium": 150,
+  "oxy_blackout": 250,
+  "oxy_defib": 200,
+  "brain_oxy_s": 8,
+  "lung_output_factor": 2,
+  "critical_blood_fraction": 0.4,
+  "stamina_cost_s": 12,
+  "stamina_per_oxy": 3
 }

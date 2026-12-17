@@ -13,7 +13,6 @@ func update_pose(delta: float, speed: float) -> void:
 	scale = Vector2.ONE * size.y / 720.0
 	stride += speed * delta * 2.3
 	sway = move_toward(sway, minf(speed / 5.0, 1.0), delta * 6.0)
-	position = size * 0.5
 	var target := 1.0 if Input.is_action_pressed("fine_angle") else 0.0
 	focus = move_toward(focus,target,delta*6.0/(1.0+impairment*2.0))
 	kick = move_toward(kick, 0.0, delta * 4.3 / (1.0+impairment))
@@ -21,6 +20,8 @@ func update_pose(delta: float, speed: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
+	draw_circle(Vector2.ZERO, 2.5, Color(0,0,0,.65))
+	draw_circle(Vector2.ZERO, 1.5, Color.WHITE)
 	if confirm > 0:
 		for x in [-1,1]:
 			for y in [-1,1]: draw_line(Vector2(x,y)*6, Vector2(x,y)*12, Color("ffbb51"), 2.5)
@@ -34,6 +35,7 @@ func _draw() -> void:
 		2:
 			block(Vector2(90,80), Vector2(75,225), Vector2(191,212),.62)
 			block(Vector2(95,125), Vector2(210,213), Vector2(164,216),.40)
+		3: block(Vector2(60,78), Vector2(310,300), Vector2(205,205), .52)
 	block(Vector2(148,206), Vector2(230,243), Vector2(210,178), .36)
 
 func block(start: Vector2, size: Vector2, depth: Vector2, shade: float) -> void:

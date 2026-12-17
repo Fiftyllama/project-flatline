@@ -61,7 +61,7 @@ func run():
 	actor.position = Vector3(0,0.02,-5)
 	await frames(5)
 	check("patient selectable", tool._aimed_casualty() == patient)
-	patient.ph.bleed_rate_ml_min = 20.0
+	patient.take_hit("chest",10.0)
 	var press := InputEventKey.new()
 	press.keycode = KEY_B
 	press.pressed = true

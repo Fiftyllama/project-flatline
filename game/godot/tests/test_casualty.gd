@@ -54,7 +54,7 @@ func run() -> void:
 	m._update_blood_pool()  # adapter visual sync (runs via _process in-game)
 	check("blood pool grew", m.blood_pool != null and m.blood_pool.radius > 0.02)
 
-	ph.apply_damage(200, "oxy")
+	ph.apply_damage(400, "oxy")
 	check("oxygen arrest", ph.state == ph.State.DOWNED)
 	check("original mannequin geometry", m.has_node("Chest/Shell") and not m.has_node("Model"))
 	ph.set_process(false)
@@ -81,7 +81,7 @@ func run() -> void:
 	var m2 = fresh()
 	var ph2 = m2.ph
 	m2.take_hit("chest",30)
-	ph2.apply_damage(200,"oxy")
+	ph2.apply_damage(400,"oxy")
 	check("second casualty downed", ph2.state == ph2.State.DOWNED)
 	var w_count: int = ph2.wounds.size()
 	ph2.tick(5.0 * 60.0)
@@ -93,7 +93,8 @@ func run() -> void:
 	check("window fully reset on revive", approx(ph2.window_remaining_min(), 15.0))
 	check("wounds persist through revive", ph2.wounds.size() == w_count)
 	ph2.tick(0.1)
-	check("down again immediately (untreated picture)", ph2.state == ph2.State.DOWNED)
+	check("recovery despite wound", ph2.oxy_total < 200)
+	ph2.apply_damage(400,"oxy")
 	check("fresh window after second death", approx(ph2.window_remaining_min(), 15.0))
 
 	print("=== test_casualty: %d failures ===" % failures)

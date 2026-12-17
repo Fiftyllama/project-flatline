@@ -29,7 +29,7 @@ func _ready() -> void:
 	ph.hit_feedback.connect(func(t): _emit_status())
 
 func can_move() -> bool:
-	return ph.state == ph.State.CONSCIOUS
+	return ph.oxygen_band() < 3
 
 func take_hit(region: String, damage: float, type: String = "brute", organ: String = "") -> void:
 	ph.take_hit(region, damage, type, organ)
@@ -80,6 +80,8 @@ func _bind_controls() -> void:
 		"retry_course":[KEY_F5,JOY_BUTTON_BACK], "details":[KEY_F3,JOY_BUTTON_DPAD_UP],
 		"lab_prev":[KEY_LEFT,JOY_BUTTON_DPAD_LEFT], "lab_next":[KEY_RIGHT,JOY_BUTTON_DPAD_RIGHT],
 		"lab_apply":[KEY_DOWN,JOY_BUTTON_DPAD_DOWN], "lab_reset":[KEY_H,JOY_BUTTON_X],
+		"lab_target":[KEY_TAB,JOY_BUTTON_START], "lab_heal":[KEY_R,JOY_BUTTON_A],
+		"lab_dress":[KEY_G,JOY_BUTTON_Y], "lab_tq":[KEY_T,JOY_BUTTON_B],
 		"lab_boxes":[KEY_F4,JOY_BUTTON_RIGHT_STICK]}
 	for action in binds:
 		if not InputMap.has_action(action): InputMap.add_action(action)
@@ -91,7 +93,7 @@ func _bind_controls() -> void:
 			if not InputMap.action_has_event(action, event): InputMap.action_add_event(action, event)
 
 func _look(turn: Vector2) -> void:
-	if Input.is_action_pressed("fine_angle"): turn *= .32
+	turn = $Weapon.free_look(turn)
 	rotate_y(-turn.x)
 	_pitch = clampf(_pitch - turn.y, -1.4, 1.4)
 	cam.rotation.x = _pitch
@@ -107,6 +109,7 @@ func _input(event: InputEvent) -> void:
 
 func _set_stance(next: int) -> void:
 	if ph.crawl_only(): next = 2
+	elif ph.oxygen_band() >= 2: next = maxi(1,next)
 	var height: float = HEIGHTS[next]
 	if height > body.shape.height:
 		var query := PhysicsShapeQueryParameters3D.new()
@@ -131,16 +134,22 @@ func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.16)
 	_look(stick * stick.length() * 3.1 * delta)
 	var mobile := can_move()
+	ph.sprinting = false
+	if mobile and ph.oxygen_band()==2 and stance==0: _set_stance(1)
 	if (not mobile or ph.crawl_only()) and stance != 2: _set_stance(2)
 	if mobile:
-		if Input.is_action_just_pressed("stance_crouch"): _set_stance(0 if stance == 1 else 1)
-		if Input.is_action_just_pressed("stance_prone"): _set_stance(0 if stance == 2 else 2)
-		if Input.is_action_just_pressed("jump") and is_on_floor():
+		var lab_pad: bool = get_parent().get("debug_visible") == true and (Input.is_joy_button_pressed(0,JOY_BUTTON_A) or Input.is_joy_button_pressed(0,JOY_BUTTON_Y) or Input.is_joy_button_pressed(0,JOY_BUTTON_B))
+		if not lab_pad and Input.is_action_just_pressed("stance_crouch"): _set_stance(0 if stance == 1 else 1)
+		if not lab_pad and Input.is_action_just_pressed("stance_prone"): _set_stance(0 if stance == 2 else 2)
+		if not lab_pad and Input.is_action_just_pressed("jump") and is_on_floor():
 			if stance == 0: velocity.y = 4.5
 			else: _set_stance(0)
 		var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.16)
 		var dash := Input.is_action_pressed("dash") and stance == 0 and move.y < -0.3
+		dash = dash and not ph.exhausted and ph.oxygen_band() == 0
+		ph.sprinting = dash and is_on_floor()
 		var speed: float = 7.1 if dash else SPEEDS[stance]
+		speed *= [1.0,.72,.4,0.0][ph.oxygen_band()]
 		if stance != 2: speed *= 1.0 - .48 * maxf(ph.limb_load("leg_l"),ph.limb_load("leg_r"))
 		var goal := basis * Vector3(move.x, 0, move.y) * speed
 		var accel := 32.0 if move.is_zero_approx() else 23.0
