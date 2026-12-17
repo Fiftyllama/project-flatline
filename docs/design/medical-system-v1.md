@@ -11,7 +11,15 @@
   loss component must be removed in the next code pass.*
 - Consequences of low blood: oxygen cascade (blood volume -> oxygen supply -> oxygen damage),
   leading to unconsciousness and arrest at thresholds.
-- Restoration (IV / transfusion) exists in principle — treat as a supply-item mechanic, not a rule.
+### 1.1 IV & blood types (RATIFIED — v1 scope)
+- **IV/transfusion is in v1** as a treatment path for restoring blood volume.
+- **Simple A/B/AB/O ± blood-type ruleset** (not ultra-complicated like real life):
+  - Blood products carry a type; patients carry a type.
+  - **Incompatible transfusion → toxin damage.** (No hemolytic simulation depth —
+    just the wrong-type penalty, tuned as tox rate.)
+  - Compatibility matrix to be authored as a small canonical table
+    (can donate-to / can receive-from per type incl. O-neg universal donor, AB-universal
+    receiver — exact matrix is a data-entry decision at implementation time).
 
 ## 2. Organs (the v1 organ set: liver, heart, brain, lungs, eyes, ears)
 General rules:
@@ -19,16 +27,20 @@ General rules:
 - **Critical damage destroys an organ's function.** Function can be lost without the organ
   being "gone" — and the door stays open for surgical repair of destroyed organs, including
   the brain (see §2.5 — this is why brain death is special-cased, not impossible-by-rule).
-- Organ damage sources: TBD (open question OQ-2) — default proposal: penetrating/extreme
-  torso and head trauma rolls organ damage; explosions for eyes/ears.
+- Organ damage sources (RATIFIED): **penetrating damage** (knives, bullets, shrapnel-class)
+  that physically reaches an organ's hitbox damages that organ. Architectural consequence:
+  organs need real hitboxes INSIDE the body volumes — hitscan/penetration must pass through
+  the outer body and register on internal organ volumes (layered hit detection).
+  Explosive/concussive sources for eyes/ears remain a likely later addition (tuning detail,
+  not ratified).
 
-### 2.1 Lungs
-- **Damaged:** cause oxygen damage (impaired gas exchange).
-- **Destroyed:** oxygen damage at a rate that is *effectively untreatable with medicine* —
-  medicine still works mechanically, but the oxy damage accrues faster than any but the most
-  optimal treatment can counter. Design intent: a destroyed lung is a dying patient you can
-  only slow down; the fix is surgical/structural (one good lung can suffice? — OQ-2b: does one
-  destroyed lung while the other is intact just halve capacity rather than doom the player?).
+### 2.1 Lungs (RATIFIED — treated as a SET for simplicity, not individually)
+- **Set damaged (one of two):** causes oxygen damage at half the rate of full failure —
+  survivable, degraded.
+- **Set destroyed (both):** oxygen damage at a rate that is *effectively untreatable with
+  medicine* — medicine still works mechanically, but the oxy damage accrues faster than any
+  but the most optimal treatment can counter. Design intent: full lung destruction is a dying
+  patient you can only slow down; the fix is surgical/structural.
 
 ### 2.2 Liver
 - **Healthy:** passively filters toxin damage at a low rate (the body's own detox).
@@ -37,12 +49,15 @@ General rules:
 - Design note: this makes the liver the silent killer — tox accumulates invisibly and the
   patient degrades without obvious trauma. Scanner-relevant.
 
-### 2.3 Heart
-- Listed in the organ set; behavior NOT YET specified by designer (OQ-1).
-- Working assumption from CM lineage for discussion: damaged heart → impaired circulation
-  (accelerated oxy damage, reduced treatment effectiveness); destroyed → cardiac arrest
-  (the defib's target state — and defib itself should damage the heart, making careless
-  revival create more work, per CM's heartbreak loop).
+### 2.3 Heart (RATIFIED — proposal accepted)
+- **Damaged:** impaired circulation → accelerated oxygen damage, reduced treatment effectiveness.
+- **Destroyed:** cardiac arrest — the defib's target state. Defib shocks damage the heart
+  (careless revival creates worse patients — CM's heartbreak loop, kept deliberately).
+- **TRANSPLANTS (designer ruling):** the organ system must support organ transplants as a
+  future capability. Architectural consequence: an organ is a swappable unit (slot + state +
+  typed effects), never hardcoded physiology logic — swapping a liver is a data/state operation.
+  Applies to all six organs; brain transplant stays technically possible per §2.5's open door,
+  with all the session-binding questions that implies (parked, not solved).
 
 ### 2.4 Eyes & Ears
 - Damage graded; effects on the corresponding channel:
@@ -72,9 +87,8 @@ General rules:
 6. Wound-layer refinement pass
 
 ## Open questions (designer's call — answers get folded in and ratified)
-- **OQ-1:** Heart behavior — damaged/destroyed rules? (Proposal in §2.3.)
-- **OQ-2:** What damages organs — is it brute-cascade rolls from severe hits, penetrating
-  weapons only, explosion-driven? And eyes/ears sources?
-- **OQ-2b:** One lung destroyed, other intact = survivable at half capacity, or doomed?
-- **OQ-3:** Confirm: destroyed brain is the ONLY non-revivable "true death" at v1?
-- **OQ-4:** Blood restoration: IV/transfusion in v1 scope, or deferred?
+- ~~OQ-1: Heart~~ RATIFIED (§2.3) — proposal accepted; organ transplants required as future capability.
+- ~~OQ-2: organ damage sources~~ RATIFIED (§2 preamble) — penetrating damage reaching organ hitboxes.
+- ~~OQ-2b: single destroyed lung~~ RATIFIED (§2.1) — lungs are a set; one down = half capacity.
+- **OQ-3 (still open):** Confirm destroyed brain is the ONLY non-revivable "true death" at v1.
+- ~~OQ-4: IV/transfusion~~ RATIFIED (§1.1) — in v1, simple A/B/AB/O ± types, incompatible = tox damage.
