@@ -5,23 +5,25 @@ extends CharacterBody3D
 
 signal player_status(text: String)
 
-const SPEED := 6.0
-const SPRINT_SPEED := 9.0
-const JUMP := 5.0
+const HEIGHTS := [1.8, 1.22, 0.8]
+const SPEEDS := [4.4, 2.45, 1.25]
 const SENS := 0.0025
-const CAM_UP := 0.6
-const CAM_DOWN := 0.35
+var stance := 0
+var blocked := false
+@onready var body: CollisionShape3D = $Body
 
 @onready var cam: Camera3D = $Camera
 @onready var damage_vignette: ColorRect = $HUD/DamageVignette
 var ph: Node  # $Physiology — assigned in _ready (tests may set directly)
 
 var _pitch := 0.0
-var _cam_height := CAM_UP
+
 
 func _ready() -> void:
 	if ph == null:
 		ph = get_node_or_null("Physiology")
+	body.shape = body.shape.duplicate()
+	_bind_controls()
 	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	ph.state_changed.connect(_on_state_changed)
 	ph.hit_feedback.connect(func(t): _emit_status())
@@ -49,48 +51,96 @@ func status() -> String:
 		"CONSCIOUS": txt = "HP: blood %d ml (%s), wounds %d" % [s.blood_ml, s.blood_type, s.wounds]
 		"DOWNED": txt = "DOWNED! revival window: %.1f min — someone can still save you" % s.window_min
 		_: txt = "DEAD%s" % (" — brain destroyed. That's it." if s.truly_dead else " — window expired.")
-	player_status.emit(txt)
 	return txt
 
 func _on_state_changed(_old: int, _new: int) -> void:
 	_emit_status()
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion:
-		rotate_y(-event.relative.x * SENS)
-		_pitch = clampf(_pitch - event.relative.y * SENS, -1.4, 1.4)
-		cam.rotation.x = _pitch
-	if event.is_action_pressed("jump") and is_on_floor() and can_move():
-		velocity.y = JUMP
-	if event.is_action_pressed(&"ui_cancel"):
+func _bind_controls() -> void:
+	var actions := ["move_left", "move_right", "move_forward", "move_back", "look_left", "look_right", "look_up", "look_down"]
+	for i in actions.size():
+		var action: String = actions[i]
+		if not InputMap.has_action(action): InputMap.add_action(action, 0.18)
+		var axis := InputEventJoypadMotion.new()
+		axis.axis = i >> 1
+		axis.axis_value = -1.0 if i % 2 == 0 else 1.0
+		if not InputMap.action_has_event(action, axis): InputMap.action_add_event(action, axis)
+	var binds := {"stance_crouch":[KEY_C,JOY_BUTTON_B], "stance_prone":[KEY_Z,JOY_BUTTON_Y],
+		"dash":[KEY_SHIFT,JOY_BUTTON_LEFT_STICK], "jump":[KEY_SPACE,JOY_BUTTON_A],
+		"tilt_left":[KEY_Q,JOY_BUTTON_LEFT_SHOULDER], "tilt_right":[KEY_E,JOY_BUTTON_RIGHT_SHOULDER],
+		"retry_course":[KEY_F5,JOY_BUTTON_BACK], "details":[KEY_F3,JOY_BUTTON_DPAD_UP]}
+	for action in binds:
+		if not InputMap.has_action(action): InputMap.add_action(action)
+		var key := InputEventKey.new()
+		key.physical_keycode = binds[action][0]
+		var button := InputEventJoypadButton.new()
+		button.button_index = binds[action][1]
+		for event in [key, button]:
+			if not InputMap.action_has_event(action, event): InputMap.action_add_event(action, event)
+
+func _look(turn: Vector2) -> void:
+	rotate_y(-turn.x)
+	_pitch = clampf(_pitch - turn.y, -1.4, 1.4)
+	cam.rotation.x = _pitch
+
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("ui_cancel"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	elif event is InputEventMouseButton and event.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		_look(event.screen_relative * SENS)
+
+func _set_stance(next: int) -> void:
+	var height: float = HEIGHTS[next]
+	if height > body.shape.height:
+		var query := PhysicsShapeQueryParameters3D.new()
+		var capsule: CapsuleShape3D = body.shape.duplicate()
+		capsule.height = height
+		query.shape = capsule
+		query.transform = global_transform.translated(Vector3.UP * (height * 0.5 + 0.005))
+		query.exclude = [get_rid()]
+		blocked = not get_world_3d().direct_space_state.intersect_shape(query, 1).is_empty()
+		if blocked: return
+	blocked = false
+	stance = next
+	body.shape.height = height
+	body.position.y = height * 0.5
+	for child in get_children():
+		if child is Area3D:
+			if not child.has_meta("standing_y"): child.set_meta("standing_y", child.position.y)
+			child.position.y = float(child.get_meta("standing_y")) * height / HEIGHTS[0]
+			child.scale.y = height / HEIGHTS[0]
 
 func _physics_process(delta: float) -> void:
-	# downed/dead: camera sinks, no movement — look only
-	var target := CAM_UP if ph.state == ph.State.CONSCIOUS else CAM_DOWN
-	_cam_height = lerpf(_cam_height, target, delta * 3.0)
-	cam.position.y = _cam_height
-	if can_move():
-		var sprint := Input.is_key_pressed(KEY_SHIFT)
-		var speed := SPRINT_SPEED if sprint else SPEED
-		var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
-		var fwd := -cam.global_transform.basis.z
-		fwd.y = 0.0
-		fwd = fwd.normalized()
-		var right := cam.global_transform.basis.x
-		right.y = 0.0
-		right = right.normalized()
-		var dir := (fwd * -input.y + right * input.x) * speed
-		velocity.x = dir.x
-		velocity.z = dir.z
+	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.16)
+	_look(stick * stick.length() * 3.1 * delta)
+	var mobile := can_move()
+	if not mobile and stance != 2: _set_stance(2)
+	if mobile:
+		if Input.is_action_just_pressed("stance_crouch"): _set_stance(0 if stance == 1 else 1)
+		if Input.is_action_just_pressed("stance_prone"): _set_stance(0 if stance == 2 else 2)
+		if Input.is_action_just_pressed("jump") and is_on_floor():
+			if stance == 0: velocity.y = 4.5
+			else: _set_stance(0)
+		var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.16)
+		var dash := Input.is_action_pressed("dash") and stance == 0 and move.y < -0.3
+		var speed: float = 7.1 if dash else SPEEDS[stance]
+		var goal := basis * Vector3(move.x, 0, move.y) * speed
+		var accel := 32.0 if move.is_zero_approx() else 23.0
+		var horizontal := Vector3(velocity.x, 0, velocity.z).move_toward(goal, accel * delta)
+		velocity.x = horizontal.x
+		velocity.z = horizontal.z
 	else:
-		velocity.x = 0.0
-		velocity.z = 0.0
-	if not is_on_floor():
-		velocity.y -= 9.8 * delta
+		velocity.x = 0
+		velocity.z = 0
+	if not is_on_floor(): velocity.y -= 12.0 * delta
 	move_and_slide()
-	# damage vignette: redness scales with total damage picture
-	if damage_vignette:
-		var dmg: float = ph.combined_damage()
-		damage_vignette.color.a = clampf(dmg / 600.0, 0.0, 0.55) \
-			if ph.state != ph.State.DEAD else 0.7
+	var eye: float = [1.62, 1.05, 0.47][stance] if mobile else 0.3
+	cam.position.y = move_toward(cam.position.y, eye, delta * 5.5)
+	var lean := Input.get_axis("tilt_left", "tilt_right") if mobile else 0.0
+	var reach := move_toward(cam.position.x, lean * 0.32, delta * 2.0)
+	cam.position.x = reach
+	cam.rotation.z = -reach * 0.48
+	damage_vignette.color.a = clampf(ph.combined_damage() / 600.0, 0.0, 0.55) if mobile else 0.55

@@ -2,13 +2,8 @@
 > Engine: Godot 4.8 (ADR-003). Architecture: engine-agnostic core + thin adapter (ADR-002).
 > Philosophy: build it, let players experiment. FPS floor first, then live in the medical system.
 
-## Map scale ruling (2026-14-12)
-Production maps target **RO2/RS2 scale** (~600m–1km across, infantry-only, ≤64 players),
-NOT Squad-scale 4km. Rationale:
-- Terrain streaming / World Partition-class machinery becomes unnecessary (simple interest management suffices).
-- No vehicle netcode at production (vehicles remain deferred per Pillar 0).
-- The medical loop *benefits*: a medevac run is a meaningful journey, not a commute.
-- Removes the biggest Godot-production concern from ADR-003's revisit triggers.
+## FPS direction
+RO2/RS2 first: grounded, responsive movement and compact infantry spaces. Squad is a secondary reference for teamwork. Map dimensions and player count are playtest variables. Vehicles remain deferred. All visuals are placeholders; production style is open.
 
 ## Phases (each has a done-condition and a kill-check)
 ### Phase 1 — FPS floor (days, not months)
@@ -20,6 +15,11 @@ One gun. No recoil rabbit holes.
 Hits create per-region wound state from the content tables; bleeding drains blood volume;
 downed state; bleed-out death. No UI crutch — the state should be visible.
 - DONE: a mannequin visibly travels hit → bleeding → down → dead.
+
+### FPS foundation — proposed next playtest
+- Block out a short route with a doorway, low cover and a casualty. Use neutral shapes at player scale.
+- Test sprint → stop → crouch → approach casualty → reset. Add prone and lean after the basics feel right.
+- DONE: a tester can repeat the route without restarting or opening the debug HUD, and report where controls feel sluggish or the camera clips. Check mouse/keyboard and Deck separately.
 
 ### Phase 3 — The medic loop
 Bandage, drag, CPR, defib; revival window ticking on the casualty; revival checklist

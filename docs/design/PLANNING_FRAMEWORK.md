@@ -1,6 +1,6 @@
-# PROJECT FLATLINE — Planning & Execution Framework (v2)
-> Multiplayer FPS • CM/SS13 medical system (near-full depth) • ONE LIFE per round • 1–3 hour rounds • low-poly, fictional factions, two teams
-> Status: PLANNING ONLY. No prototyping yet.
+# PROJECT FLATLINE — Planning & Execution Framework (v2.1)
+> Multiplayer FPS • CM/SS13 medical system (near-full depth) • ONE LIFE per round • 1–3 hour rounds • placeholder art, fictional factions, two teams
+> Status: Playable PoC. See docs/project/roadmap.md for current priorities.
 
 ## 1. Design Pillars (ranked — every feature must serve these)
 0. **(META-PILLAR) Extensibility.** The systems must be built so cool gameplay ideas can be ADDED, not retrofitted. Concretely:
@@ -12,7 +12,7 @@
 1. **The medical system IS the respawn system.** One life per round means downed→treated→returned is the only "respawn." Medical depth defines the whole game.
 2. **Medical play is a career ladder, not a gimmick.** Everyone learns first aid basics → most pick up intermediate (medic/combat life support) → a few specialize (doctor/surgeon). Same skill curve as CM.
 3. **Rounds are 1–3 hour campaigns.** Elastic frontline: lives are finite and casualty recovery costs time, so aggression overextends and fronts breathe — compress, stretch, collapse. No tickets, no waves.
-4. **Readable low-poly fiction.** Stylized geometry, no real-world uniforms, flags, or conflicts. Two invented factions.
+4. **Readable fiction.** Final art direction open; no real-world uniforms, flags, or conflicts. Two invented factions.
 5. **Depth through systems, not content.**
 
 ## 2. Anti-scope list (explicit "no" list — every entry is DEFERRED, never deleted; Pillar 0 governs)
@@ -21,16 +21,16 @@
 - No classes beyond the core 3–4 (later: Squad-structure extras)
 - No real-world weapons modeled on identifiable real firearms (fictional analogues only)
 - No single-player campaign
-- MVP: 2 factions, 1 large map, 4 weapons — but the map/force systems are built for more
+- MVP: 2 factions, 1 map, 4 weapons — but the map/force systems are built for more
 
-## 3.2 Operational layer (Squad-inspired — large map, two bases, dynamic force picture)
-The round isn't just fights; it's an *operation* on a large map with two team bases:
+## 3.2 Operational layer (Squad-inspired teamwork — flexible map scale, two bases, dynamic force picture)
+The round isn't just fights; it's an *operation* with two team bases:
 - **Map structure:** two main bases at opposite ends; the elastic frontline lives between them. Front position is emergent (where the forces actually are), not a scripted capture-chain — the "dynamically moving force picture."
 - **Command layer:** Squad-style squad leads + a team command role see a strategic map/tactical view: friendly positions, reported contacts, casualty/medevac status, supply state. This is where the *medical-strategic* picture shows: casualty queue depth, revivable bodies, rear-line throughput.
 - **Force picture feedback loop:** commanders see their force shrinking/thinning geographically → medevac and supply decisions become command-level moves, not just medic decisions. The medical system becomes a strategic resource the commander allocates.
 - **Logistics spine:** bases/supply routes already connect the frontline to the rear medical line; when vehicles arrive later they slot into this spine (medevac runs, supply convoys) rather than being bolted on.
 - **Squad unit structure:** players organize in squads (Squad-style: SL + fireteam members incl. corpsman). Squads are the triage unit — a squad knows its wounded; the force picture aggregates squads.
-- OPEN DECISION: map scale / player count pairing (Squad is 50v50 on ~4km; our medical depth may want fewer, larger-lives... run numbers at engine decision).
+- RO2/RS2 are the primary references for movement and map scale. Squad informs teamwork, not the pace of movement. Exact dimensions and player count remain open.
 
 ## 3. Core Loop (one round = 1–3 hour campaign)
 ```
@@ -120,12 +120,10 @@ Medicine is treated with the same seriousness as gunplay: real drugs, real doses
 - Classes (MVP): Rifleman, Medic, Support (later: Engineer/Officer)
 - Rock-paper: Medic is force multiplier but weak alone; killing medics is high-value target play
 
-## 7. Art Direction (low poly)
-- Flat-shaded low-poly, strong silhouette-first design (readability > detail)
-- Fictional vehicle-free infantry kits, exaggerated proportions OK
-- Color-code readability: each faction 2-3 hue family, medical = universal high-vis accent (e.g. armband + skill FX)
-- Reference targets: Superhot, Brigador, Batmobile-era poly art? — pick 3 reference boards before any asset work
-- Tools: Blender (hard-surface low poly), one palette tool (e.g. Lospec palettes), no PBR texturing — vertex color / flat albedo
+## 7. Visual direction — intentionally provisional
+- Final style is undecided. Low-poly meshes, neutral blockouts and temporary colors are test assets, not production commitments. Keep factions and setting fictional.
+- Keep dimensions and poses credible for judging eye height, stance clearance and interaction reach. Check that changing a mesh does not require changing gameplay rules.
+- Spend art time only where a placeholder obscures a playtest result. Defer faction palettes, uniforms and finished materials.
 
 ## 8. Engine / Tech decision (DECIDE FIRST — gating item)
 Decision matrix, pick by milestone needs:
@@ -170,4 +168,4 @@ Each milestone has: entry criteria, exit criteria (measurable), and a demo.
 2. Draft pillars.md (ratify §1 as-is or edit)
 3. Fill medical-system.md wound matrix (§5.4) — highest-value design doc
 4. Engine spike decision doc — one page, decision matrix, pick in 1 week
-5. Pick faction names + palette moodboard (blocks art bible)
+5. Check stance and casualty readability with placeholder models; defer the art bible

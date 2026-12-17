@@ -20,7 +20,7 @@ func fresh():
 	root.add_child(m)
 	m.ph = m.get_node("Physiology")  # -s mode: no @onready/_ready
 	_inject(m.ph)
-	m._setup_visuals()
+
 	return m
 
 func _inject(p) -> void:
@@ -35,6 +35,9 @@ func _inject(p) -> void:
 		p.set(pair[1], JSON.parse_string(f.get_as_text()))
 
 func _initialize() -> void:
+	call_deferred("run")
+
+func run() -> void:
 	print("=== test_casualty (body lifecycle over shared core) ===")
 	scene = load("res://scenes/mannequin.tscn")
 	check("mannequin scene loads", scene != null)

@@ -21,8 +21,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventKey and event.pressed:
 		var casualty = _aimed_casualty()
 		if event.keycode == KEY_B and casualty:
-			casualty.bleed_rate_ml_min = maxf(casualty.bleed_rate_ml_min - 60.0, 0.0)
-			print("PoC bandage: reduced bleed rate to ", casualty.bleed_rate_ml_min, " ml/min")
+			casualty.ph.bleed_rate_ml_min = maxf(casualty.ph.bleed_rate_ml_min - 60.0, 0.0)
+			print("PoC bandage: reduced bleed rate to ", casualty.ph.bleed_rate_ml_min, " ml/min")
 		elif event.keycode == KEY_V and casualty:
 			casualty.revive()
 
@@ -44,7 +44,7 @@ func _ray_hits() -> Array:
 		var to := from + dir * 100.0
 		var query := PhysicsRayQueryParameters3D.create(from, to)
 		query.collide_with_areas = true
-		query.collide_with_bodies = false  # regions/organs are Areas; floor is separate
+		query.collide_with_bodies = true
 		query.exclude = _excluded()
 		var hit := _space.intersect_ray(query)
 		if hit.is_empty():
@@ -68,11 +68,13 @@ func _ray_hits() -> Array:
 			break  # environment — no penetration
 	return results
 
-func _excluded() -> Array:
-	var arr := []
+func _excluded() -> Array[RID]:
+	var arr: Array[RID] = []
 	var player := get_parent()
 	if player is CollisionObject3D:
 		arr.append(player.get_rid())
+	for child in player.get_children():
+		if child is Area3D: arr.append(child.get_rid())
 	return arr
 
 const ORGAN_NAMES := ["brain", "heart", "lung_l", "lung_r", "liver", "eyes", "ears"]

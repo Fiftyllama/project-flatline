@@ -18,6 +18,7 @@ func approx(a: float, b: float, eps: float = 0.01) -> bool:
 
 func fresh() -> Node:
 	var p = ph_script.new()
+	root.add_child(p)
 	var dir := ProjectSettings.globalize_path("res://../../tools/medsim/data")
 	for pair in [["physiology", "phys"], ["revive_rules", "revive_cfg"],
 			["wounds", "wound_cfg"], ["organs", "organ_cfg"], ["blood_types", "blood_cfg"]]:
