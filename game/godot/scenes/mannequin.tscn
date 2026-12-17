@@ -76,7 +76,7 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.44, 0)
 shape = SubResource("s_leg")
 
 [node name="Heart" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.3, 0)
+position = Vector3(0,1.405,0)
 
 [node name="HeartShape" type="CollisionShape3D" parent="Heart"]
 shape = SubResource("s_heart")
@@ -111,8 +111,14 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.76, 0.13)
 [node name="EyesShape" type="CollisionShape3D" parent="Eyes"]
 shape = SubResource("s_eyes")
 
-[node name="Ears" type="Area3D" parent="."]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.72, 0)
+[node name="EarL" type="Area3D" parent="."]
+position = Vector3(-0.142,1.72,0)
+metadata/organ = "ears"
+[node name="Shape" type="CollisionShape3D" parent="EarL"]
+shape = SubResource("s_ears")
 
-[node name="EarsShape" type="CollisionShape3D" parent="Ears"]
+[node name="EarR" type="Area3D" parent="."]
+position = Vector3(0.142,1.72,0)
+metadata/organ = "ears"
+[node name="Shape" type="CollisionShape3D" parent="EarR"]
 shape = SubResource("s_ears")

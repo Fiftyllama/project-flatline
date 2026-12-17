@@ -19,6 +19,7 @@ func run():
 	player.velocity = Vector3.ZERO
 	player.position = Vector3(0,0.02,-5)
 	dummy.ph.apply_damage(300.0, "oxy")
+	dummy.ph.tick(901.0)
 	for i in 40: await physics_frame
 	check("viewmodel visible", player.has_node("HUD/Viewmodel") and player.get_node("HUD/Viewmodel").is_visible_in_tree())
 	player.cam.look_at(dummy.get_node("Chest").global_position)
@@ -33,9 +34,21 @@ func run():
 	check("heavy visual follow-through", tool.view.kick > 0.0)
 	tool.view.update_pose(0.25,0.0)
 	check("prop settles", tool.view.kick == 0.0)
+	check("greybox variants", tool.has_method("select_prop"))
+	if tool.has_method("select_prop"):
+		tool.select_prop(1)
+		check("second prop", tool.view.variant_index == 1)
+		tool.select_prop(2)
+		var n: int = dummy.ph.wounds.size()
+		player.cam.look_at(dummy.get_node("Chest").global_position)
+		tool._fire()
+		check("heat placeholder adds burn",dummy.ph.wounds.size() > n and dummy.ph.wounds.back().type == "burn")
+		player.take_hit("arm_l",100)
+		check("arm injury reduces handling", player.ph.arm_load() > 0)
 	player.ph.go_down()
 	await process_frame
 	await process_frame
 	check("viewmodel hidden downed", player.has_node("HUD/Viewmodel") and not player.get_node("HUD/Viewmodel").visible)
+	await create_timer(0.9).timeout
 	print("feedback failures: ", failures)
 	quit(int(failures > 0))

@@ -93,16 +93,14 @@ General rules:
   unlocked, it's un-bricked. No content is scheduled for it in v1; the ruling is that nothing
   in the system may foreclose it.
 
-## 3. Downed & death thresholds (RATIFIED — CM-borrowed)
-- Going DOWN (hard crit) is threshold-based on the four damage types (brute, burn, toxin, oxy):
-  **~200 in a single type, or ~400 combined across the four** — designer's example numbers,
-  CM-lineage, tunable canonical-table values.
-- Actual DEATH occurs at HIGHER thresholds than the downed thresholds (exact values set when
-  authoring tables; CM-lineage).
-- Both blood loss (arrest) and heart failure feed the downed state — see §2.3 and §1.
+## 3. Vital failure — replaces aggregate death thresholds
+- Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling.
+- The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction remains terminal under §2.5. DEAD means irreversible in this build, including window expiry.
+- Low blood increases oxygen damage; lungs and liver feed the oxygen and toxin channels independently. Remaining toxin damages organs at different rates over time. No direct toxin-total kill.
+- Prototype tuning, not rulings: 200 oxy arrest, 100 damage per disabled limb, rates in physiology.json. A successful shock does not repair organs or clear oxygen debt.
 
 ## 4. Revival rules (RATIFIED)
-- **Organ damage does NOT stop a revival from death.** A destroyed organ doesn't block the
+- **For a viable patient, non-brain organ damage does not block revival.** A destroyed organ doesn't block the
   defib — it just means the revived patient won't necessarily live long after (oxy spiral
   from dead lungs, seconds-long re-arrest from a destroyed heart, tox buildup from a dead
   liver). Revival is never organ-gated; the post-revive trajectory is organ-gated.

@@ -27,6 +27,10 @@ var organ_damage := {}                # organ -> float (0..100+)
 var organ_destroyed := {}             # organ -> bool
 var window_remaining_s: float = 0.0
 var treated: bool = false
+var arrest_cause := ""
+
+func vital_pair_active() -> bool:
+	return state == State.CONSCIOUS and not truly_dead
 
 # ---- config (canonical tables) ----
 var phys: Dictionary = {}
@@ -95,10 +99,12 @@ func apply_organ_damage(organ: String, damage: float) -> void:
 func _on_organ_destroyed(organ: String) -> void:
 	match organ:
 		"brain":
-			truly_dead = true  # §2.5: TRUE death; object retained, never deleted
+			truly_dead = true
+			arrest_cause = "brain destroyed"
+			window_remaining_s = 0
 			_set_state(State.DEAD)
 		"heart":
-			pass  # oxy spiral handled continuously in _oxy_rate
+			go_down("heart destroyed")
 		"liver":
 			pass  # tox generation handled continuously in _tox_rate
 	# transplant door: organ stays a valid, addressable unit — nothing is removed
@@ -112,7 +118,8 @@ func _organ_rule(organ: String, key: String, fallback) -> Variant:
 func _oxy_rate_per_min() -> float:
 	var rate := 0.0
 	if blood_ml <= float(phys.get("arrest_blood_ml", 2400.0)):
-		rate += float(phys.get("oxy_rate_low_blood_per_min", 10.0))
+		var deficit := 1.0 - blood_ml / float(phys.arrest_blood_ml)
+		rate += float(phys.oxy_rate_low_blood_per_min) * deficit
 	if organ_destroyed.get("heart", false):
 		rate += float(_organ_rule("heart", "oxy_rate_destroyed_per_min", 1200.0))
 	elif _organ_damaged("heart"):
@@ -135,7 +142,7 @@ func _tox_rate_per_min() -> float:
 	return 0.0
 
 func _tox_filter_per_min() -> float:
-	if _organ_damaged("liver"):
+	if _organ_damaged("liver") or organ_destroyed.get("liver",false):
 		return 0.0
 	return float(_organ_rule("liver", "tox_filter_per_min", 3.0))
 
@@ -144,7 +151,7 @@ func _organ_damaged(organ: String) -> bool:
 		and not organ_destroyed.get(organ, false)
 
 # ============================================================
-## §3 Thresholds: downed ~200 single / ~400 combined; death higher (CM-lineage).
+## Totals are for presentation, not a death predicate.
 func _type_totals() -> Dictionary:
 	var totals := {"brute": 0.0, "burn": 0.0, "tox": tox_total, "oxy": oxy_total}
 	for region in region_damage:
@@ -159,23 +166,16 @@ func combined_damage() -> float:
 	return sum
 
 func _evaluate_state() -> void:
-	if truly_dead or state == State.DEAD:
-		return
-	var totals := _type_totals()
-	var downed_single := float(phys.get("downed_single_type", 200.0))
-	var downed_comb := float(phys.get("downed_combined", 400.0))
-	var dead_single := float(phys.get("dead_single_type", 260.0))
-	var dead_comb := float(phys.get("dead_combined", 480.0))
-	var max_type := 0.0
-	for v in totals.values():
-		max_type = maxf(max_type, float(v))
-	if max_type >= dead_single or combined_damage() >= dead_comb:
-		_set_state(State.DEAD)
-		return
-	if state == State.CONSCIOUS and (max_type >= downed_single \
-			or combined_damage() >= downed_comb \
-			or blood_ml <= float(phys.get("arrest_blood_ml", 2400.0))):
-		go_down()
+	if vital_pair_active() and oxy_total >= float(phys.get("oxy_arrest",200.0)):
+		go_down("oxygen failure")
+
+func _tick_tox(minutes: float) -> void:
+	var before := tox_total
+	tox_total = maxf(0, before + (_tox_rate_per_min() - _tox_filter_per_min()) * minutes)
+	if before <= 0: return
+	var rates: Dictionary = phys.tox_organ_rates
+	for organ in rates:
+		apply_organ_damage(organ, float(rates[organ]) * minutes * before / 100.0)
 
 func tick(delta: float) -> void:
 	if state == State.DEAD or truly_dead:
@@ -183,8 +183,9 @@ func tick(delta: float) -> void:
 	# §1: blood only drains over time
 	blood_ml = maxf(0.0, blood_ml - bleed_rate_ml_min * delta / 60.0)
 	oxy_total += _oxy_rate_per_min() * delta / 60.0
-	tox_total = maxf(0.0, tox_total + (_tox_rate_per_min() - _tox_filter_per_min()) * delta / 60.0)
-	if state == State.DOWNED:
+	var was_arrested := state == State.DOWNED
+	_tick_tox(delta / 60.0)
+	if was_arrested and state == State.DOWNED:
 		var factor := 1.0
 		if treated:
 			factor = float(revive_cfg.get("window_rules", {}).get("hold_factor_active_treatment", 0.25))
@@ -194,11 +195,12 @@ func tick(delta: float) -> void:
 			_set_state(State.DEAD)
 	_evaluate_state()
 
-func go_down() -> void:
+func go_down(cause: String = "arrest") -> void:
 	if state != State.CONSCIOUS:
 		return
 	var window_min := float(revive_cfg.get("window_rules", {}).get("length_min", 15.0))
 	window_remaining_s = window_min * 60.0
+	arrest_cause = cause
 	_set_state(State.DOWNED)
 
 ## §4: revival is NEVER organ-gated; post-revive trajectory is. Defib damages the heart.
@@ -208,6 +210,7 @@ func revive() -> bool:
 	apply_organ_damage("heart", float(_organ_rule("heart", "defib_shock_damage", 12.0)))
 	var window_min := float(revive_cfg.get("window_rules", {}).get("length_min", 15.0))
 	window_remaining_s = window_min * 60.0
+	arrest_cause = ""
 	_set_state(State.CONSCIOUS)
 	return true
 
@@ -264,4 +267,15 @@ func reset_test_subject() -> void:
 	window_remaining_s = 0
 	treated = false
 	truly_dead = false
+	arrest_cause = ""
 	_set_state(State.CONSCIOUS)
+
+func limb_load(region: String) -> float:
+	var parts: Dictionary = region_damage.get(region, {})
+	return clampf((float(parts.get("brute",0)) + float(parts.get("burn",0))) / float(phys.get("limb_failure",100)), 0, 1)
+
+func crawl_only() -> bool:
+	return limb_load("leg_l") >= 1 and limb_load("leg_r") >= 1
+
+func arm_load() -> float:
+	return (limb_load("arm_l") + limb_load("arm_r")) * .5

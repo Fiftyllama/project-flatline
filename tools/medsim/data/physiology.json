@@ -12,11 +12,17 @@
   "iv_blood_restore_ml": 600,
   "triage_declare_time_min": 1.0,
   "pain_max_tier": 6,
-  "_v1_thresholds_note": "CM-lineage example numbers per medical-system-v1.md §3 — tunable",
-  "downed_single_type": 200.0,
-  "downed_combined": 400.0,
-  "dead_single_type": 260.0,
-  "dead_combined": 480.0,
-  "oxy_rate_low_blood_per_min": 10.0,
-  "notes": "damage types: brute, burn, tox, oxy; brute/burn tracked per body region, tox/oxy global; thresholds operate on per-type totals and the four-type sum"
+  "oxy_rate_low_blood_per_min": 120,
+  "notes": "Sandbox knobs: organ points/min per 100 tox. Low blood ramps oxygen loss. Brute and burn do not directly stop circulation.",
+  "oxy_arrest": 200,
+  "limb_failure": 100,
+  "tox_organ_rates": {
+    "heart": 2,
+    "brain": 1,
+    "liver": 6,
+    "lung_l": 3,
+    "lung_r": 3,
+    "eyes": 0.7,
+    "ears": 0.5
+  }
 }

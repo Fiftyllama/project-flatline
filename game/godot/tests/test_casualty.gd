@@ -54,12 +54,8 @@ func run() -> void:
 	m._update_blood_pool()  # adapter visual sync (runs via _process in-game)
 	check("blood pool grew", m.blood_pool != null and m.blood_pool.radius > 0.02)
 
-	# --- damage-threshold downed + window lifecycle ---
-	var hits := 0
-	while ph.state == ph.State.CONSCIOUS and hits < 40:
-		m.take_hit("chest", 30.0)
-		hits += 1
-	check("casualty went down (threshold path)", ph.state == ph.State.DOWNED)
+	ph.apply_damage(200, "oxy")
+	check("oxygen arrest", ph.state == ph.State.DOWNED)
 	check("original mannequin geometry", m.has_node("Chest/Shell") and not m.has_node("Model"))
 	ph.set_process(false)
 	for i in 40: await physics_frame
@@ -84,10 +80,8 @@ func run() -> void:
 	# --- revive resets window; wounds persist ---
 	var m2 = fresh()
 	var ph2 = m2.ph
-	var h2 := 0
-	while ph2.state == ph2.State.CONSCIOUS and h2 < 40:
-		m2.take_hit("chest", 30.0)
-		h2 += 1
+	m2.take_hit("chest",30)
+	ph2.apply_damage(200,"oxy")
 	check("second casualty downed", ph2.state == ph2.State.DOWNED)
 	var w_count: int = ph2.wounds.size()
 	ph2.tick(5.0 * 60.0)
@@ -98,7 +92,7 @@ func run() -> void:
 	check("revive restores upright pose", m2.get_node("Chest").position.y > 1.1)
 	check("window fully reset on revive", approx(ph2.window_remaining_min(), 15.0))
 	check("wounds persist through revive", ph2.wounds.size() == w_count)
-	m2.take_hit("chest", 30.0)
+	ph2.tick(0.1)
 	check("down again immediately (untreated picture)", ph2.state == ph2.State.DOWNED)
 	check("fresh window after second death", approx(ph2.window_remaining_min(), 15.0))
 

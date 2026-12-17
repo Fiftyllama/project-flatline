@@ -57,6 +57,15 @@ func _on_state_changed(_old: int, _new: int) -> void:
 	_emit_status()
 
 func _bind_controls() -> void:
+	if not InputMap.has_action("fine_angle"):
+		InputMap.add_action("fine_angle")
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_RIGHT
+		InputMap.action_add_event("fine_angle", mouse)
+		var lt := InputEventJoypadMotion.new()
+		lt.axis = JOY_AXIS_TRIGGER_LEFT
+		lt.axis_value = 1
+		InputMap.action_add_event("fine_angle",lt)
 	var actions := ["move_left", "move_right", "move_forward", "move_back", "look_left", "look_right", "look_up", "look_down"]
 	for i in actions.size():
 		var action: String = actions[i]
@@ -82,6 +91,7 @@ func _bind_controls() -> void:
 			if not InputMap.action_has_event(action, event): InputMap.action_add_event(action, event)
 
 func _look(turn: Vector2) -> void:
+	if Input.is_action_pressed("fine_angle"): turn *= .32
 	rotate_y(-turn.x)
 	_pitch = clampf(_pitch - turn.y, -1.4, 1.4)
 	cam.rotation.x = _pitch
@@ -96,6 +106,7 @@ func _input(event: InputEvent) -> void:
 		_look(event.screen_relative * SENS)
 
 func _set_stance(next: int) -> void:
+	if ph.crawl_only(): next = 2
 	var height: float = HEIGHTS[next]
 	if height > body.shape.height:
 		var query := PhysicsShapeQueryParameters3D.new()
@@ -120,7 +131,7 @@ func _physics_process(delta: float) -> void:
 	var stick := Input.get_vector("look_left", "look_right", "look_up", "look_down", 0.16)
 	_look(stick * stick.length() * 3.1 * delta)
 	var mobile := can_move()
-	if not mobile and stance != 2: _set_stance(2)
+	if (not mobile or ph.crawl_only()) and stance != 2: _set_stance(2)
 	if mobile:
 		if Input.is_action_just_pressed("stance_crouch"): _set_stance(0 if stance == 1 else 1)
 		if Input.is_action_just_pressed("stance_prone"): _set_stance(0 if stance == 2 else 2)
@@ -130,6 +141,7 @@ func _physics_process(delta: float) -> void:
 		var move := Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.16)
 		var dash := Input.is_action_pressed("dash") and stance == 0 and move.y < -0.3
 		var speed: float = 7.1 if dash else SPEEDS[stance]
+		if stance != 2: speed *= 1.0 - .48 * maxf(ph.limb_load("leg_l"),ph.limb_load("leg_r"))
 		var goal := basis * Vector3(move.x, 0, move.y) * speed
 		var accel := 32.0 if move.is_zero_approx() else 23.0
 		var horizontal := Vector3(velocity.x, 0, velocity.z).move_toward(goal, accel * delta)
@@ -146,4 +158,4 @@ func _physics_process(delta: float) -> void:
 	var reach := move_toward(cam.position.x, lean * 0.32, delta * 2.0)
 	cam.position.x = reach
 	cam.rotation.z = -reach * 0.48
-	damage_vignette.color.a = clampf(ph.combined_damage() / 600.0, 0.0, 0.55) if mobile else 0.55
+	damage_vignette.color.a = clampf(ph.oxy_total / 450.0 + (1.0 - ph.blood_ml / ph.phys.blood_volume_ml)*.35, 0.0, 0.55) if mobile else 0.55

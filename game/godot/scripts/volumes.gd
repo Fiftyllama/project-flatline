@@ -1,11 +1,11 @@
 extends Node2D
 ## Draw actual sandbox collision boxes, including during collapse.
-const COLORS := ["ff5858", "ffa940", "47e4ef", "89baff", "e992ff", "ffe764", "7fff94"]
+const COLORS := ["ff5858", "ffa940", "47e4ef", "89baff", "e992ff", "ffe764", "7fff94", "7fff94"]
 var shapes: Array[CollisionShape3D] = []
 
 func bind(dummy: Node) -> void:
 	for area in dummy.get_children():
-		if area is Area3D and String(area.name).to_snake_case() in dummy.ph.ORGANS:
+		if area is Area3D and area.get_meta("organ", String(area.name).to_snake_case()) in dummy.ph.ORGANS:
 			shapes.append(area.get_child(0))
 
 func _process(_delta: float) -> void:

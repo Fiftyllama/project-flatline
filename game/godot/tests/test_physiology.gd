@@ -44,23 +44,27 @@ func _initialize() -> void:
 	m.tick(60.0)
 	check("§1 blood drains over time", m.blood_ml < 5000.0)
 
-	# ---- §3: downed at ~200 single type ----
 	var m2 = fresh()
-	for i in range(6):
-		m2.take_hit("chest", 30.0)
-	check("§3 under single-type threshold = still conscious", m2.state == m2.State.CONSCIOUS)
-	m2.take_hit("chest", 30.0)
-	check("§3 single-type threshold 200 -> DOWNED", m2.state == m2.State.DOWNED)
-	check("§4 window active at 15 min", approx(m2.window_remaining_min(), 15.0))
-
-	# ---- §3: death at higher threshold ----
+	m2.take_hit("leg_l", 600.0)
+	check("no body total kill", m2.state == m2.State.CONSCIOUS and m2.blood_ml == 5000)
+	m2.blood_ml = 1000
+	m2.tick(1)
+	check("low blood drives oxy before arrest", m2.state == m2.State.CONSCIOUS and m2.oxy_total > 0)
+	m2.tick(180)
+	check("blood loss eventually arrests", m2.state == m2.State.DOWNED)
 	var m3 = fresh()
-	m3.state = m3.State.DOWNED
-	m3.window_remaining_s = 900.0
-	m3.apply_damage(220.0, "oxy")
-	check("§3 dead_single not yet reached", m3.state == m3.State.DOWNED)
-	m3.apply_damage(100.0, "oxy")
-	check("§3 dead_single threshold 260 -> DEAD", m3.state == m3.State.DEAD)
+	m3.apply_damage(400,"oxy")
+	check("oxygen arrest starts full window", m3.state == m3.State.DOWNED and m3.window_remaining_min() == 15)
+	m3.tick(30)
+	check("arrest does not skip window", m3.state == m3.State.DOWNED and m3.window_remaining_s == 870)
+	check("revive resets", m3.revive())
+	m3.tick(.1)
+	check("unresolved oxygen re-arrest", m3.state == m3.State.DOWNED and m3.window_remaining_s == 900)
+	var toxic = fresh()
+	toxic.apply_damage(500,"tox")
+	check("toxin not instant death", toxic.state == toxic.State.CONSCIOUS)
+	toxic.tick(20)
+	check("different organ toxicity rates", toxic.organ_damage.get("liver",0) > toxic.organ_damage.get("heart",0) and toxic.organ_damage.get("heart",0) > 0)
 
 	# ---- §2.3 heart ----
 	var m4 = fresh()
@@ -74,7 +78,7 @@ func _initialize() -> void:
 	var m5 = fresh()
 	m5.apply_organ_damage("heart", 90.0)
 	check("§2.3 heart destroyed at 90", m5.organ_destroyed["heart"])
-	m5.go_down()
+	check("heart destruction immediately arrests", m5.state == m5.State.DOWNED)
 	check("§4 destroyed heart is downed", m5.state == m5.State.DOWNED)
 	check("§4 revive on destroyed heart succeeds (never organ-gated)", m5.revive() == true)
 	check("§4 revived to CONSCIOUS first", m5.state == m5.State.CONSCIOUS)

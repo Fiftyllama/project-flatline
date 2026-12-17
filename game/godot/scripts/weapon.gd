@@ -11,6 +11,11 @@ const PENETRATION_STEPS := 4
 var _space: PhysicsDirectSpaceState3D
 
 var view := preload("res://scripts/training_view.gd").new()
+const PROPS := ["Standard", "Compact", "Heat pulse"]
+func select_prop(index: int) -> void:
+	view.variant_index = wrapi(index,0,PROPS.size())
+	$Shot.pitch_scale = [1.0,1.28,.61][view.variant_index]
+
 var distance := 0.0
 var trigger_down := false
 
@@ -54,6 +59,7 @@ func _cue(label: String, length_s: float, hz: float, noise: float, gain: float) 
 func _physics_process(delta: float) -> void:
 	var actor := get_parent() as CharacterBody3D
 	view.visible = actor.can_move()
+	view.impairment = actor.ph.arm_load()
 	var speed := Vector2(actor.velocity.x,actor.velocity.z).length() if actor.is_on_floor() else 0.0
 	view.update_pose(delta, speed)
 	if speed < .2 or not view.visible:
@@ -66,6 +72,11 @@ func _physics_process(delta: float) -> void:
 			$Step.play()
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X and not get_parent().get_parent().get("debug_visible"):
+		select_prop(view.variant_index + 1)
+	if event is InputEventKey and event.pressed and event.keycode in [KEY_1, KEY_2, KEY_3]:
+		select_prop(event.keycode - KEY_1)
+		return
 	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_TRIGGER_RIGHT:
 		if event.axis_value > .55 and not trigger_down:
 			trigger_down = true
@@ -112,7 +123,7 @@ func _ray_hits() -> Array:
 			var body = collider.get_parent()
 			if body != null and body.has_method("take_hit"):
 				entry["casualty"] = body
-				var n := str(collider.name).to_snake_case()
+				var n: String = collider.get_meta("organ", str(collider.name).to_snake_case())
 				if _is_organ(n):
 					entry["organ"] = n
 				else:
@@ -167,7 +178,10 @@ func _fire() -> void:
 			organ = h["organ"]
 	if casualty and region != "":
 		# outer region damage + organ damage if the bullet reached an organ volume
-		casualty.take_hit(region, HIT_DAMAGE, "brute", organ)
+		match view.variant_index:
+			0: casualty.take_hit(region, HIT_DAMAGE, "brute", organ)
+			1: casualty.take_hit(region, 18.0, "brute", organ)
+			2: casualty.take_hit(region, 20.0, "burn")
 		view.confirm = .14
 		$Impact.play()
 	else:

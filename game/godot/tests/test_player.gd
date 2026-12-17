@@ -35,11 +35,7 @@ func _initialize() -> void:
 	check("player hit -> wound in core", ph.wounds.size() == 1)
 	check("player still mobile under threshold", p.can_move() == true)
 
-	# damage-threshold downed
-	var hits := 0
-	while ph.state == ph.State.CONSCIOUS and hits < 40:
-		p.take_hit("chest", 30.0)
-		hits += 1
+	ph.apply_damage(200,"oxy")
 	check("player goes down", ph.state == ph.State.DOWNED)
 	check("downed player cannot move", p.can_move() == false)
 	check("player downed window active", ph.window_remaining_min() > 14.9)
@@ -49,7 +45,7 @@ func _initialize() -> void:
 	check("revived player can move again", p.can_move() == true)
 
 	# window expiry -> dead, still locked (re-down first: revive reset to CONSCIOUS)
-	p.take_hit("chest", 30.0)  # threshold picture still exceeded -> down again
+	ph.tick(0.1)
 	check("player re-downs immediately after revive", ph.state == ph.State.DOWNED)
 	ph.treated = false
 	ph.tick(15.0 * 60.0 + 1.0)
