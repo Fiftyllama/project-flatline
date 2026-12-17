@@ -63,7 +63,7 @@ func take_hit(region: String, damage: float, type: String = "brute", organ: Stri
 		wounds.append({"region": region, "type": type, "tier": tier, "damage": damage})
 		var burn_f := float(phys.get("bleed_burn_factor", 0.4))
 		bleed_rate_ml_min += float(phys.get("bleed_rate_per_damage_ml_min", 2.5)) \
-			* damage * 0.1 * (burn_f if type == "burn" else 1.0)
+			* damage * (burn_f if type == "burn" else 1.0)
 	if organ != "":
 		apply_organ_damage(organ, damage)
 	_evaluate_state()
@@ -253,3 +253,15 @@ func _tier_for_damage(damage: float) -> String:
 	if damage > 70.0:
 		best = "critical"
 	return best
+
+## Sandbox only; does not replace the brain or grant an in-round revive.
+func reset_test_subject() -> void:
+	for collection in [organ_damage, organ_destroyed, region_damage, wounds]: collection.clear()
+	blood_ml = phys.blood_volume_ml
+	bleed_rate_ml_min = 0
+	tox_total = 0
+	oxy_total = 0
+	window_remaining_s = 0
+	treated = false
+	truly_dead = false
+	_set_state(State.CONSCIOUS)

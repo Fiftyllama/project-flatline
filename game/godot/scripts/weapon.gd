@@ -17,7 +17,7 @@ var trigger_down := false
 func _ready() -> void:
 	view.name = "Viewmodel"
 	get_parent().get_node("HUD").add_child(view)
-	_cue("Shot", 0.32, 165, 0.62, -7)
+	_cue("Shot", 0.43, 116, 0.70, -7)
 	_cue("Impact", 0.15, 650, 0.28, -9)
 	_cue("Step", 0.14, 92, 0.32, -15)
 	_space = get_world_3d().direct_space_state
@@ -39,6 +39,9 @@ func _cue(label: String, length_s: float, hz: float, noise: float, gain: float) 
 		low = lerpf(low, raw, 0.23)
 		var tone := sin(TAU * hz * t * (1.0 - .42 * u))
 		var value := (tone * (1-noise) + noise * lerpf(low,raw,exp(-28*u))) * exp(-6*u)
+		if label == "Shot":
+			var thump := sin(TAU * (87.0 - 28.0*u) * t) * exp(-10.0*u)
+			value = tanh(value * 2.1 + thump * 0.66 + low * 0.4 * exp(-3.8*u))
 		samples.encode_s16(i*2, int(value * 30000))
 	wav.data = samples
 	var sound := AudioStreamPlayer.new()

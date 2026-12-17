@@ -28,6 +28,11 @@ func run():
 	for cue in ["Shot", "Impact"]:
 		var sound = tool.get_node_or_null(cue)
 		check(cue + " plays waveform", sound != null and started[cue] and sound.stream.data.size() > 1000)
+	tool.view.kick = 1.0
+	tool.view.update_pose(0.15,0.0)
+	check("heavy visual follow-through", tool.view.kick > 0.0)
+	tool.view.update_pose(0.25,0.0)
+	check("prop settles", tool.view.kick == 0.0)
 	player.ph.go_down()
 	await process_frame
 	await process_frame

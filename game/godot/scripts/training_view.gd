@@ -11,7 +11,7 @@ func update_pose(delta: float, speed: float) -> void:
 	stride += speed * delta * 2.3
 	sway = move_toward(sway, minf(speed / 5.0, 1.0), delta * 6.0)
 	position = size * 0.5
-	kick = move_toward(kick, 0.0, delta * 7.5)
+	kick = move_toward(kick, 0.0, delta * 4.3)
 	confirm = maxf(0.0, confirm - delta)
 	queue_redraw()
 
@@ -22,20 +22,43 @@ func _draw() -> void:
 	if confirm > 0:
 		for x in [-1,1]:
 			for y in [-1,1]: draw_line(Vector2(x,y)*6, Vector2(x,y)*12, Color("ffbb51"), 2.5)
-	draw_set_transform(Vector2(sin(stride)*6*sway, absf(cos(stride))*7*sway - kick*18), -kick*.035)
-	# Glove and sleeve
-	face("344251", [Vector2(-90,390),Vector2(98,204),Vector2(164,236),Vector2(75,410)])
-	face("1a2430", [Vector2(50,249),Vector2(97,181),Vector2(168,191),Vector2(185,270),Vector2(108,302)])
-	face("fd9032", [Vector2(24,277),Vector2(38,262),Vector2(112,303),Vector2(102,321)])
-	# Two-tone block silhouette with orange safety paint
-	face("162332", [Vector2(56,83),Vector2(109,78),Vector2(355,246),Vector2(435,415),Vector2(200,420),Vector2(59,164)])
-	face("8094a3", [Vector2(56,83),Vector2(109,78),Vector2(323,218),Vector2(181,232)])
-	face("3f5266", [Vector2(56,83),Vector2(181,232),Vector2(212,367),Vector2(59,164)])
-	face("fc9137", [Vector2(82,114),Vector2(151,106),Vector2(171,119),Vector2(96,131)])
-	face("c35b26", [Vector2(82,114),Vector2(96,131),Vector2(104,241),Vector2(86,211)])
-	face("263646", [Vector2(133,154),Vector2(202,148),Vector2(296,212),Vector2(195,221)])
-	face("14212c", [Vector2(143,119),Vector2(203,115),Vector2(220,161),Vector2(153,167)])
-	face("65ded2", [Vector2(155,132),Vector2(195,129),Vector2(199,141),Vector2(158,144)])
-	face("273948", [Vector2(181,232),Vector2(323,218),Vector2(425,390),Vector2(224,390)])
-	for i in 3: draw_line(Vector2(218,258+i*12),Vector2(270,253+i*12),Color("81dad1"),5)
-	if kick > .65: draw_circle(Vector2(60,80), 21*kick, Color(1,.8,.4,.8))
+	var punch := kick * kick
+	draw_set_transform(Vector2(sin(stride)*6*sway + punch*11, absf(cos(stride))*7*sway - punch*31), -punch*.067)
+	# Dusty canvas sleeve, leather mitt, and a battered painted block prop.
+	_slab("302b24", [-135,390, 59,224, 141,248, 83,392])
+	_slab("716b4a", [-125,390, 55,227, 98,263, -10,390])
+	_slab("998962", [-125,390, 55,227, 65,237, -95,390])
+	_slab("4c4936", [-47,317, 44,279, 75,300, 19,294])
+	_slab("30251f", [29,245, 74,173, 124,148, 186,213, 113,306])
+	_slab("775039", [29,245, 72,182, 123,155, 144,212, 86,276])
+	_slab("b79c66", [9,262, 30,243, 103,287, 96,310])
+	_slab("242323", [36,74, 87,69, 150,120, 200,113, 399,233, 517,395, 181,395, 45,140])
+	_slab("635f55", [39,77, 85,72, 153,125, 99,138])
+	_slab("a46539", [46,99, 93,89, 169,146, 101,165])
+	_slab("623926", [46,99, 101,165, 116,238, 51,140])
+	for i in 3:
+		var x := i*10
+		_slab("bca77c" if i!=1 else "94835f", [63+x,119+x, 117+x,106+x, 127+x,115+x, 72+x,130+x])
+		_slab("796a4c", [63+x,119+x, 72+x,130+x, 78+x,185+x, 69+x,171+x])
+	_slab("383633", [98,146, 209,123, 411,240, 498,403, 197,403, 108,248])
+	_slab("83796b", [98,146, 209,123, 411,240, 239,279])
+	_slab("524f48", [113,150, 207,132, 383,234, 244,263])
+	_slab("252525", [98,146, 239,279, 259,404, 193,404, 108,248])
+	_slab("50453b", [110,173, 224,286, 232,367, 120,245])
+	_slab("191a19", [137,127, 184,118, 215,145, 164,156])
+	_slab("34332e", [164,156, 215,145, 212,177, 171,186])
+	_slab("c98943", [232,220, 334,198, 356,211, 248,236])
+	_slab("242421", [239,279, 411,240, 513,406, 259,406])
+	_slab("854a2b", [260,293, 402,263, 483,393, 287,400])
+	_slab("b47544", [260,293, 402,263, 414,282, 267,312])
+	for p in [Vector2(138,237),Vector2(209,309),Vector2(294,326),Vector2(395,304)]:
+		draw_circle(p,6,Color("26231f"))
+		draw_circle(p-Vector2(1,1),4,Color("988976"))
+	for i in 4:
+		draw_line(Vector2(303+i*11,351),Vector2(298+i*11,333),Color("dbc58d"),3)
+	if kick > .82: draw_circle(Vector2(43,79), 28*kick, Color(1,.72,.27,.85))
+
+func _slab(tint: String, coords: Array) -> void:
+	var points := PackedVector2Array()
+	for i in range(0,coords.size(),2): points.append(Vector2(coords[i],coords[i+1]))
+	face(tint,points)

@@ -68,7 +68,10 @@ func _bind_controls() -> void:
 	var binds := {"stance_crouch":[KEY_C,JOY_BUTTON_B], "stance_prone":[KEY_Z,JOY_BUTTON_Y],
 		"dash":[KEY_SHIFT,JOY_BUTTON_LEFT_STICK], "jump":[KEY_SPACE,JOY_BUTTON_A],
 		"tilt_left":[KEY_Q,JOY_BUTTON_LEFT_SHOULDER], "tilt_right":[KEY_E,JOY_BUTTON_RIGHT_SHOULDER],
-		"retry_course":[KEY_F5,JOY_BUTTON_BACK], "details":[KEY_F3,JOY_BUTTON_DPAD_UP]}
+		"retry_course":[KEY_F5,JOY_BUTTON_BACK], "details":[KEY_F3,JOY_BUTTON_DPAD_UP],
+		"lab_prev":[KEY_LEFT,JOY_BUTTON_DPAD_LEFT], "lab_next":[KEY_RIGHT,JOY_BUTTON_DPAD_RIGHT],
+		"lab_apply":[KEY_DOWN,JOY_BUTTON_DPAD_DOWN], "lab_reset":[KEY_H,JOY_BUTTON_X],
+		"lab_boxes":[KEY_F4,JOY_BUTTON_RIGHT_STICK]}
 	for action in binds:
 		if not InputMap.has_action(action): InputMap.add_action(action)
 		var key := InputEventKey.new()
