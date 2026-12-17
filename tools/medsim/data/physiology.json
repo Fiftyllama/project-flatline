@@ -35,5 +35,8 @@
   "lung_output_factor": 2,
   "critical_blood_fraction": 0.4,
   "stamina_cost_s": 12,
-  "stamina_per_oxy": 3
+  "stamina_per_oxy": 3,
+  "arrest_flow_fraction": 0.15,
+  "packing_threshold": 40,
+  "packed_flow_fraction": 0.25
 }

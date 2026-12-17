@@ -11,7 +11,7 @@ var fall: Tween
 var surfaces := {}
 var lying := false
 var fallen := 0.0
-var blood_pool: CSGCylinder3D
+var blood_pool: Decal
 
 func _ready() -> void:
 	if ph == null:
@@ -24,8 +24,8 @@ func _process(_delta: float) -> void:
 	_update_blood_pool()
 	_sync_pose()
 
-func take_hit(region: String, damage: float, type: String = "brute", organ: String = "") -> void:
-	ph.take_hit(region, damage, type, organ)
+func take_hit(region: String, damage: float, type: String = "brute", organ: String = "", profile: Dictionary = {}) -> void:
+	ph.take_hit(region, damage, type, organ, profile)
 	if surfaces.has(region):
 		var mat: StandardMaterial3D = surfaces[region]
 		mat.albedo_color = Color("ff6942")
@@ -79,13 +79,19 @@ func _setup_visuals() -> void:
 	for arm in [$ArmL,$ArmR]:
 		_block(arm, Vector3(.16,.085,.16), Vector3(0,.15,0), Color("ff9233"))
 	ph.state_changed.connect(func(_old,_new): _sync_pose())
-	blood_pool = CSGCylinder3D.new()
-	blood_pool.radius = 0.01
-	blood_pool.height = 0.02
-	blood_pool.position = Vector3(0, 0.011, 0)
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.45, 0.05, 0.05)
-	blood_pool.material = mat
+	blood_pool = Decal.new()
+	blood_pool.top_level = true
+	blood_pool.cull_mask = 2
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color("72161b"),Color("561019"),Color("56101900")])
+	ramp.offsets = PackedFloat32Array([0.0,.91,1.0])
+	var texture := GradientTexture2D.new()
+	texture.gradient = ramp
+	texture.fill = GradientTexture2D.FILL_RADIAL
+	texture.fill_from = Vector2(.5,.5)
+	texture.fill_to = Vector2(.5,1)
+	blood_pool.texture_albedo = texture
+	blood_pool.hide()
 	add_child(blood_pool)
 
 func _sync_pose() -> void:
@@ -105,6 +111,12 @@ func _pose(amount: float) -> void:
 func _update_blood_pool() -> void:
 	if blood_pool == null:
 		return
-	var frac: float = (5000.0 - ph.blood_ml) / 5000.0
-	blood_pool.radius = clampf(sqrt(maxf(frac, 0.0)) * 1.4, 0.01, 1.4)
-	blood_pool.visible = ph.blood_ml < 4999.0
+	var loss := maxf(0.0,5000.0-ph.blood_ml)
+	if loss < 1:
+		blood_pool.hide()
+		return
+	if not blood_pool.visible:
+		blood_pool.global_position = global_position
+		blood_pool.show()
+	var width := .18 + sqrt(loss/5000.0)*2.5
+	blood_pool.size = Vector3(width,.14,width*.81)

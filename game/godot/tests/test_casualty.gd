@@ -52,7 +52,7 @@ func run() -> void:
 	ph.tick(60.0)  # physiology child ticks itself in-game via _process; -s tests drive it directly
 	check("blood drains over time", ph.blood_ml < 5000.0)
 	m._update_blood_pool()  # adapter visual sync (runs via _process in-game)
-	check("blood pool grew", m.blood_pool != null and m.blood_pool.radius > 0.02)
+	check("blood pool grew", m.blood_pool != null and m.blood_pool.size.x > .2)
 
 	ph.apply_damage(400, "oxy")
 	check("oxygen arrest", ph.state == ph.State.DOWNED)

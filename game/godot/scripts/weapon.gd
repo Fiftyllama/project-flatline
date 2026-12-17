@@ -2,9 +2,36 @@ extends Node3D
 ## Weapon — Phase 1 hitscan stub with LAYERED detection (medical-system-v1.md §2):
 ## the ray passes through the outer body region and registers internal organ hits.
 ## Penetrating bullets reach organ hitboxes; brute weapons would stop at the shell.
-## Fire: LMB (while mouse captured). Held keys: [B] bandage-test, [V] defib-test (PoC tools).
+## Greybox prop state persists across selection. Injury values are fictional game units.
 
-const HIT_DAMAGE := 30.0
+const LOADOUT := [
+	["A","plain",10], ["B","split",6], ["A","split",24], ["B","plain",36]
+]
+var feeds: Array[Dictionary] = []
+
+func feed_state() -> Dictionary:
+	return feeds[view.variant_index]
+
+func profile() -> Dictionary:
+	var tag: Array = LOADOUT[view.variant_index]
+	return get_node("/root/MedicalData").impact_profiles[tag[0]][tag[1]]
+
+func cycle() -> void:
+	var feed := feed_state()
+	if feed.chamber or feed.rounds <= 0: return
+	feed.rounds -= 1
+	feed.chamber = true
+
+func swap_mag() -> void:
+	var feed := feed_state()
+	var old: int = feed.rounds
+	feed.rounds = feed.spare
+	feed.spare = old
+
+func counter() -> String:
+	var feed := feed_state()
+	return "%s   %s   Mag %d  /  Spare %d" % [PROPS[view.variant_index],"+1" if feed.chamber else "EMPTY",feed.rounds,feed.spare]
+
 const PENETRATION_STEPS := 4
 
 @onready var cam: Camera3D = get_parent().get_node("Camera")
@@ -30,6 +57,8 @@ var distance := 0.0
 var trigger_down := false
 
 func _ready() -> void:
+	for entry in LOADOUT:
+		feeds.append({"rounds":entry[2]-1,"spare":entry[2],"chamber":true})
 	view.name = "Viewmodel"
 	get_parent().get_node("HUD").add_child(view)
 	_cue("Shot", 0.43, 116, 0.70, -7)
@@ -116,12 +145,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		mouse_down = event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		if mouse_down: _fire()
-	elif event is InputEventKey and event.pressed:
-		var casualty = _aimed_casualty()
-		if event.keycode == KEY_B and casualty:
-			casualty.ph.bandage()
-		elif event.keycode == KEY_V and casualty:
-			casualty.revive()
+	if event.is_pressed() and not event.is_echo() and get_parent().can_move() and not get_parent().get_parent().get("debug_visible"):
+		if event.is_action_pressed("swap_mag"): swap_mag()
+		elif event.is_action_pressed("cycle_prop"): cycle()
 
 func _aimed_casualty():
 	var hits := _ray_hits()
@@ -188,7 +214,7 @@ func _norm_region(n: String) -> String:
 
 func can_fire() -> bool:
 	var actor := get_parent()
-	if not actor.can_move(): return false
+	if not actor.can_move() or not feed_state().chamber: return false
 	var left: bool = actor.ph.limb_load("arm_l") < 1
 	var right: bool = actor.ph.limb_load("arm_r") < 1
 	return (left or right) if view.variant_index == 0 else (left and right)
@@ -196,6 +222,8 @@ func can_fire() -> bool:
 func _fire() -> void:
 	if cooldown > 0 or not can_fire(): return
 	var feel: Dictionary = FEEL[view.variant_index]
+	feed_state().chamber = false
+	if view.variant_index != 1: cycle()
 	cooldown = feel.delay
 	view.kick = feel.kick
 	$Shot.play()
@@ -216,7 +244,8 @@ func _fire() -> void:
 			organ = h["organ"]
 	if casualty and region != "":
 		# outer region damage + organ damage if the bullet reached an organ volume
-		casualty.take_hit(region, HIT_DAMAGE, "brute", organ)
+		var impact := profile()
+		casualty.take_hit(region, impact.brute, "brute", organ, impact)
 		view.confirm = .14
 		$Impact.play()
 	else:

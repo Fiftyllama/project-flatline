@@ -66,7 +66,7 @@ func run():
 	press.keycode = KEY_B
 	press.pressed = true
 	tool._unhandled_input(press)
-	check("bandage reaches shared physiology", patient.ph.bleed_rate_ml_min == 0.0)
+	check("no free medical shortcut", patient.ph.bleed_rate_ml_min > 0.0)
 	Input.action_press("dash")
 	Input.action_press("move_forward")
 	await frames(22)

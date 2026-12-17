@@ -1,0 +1,30 @@
+{
+  "A": {
+    "plain": {
+      "brute": 12,
+      "internal": 7,
+      "flow": 96,
+      "deep": false
+    },
+    "split": {
+      "brute": 10,
+      "internal": 6,
+      "flow": 115,
+      "deep": true
+    }
+  },
+  "B": {
+    "plain": {
+      "brute": 18,
+      "internal": 11,
+      "flow": 132,
+      "deep": false
+    },
+    "split": {
+      "brute": 16,
+      "internal": 9,
+      "flow": 150,
+      "deep": true
+    }
+  }
+}

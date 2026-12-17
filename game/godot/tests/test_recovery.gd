@@ -11,7 +11,7 @@ func run():
 	root.add_child(world)
 	var dummy = world.get_node("Mannequin")
 	var player = world.get_node("Player")
-	check("LAN wired, offline default",world.has_node("LAN") and world.get_node("LAN").peer == null)
+	check("LAN mothballed",not world.has_node("LAN"))
 	player._look(Vector2(.01,0))
 	check("small motion stays inside free aim",is_zero_approx(player.rotation.y))
 	var a = dummy.ph

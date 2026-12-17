@@ -58,7 +58,7 @@ func _process(delta: float) -> void:
 
 # ============================================================
 ## §1 Blood: NEVER lost instantly; bleeds over time from carried damage.
-func take_hit(region: String, damage: float, type: String = "brute", organ: String = "") -> void:
+func take_hit(region: String, damage: float, type: String = "brute", organ: String = "", profile: Dictionary = {}) -> void:
 	# Physical damage persists after death. State evaluation still forbids revival.
 	if not REGIONS.has(region):
 		push_error("Physiology: unknown region '%s'" % region)
@@ -71,10 +71,11 @@ func take_hit(region: String, damage: float, type: String = "brute", organ: Stri
 		var tier := _tier_for_damage(damage)
 		var flow := float(phys.bleed_rate_per_damage_ml_min) * damage
 		if type == "burn": flow *= float(phys.bleed_burn_factor)
-		wounds.append({"region":region,"type":type,"tier":tier,"damage":damage,"flow":flow,"dressed":false})
+		wounds.append({"region":region,"type":type,"tier":tier,"damage":damage,"flow":profile.get("flow",flow),"dressed":false,
+			"packed":false,"needs_pack":profile.get("deep",type=="brute" and damage>=float(phys.packing_threshold))})
 		_recount()
 	if organ != "":
-		apply_organ_damage(organ, damage)
+		apply_organ_damage(organ, profile.get("internal",damage))
 	_evaluate_state()
 	hit_feedback.emit("%s %d %s%s" % [region, int(damage), type,
 		("-> %s" % organ) if organ != "" else ""])
@@ -275,6 +276,7 @@ func _set_state(new_state: int) -> void:
 		return
 	var old := state
 	state = new_state
+	_recount()
 	state_changed.emit(old, new_state)
 
 func _tier_for_damage(damage: float) -> String:
@@ -317,18 +319,36 @@ func arm_load() -> float:
 
 func _recount() -> void:
 	bleed_rate_ml_min = 0
+	if state == State.DEAD: return
 	for wound in wounds:
-		if not wound.dressed and not tourniquets.has(wound.region): bleed_rate_ml_min += wound.flow
+		if wound.dressed or tourniquets.has(wound.region): continue
+		bleed_rate_ml_min += wound.flow * (phys.packed_flow_fraction if wound.packed else 1.0)
+	if state == State.DOWNED: bleed_rate_ml_min *= phys.arrest_flow_fraction
 
-func bandage(region: String = "") -> bool:
-	var worst: Dictionary = {}
-	for wound in wounds:
-		if wound.dressed or (region != "" and wound.region != region): continue
-		if wound.flow > worst.get("flow",0): worst = wound
-	if worst.is_empty(): return false
-	worst.dressed = true
+func pack_wound(index: int) -> bool:
+	if index < 0 or index >= wounds.size(): return false
+	var item: Dictionary = wounds[index]
+	if item.dressed or item.packed or not item.needs_pack: return false
+	item.packed = true
 	_recount()
 	return true
+
+func dress_wound(index: int) -> bool:
+	if index < 0 or index >= wounds.size(): return false
+	var item: Dictionary = wounds[index]
+	if item.dressed or (item.needs_pack and not item.packed): return false
+	item.dressed = true
+	_recount()
+	return true
+
+func bandage(region: String = "") -> bool:
+	var worst := -1
+	for i in wounds.size():
+		var wound: Dictionary = wounds[i]
+		if wound.dressed or (wound.needs_pack and not wound.packed): continue
+		if region != "" and wound.region != region: continue
+		if worst < 0 or wound.flow > wounds[worst].flow: worst = i
+	return dress_wound(worst)
 
 func toggle_tourniquet(region: String) -> void:
 	if region not in ["leg_l","leg_r","arm_l","arm_r"]: return

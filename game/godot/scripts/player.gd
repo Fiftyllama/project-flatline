@@ -80,6 +80,7 @@ func _bind_controls() -> void:
 		"retry_course":[KEY_F5,JOY_BUTTON_BACK], "details":[KEY_F3,JOY_BUTTON_DPAD_UP],
 		"lab_prev":[KEY_LEFT,JOY_BUTTON_DPAD_LEFT], "lab_next":[KEY_RIGHT,JOY_BUTTON_DPAD_RIGHT],
 		"lab_apply":[KEY_DOWN,JOY_BUTTON_DPAD_DOWN], "lab_reset":[KEY_H,JOY_BUTTON_X],
+		"swap_mag":[KEY_R,JOY_BUTTON_DPAD_LEFT],"cycle_prop":[KEY_F,JOY_BUTTON_DPAD_RIGHT],
 		"lab_target":[KEY_TAB,JOY_BUTTON_START], "lab_heal":[KEY_R,JOY_BUTTON_A],
 		"lab_dress":[KEY_G,JOY_BUTTON_Y], "lab_tq":[KEY_T,JOY_BUTTON_B],
 		"lab_boxes":[KEY_F4,JOY_BUTTON_RIGHT_STICK]}

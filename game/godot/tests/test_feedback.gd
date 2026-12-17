@@ -68,7 +68,7 @@ func run():
 	bandage.keycode = KEY_B
 	bandage.pressed = true
 	tool._unhandled_input(bandage)
-	check("B dresses a wound via physiology", dummy.ph.wounds.any(func(item): return item.dressed))
+	check("outside care no free dressing", not dummy.ph.wounds.any(func(item): return item.dressed))
 	check("bounded free aim available", tool.has_method("free_look"))
 	if tool.has_method("free_look"):
 		var center: Vector2 = root.get_visible_rect().size * .5

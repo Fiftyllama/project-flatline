@@ -7,9 +7,10 @@
 - Blood volume is a per-player pool (~5000 ml reference, tunable).
 - **Blood is NEVER lost instantly on damage.** All blood loss happens over time, driven by
   the damage a player carries (wounds cause ongoing bleeding; severity and count set the rate).
-- Each hit creates a separate wound. A dressing stops one wound (highest flow in selection); it never restores blood or limb function. Limb tourniquets suppress all current and subsequent wound flow on that limb. Removing one exposes undressed wounds. Configurable delayed local damage does not create recursive bleeding.
+- Each hit creates a separate wound. Ordinary wounds accept a dressing; deep wounds require packing before dressing. Each action targets one wound and never restores blood or limb function. Arrest suppresses flow without erasing wounds. Revival restores the untreated portion. Provisional: 15% flow in arrest, zero on permanent death; packing leaves 25% until dressed. Fictional caliber family and round type select separate wound, flow, body and internal damage values in impact_profiles.json, not real ballistic data. Limb tourniquets suppress all current and subsequent wound flow on that limb. Removing one exposes undressed wounds. Configurable delayed local damage does not create recursive bleeding.
 - Consequences of low blood: oxygen cascade (blood volume -> oxygen supply -> oxygen damage),
   leading to unconsciousness and arrest at thresholds.
+- The gameplay care menu is separate from the unrestricted debug lab. Unaided inspection gives observable cues; better equipment unlocks measurements. Supplies are finite grid items. Multiplayer is parked for this iteration.
 ### 1.1 IV & blood types (RATIFIED — v1 scope)
 - **IV/transfusion is in v1** as a treatment path for restoring blood volume.
 - **Simple A/B/AB/O ± blood-type ruleset** (not ultra-complicated like real life):

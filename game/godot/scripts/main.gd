@@ -13,9 +13,17 @@ var volumes := preload("res://scripts/volumes.gd").new()
 var mask := ColorRect.new()
 
 func _ready() -> void:
-	var lan = preload("res://scripts/lan.gd").new()
-	lan.name = "LAN"
-	add_child(lan)
+	# LAN adapter retained but deliberately detached for the offline sandbox.
+	var pack = preload("res://scripts/pack_grid.gd").new()
+	pack.name = "Pack"
+	add_child(pack)
+	pack.layer = 6
+	pack.set_open(false)
+	var care = preload("res://scripts/care_menu.gd").new()
+	care.name = "Care"
+	add_child(care)
+	care.layer = 7
+	care.set_open(false)
 	$HUD/Reticle.hide()
 	var vision := CanvasLayer.new()
 	vision.name = "Vision"
@@ -52,10 +60,53 @@ func _on_hit_feedback(text: String) -> void:
 
 var debug_visible := false
 
+var panel := ""
+var close_guard := false
+
+func set_panel(next: String) -> void:
+	if not next.is_empty() and not $Player.can_move(): return
+	panel = next
+	close_guard = next.is_empty()
+	var playing := panel.is_empty()
+	debug_visible = false
+	volumes.hide()
+	$HUD.visible = playing
+	var tool = $Player/Weapon
+	tool.mouse_down = false
+	tool.trigger_down = false
+	tool.view.visible = playing and $Player.can_move()
+	tool.set_process_unhandled_input(playing)
+	tool.set_physics_process(playing)
+	$Player.set_process_input(playing)
+	$Player.set_physics_process(playing)
+	$Player.ph.sprinting = false
+	$Player.velocity.x = 0
+	$Player.velocity.z = 0
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if playing else Input.MOUSE_MODE_VISIBLE
+	$Pack.set_open(panel == "Pack")
+	$Care.set_open(panel == "Care")
+
+func _input(event: InputEvent) -> void:
+	if not event.is_pressed() or event.is_echo(): return
+	var key: int = event.keycode if event is InputEventKey else 0
+	var pad: int = event.button_index if event is InputEventJoypadButton else -1
+	if key == KEY_M or (not debug_visible and pad == JOY_BUTTON_START):
+		set_panel("" if panel == "Care" else "Care")
+	elif key == KEY_I or (not debug_visible and panel != "Care" and pad == JOY_BUTTON_DPAD_DOWN and panel.is_empty()):
+		set_panel("" if panel == "Pack" else "Pack")
+	elif not panel.is_empty() and (key == KEY_ESCAPE or pad == JOY_BUTTON_BACK):
+		set_panel("")
+	else: return
+	get_viewport().set_input_as_handled()
+
 func _process(_delta: float) -> void:
-	if Input.is_action_just_pressed("retry_course"):
+	if not panel.is_empty():
+		if not $Player.can_move(): set_panel("")
+		else: return
+	if Input.is_action_just_pressed("retry_course") and not close_guard:
 		get_tree().reload_current_scene()
 		return
+	close_guard = false
 	if Input.is_action_just_pressed("details"):
 		debug_visible = not debug_visible
 	if Input.is_action_just_pressed("lab_boxes"): volumes.visible = not volumes.visible
@@ -93,7 +144,7 @@ func _refresh() -> void:
 	var player = $Player
 	var pose: String = ["STAND", "CROUCH", "PRONE"][player.stance]
 	var lines := [pose + ("   /   Low ceiling" if player.blocked else "")]
-	if not player.can_move() or debug_visible: lines.append(player.status())
+	if debug_visible: lines.append(player.status())
 	if debug_visible:
 		var kind: String = CASES[selected]
 		var target = $Mannequin.ph if puppet else player.ph
@@ -111,7 +162,8 @@ func _refresh() -> void:
 		lines.append_array(_events.slice(0,2))
 	else:
 		var tool = $Player/Weapon
-		lines.append("%s    1–4 / X  Switch    Free aim" % tool.PROPS[tool.view.variant_index])
+		lines.append(tool.counter() + "    1–4/X switch    R/Left swap    F/Right cycle")
+		lines.append("M / Start  Medical    I / D-pad down  Inventory    Esc / View  Close")
 		lines.append("Shift / L3  Sprint    C / B  Crouch    Z / Y  Prone    Q E / LB RB  Lean")
 		lines.append("F5 / View  Reset course    F3 / D-pad up  Lab    F4 / R3  Boxes")
 	status_label.text = "\n".join(lines)
