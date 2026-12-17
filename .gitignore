@@ -40,3 +40,6 @@ tools/bin/
 
 # raw asset source zips
 /game/godot/assets/characters/_src/
+
+# baked content (build step: cp from tools/medsim/data)
+/game/godot/content/*.json
