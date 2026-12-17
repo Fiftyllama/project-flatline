@@ -1,9 +1,10 @@
 extends SceneTree
-## Physiology v2 test suite — one check per ratified rule in medical-system-v1.md.
-## Run: godot --headless --path game/godot -s res://tests/test_physiology.gd
+## Physiology core test suite — tests physiology.gd DIRECTLY (no scene, no visuals).
+## This is the ADR-002 core test: pure rules. Run:
+##   godot --headless --path game/godot -s res://tests/test_physiology.gd
 
 var failures := 0
-var scene: PackedScene
+var ph_script: GDScript
 
 func check(name: String, cond: bool) -> void:
 	if cond:
@@ -15,15 +16,8 @@ func check(name: String, cond: bool) -> void:
 func approx(a: float, b: float, eps: float = 0.01) -> bool:
 	return absf(a - b) <= eps
 
-func fresh():
-	var m = scene.instantiate()
-	root.add_child(m)
-	_inject(m)
-	m._setup_visuals()
-	m.blood_type = "A+"
-	return m
-
-func _inject(c) -> void:
+func fresh() -> Node:
+	var p = ph_script.new()
 	var dir := ProjectSettings.globalize_path("res://../../tools/medsim/data")
 	for pair in [["physiology", "phys"], ["revive_rules", "revive_cfg"],
 			["wounds", "wound_cfg"], ["organs", "organ_cfg"], ["blood_types", "blood_cfg"]]:
@@ -32,14 +26,16 @@ func _inject(c) -> void:
 			prints("FAIL", "table load: " + pair[0])
 			failures += 1
 			continue
-		c.set(pair[1], JSON.parse_string(f.get_as_text()))
+		p.set(pair[1], JSON.parse_string(f.get_as_text()))
+	p.blood_type = "A+"
+	return p
 
 func _initialize() -> void:
-	print("=== test_physiology: §1 blood, §2 organs, §3 thresholds, §4 revival, §1.1 transfusion ===")
-	scene = load("res://scenes/mannequin.tscn")
-	check("mannequin loads", scene != null)
+	print("=== test_physiology (core rules, no scene) ===")
+	ph_script = load("res://scripts/physiology.gd")
+	check("physiology script loads", ph_script != null)
 
-	# ---- §1: blood is NEVER lost instantly; bleeds over time ----
+	# ---- §1: blood never lost instantly; bleeds over time ----
 	var m = fresh()
 	m.take_hit("leg_r", 30.0)
 	check("§1 no instant blood loss on hit", approx(m.blood_ml, 5000.0))
@@ -47,24 +43,25 @@ func _initialize() -> void:
 	m.tick(60.0)
 	check("§1 blood drains over time", m.blood_ml < 5000.0)
 
-	# ---- §3: downed at ~200 single type (CM-lineage example numbers) ----
+	# ---- §3: downed at ~200 single type ----
 	var m2 = fresh()
-	for i in range(6):  # 6 x 30 = 180 brute, still up
+	for i in range(6):
 		m2.take_hit("chest", 30.0)
 	check("§3 under single-type threshold = still conscious", m2.state == m2.State.CONSCIOUS)
-	m2.take_hit("chest", 30.0)  # 210 >= 200
+	m2.take_hit("chest", 30.0)
 	check("§3 single-type threshold 200 -> DOWNED", m2.state == m2.State.DOWNED)
 	check("§4 window active at 15 min", approx(m2.window_remaining_min(), 15.0))
+
 	# ---- §3: death at higher threshold ----
 	var m3 = fresh()
 	m3.state = m3.State.DOWNED
 	m3.window_remaining_s = 900.0
-	m3.apply_damage(220.0, "oxy")  # 220 < dead_single 260 -> still downed
+	m3.apply_damage(220.0, "oxy")
 	check("§3 dead_single not yet reached", m3.state == m3.State.DOWNED)
-	m3.apply_damage(100.0, "oxy")  # oxy 320 >= 260 -> DEAD
+	m3.apply_damage(100.0, "oxy")
 	check("§3 dead_single threshold 260 -> DEAD", m3.state == m3.State.DEAD)
 
-	# ---- §2.3 heart: damaged accelerates oxy ----
+	# ---- §2.3 heart ----
 	var m4 = fresh()
 	m4.take_hit("chest", 45.0, "brute", "heart")
 	check("§2.3 heart damaged at 45", m4.organ_damage.get("heart", 0.0) >= 40.0 \
@@ -80,10 +77,10 @@ func _initialize() -> void:
 	check("§4 destroyed heart is downed", m5.state == m5.State.DOWNED)
 	check("§4 revive on destroyed heart succeeds (never organ-gated)", m5.revive() == true)
 	check("§4 revived to CONSCIOUS first", m5.state == m5.State.CONSCIOUS)
-	m5.tick(10.0)  # 10s at 1200 oxy/min = 200 oxy -> re-downed
+	m5.tick(10.0)
 	check("§2.3 re-arrest within seconds (oxy spiral)", m5.state != m5.State.CONSCIOUS)
 
-	# ---- §2.1 lungs as a set: one damaged = modest oxy; both destroyed = spiral ----
+	# ---- §2.1 lungs as a set ----
 	var m6 = fresh()
 	m6.apply_organ_damage("lung_l", 50.0)
 	m6.tick(60.0)
@@ -95,22 +92,22 @@ func _initialize() -> void:
 	m7.tick(60.0)
 	check("§2.1 both lungs destroyed = much larger oxy rate", m7.oxy_total > one_lung_oxy * 4.0)
 
-	# ---- §2.2 liver: healthy filters tox; damaged stops; destroyed generates ----
+	# ---- §2.2 liver ----
 	var m8 = fresh()
 	m8.apply_damage(20.0, "tox")
 	m8.tick(60.0)
 	check("§2.2 healthy liver filters tox", m8.tox_total < 20.0)
 	var m9 = fresh()
-	m9.apply_organ_damage("liver", 50.0)  # damaged: no filter
+	m9.apply_organ_damage("liver", 50.0)
 	m9.apply_damage(20.0, "tox")
 	m9.tick(60.0)
 	check("§2.2 damaged liver stops filtering", approx(m9.tox_total, 20.0))
 	var m10 = fresh()
-	m10.apply_organ_damage("liver", 90.0)  # destroyed: generates tox
+	m10.apply_organ_damage("liver", 90.0)
 	m10.tick(60.0)
 	check("§2.2 destroyed liver generates tox", m10.tox_total > 0.0)
 
-	# ---- §2.5 brain: destroyed = TRUE death, object never deleted, revive blocked ----
+	# ---- §2.5 brain ----
 	var m11 = fresh()
 	m11.go_down()
 	m11.apply_organ_damage("brain", 90.0)
@@ -118,30 +115,34 @@ func _initialize() -> void:
 	check("§2.5 brain object retained (never deleted)", m11.organ_damage.has("brain"))
 	check("§2.5 revive blocked on true death", m11.revive() == false)
 
-	# ---- §2.5 headshot first-pass linkage: severe head trauma destroys brain ----
+	# ---- §2.5 headshot first-pass linkage ----
 	var m12 = fresh()
 	m12.take_hit("head", 85.0, "brute", "brain")
 	check("§2.5 headshot-brain first-pass linkage -> true death", m12.truly_dead)
 
-	# ---- §1.1 transfusion: compatible restores; incompatible toxifies ----
+	# ---- §1.1 transfusion ----
 	var m13 = fresh()
 	m13.blood_ml = 3000.0
-	m13.blood_type = "A+"
 	m13.transfuse("A-", 600.0)
 	check("§1.1 compatible transfusion restores blood", approx(m13.blood_ml, 3600.0))
 	check("§1.1 compatible causes no tox", approx(m13.tox_total, 0.0))
 	var m14 = fresh()
-	m14.blood_type = "A+"
 	m14.transfuse("B+", 500.0)
 	check("§1.1 incompatible transfusion toxifies", m14.tox_total > 0.0)
 
-	# ---- §2 organ units are transplant-shaped state (swap-ready) ----
+	# ---- §2 transplant = state swap ----
 	var m15 = fresh()
 	m15.apply_organ_damage("liver", 90.0)
 	m15.organ_damage["liver"] = 0.0
-	m15.organ_destroyed["liver"] = false  # a "transplant" is exactly this state operation
+	m15.organ_destroyed["liver"] = false
 	m15.tick(60.0)
-	check("§2 transplant = state swap (liver replaced, tox generation stops)", m15.tox_total <= 0.01)
+	check("§2 transplant = state swap (tox generation stops)", m15.tox_total <= 0.01)
+
+	# ---- §5 tier-relevant: defib shock damages heart each time ----
+	var m16 = fresh()
+	m16.go_down()
+	m16.revive()
+	check("§2.3 each defib shock damages the heart", m16.organ_damage.get("heart", 0.0) >= 12.0)
 
 	print("=== test_physiology: %d failures ===" % failures)
 	quit(1 if failures > 0 else 0)

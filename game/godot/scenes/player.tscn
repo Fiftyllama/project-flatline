@@ -1,0 +1,124 @@
+[gd_scene load_steps=3 format=3 uid="uid://bflatline_player"]
+
+[ext_resource type="Script" path="res://scripts/player.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/physiology.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/weapon.gd" id="3"]
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
+radius = 0.4
+height = 1.8
+
+[sub_resource type="BoxShape3D" id="s_head"]
+size = Vector3(0.32, 0.32, 0.32)
+[sub_resource type="BoxShape3D" id="s_chest"]
+size = Vector3(0.55, 0.7, 0.3)
+[sub_resource type="BoxShape3D" id="s_groin"]
+size = Vector3(0.5, 0.2, 0.3)
+[sub_resource type="BoxShape3D" id="s_arm"]
+size = Vector3(0.15, 0.6, 0.15)
+[sub_resource type="BoxShape3D" id="s_leg"]
+size = Vector3(0.18, 0.7, 0.18)
+[sub_resource type="BoxShape3D" id="s_heart"]
+size = Vector3(0.14, 0.16, 0.14)
+[sub_resource type="BoxShape3D" id="s_liver"]
+size = Vector3(0.2, 0.2, 0.15)
+[sub_resource type="BoxShape3D" id="s_lung"]
+size = Vector3(0.16, 0.3, 0.15)
+[sub_resource type="BoxShape3D" id="s_brain"]
+size = Vector3(0.2, 0.18, 0.24)
+
+[node name="Player" type="CharacterBody3D"]
+script = ExtResource("1")
+
+[node name="Physiology" type="Node" parent="."]
+script = ExtResource("2")
+
+[node name="Body" type="CollisionShape3D" parent="."]
+shape = SubResource("CapsuleShape3D_body")
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.6, 0)
+
+[node name="Weapon" type="Node3D" parent="."]
+script = ExtResource("3")
+
+[node name="Head" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.72, 0)
+
+[node name="HeadShape" type="CollisionShape3D" parent="Head"]
+shape = SubResource("s_head")
+
+[node name="Chest" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 0)
+
+[node name="ChestShape" type="CollisionShape3D" parent="Chest"]
+shape = SubResource("s_chest")
+
+[node name="Groin" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.88, 0)
+
+[node name="GroinShape" type="CollisionShape3D" parent="Groin"]
+shape = SubResource("s_groin")
+
+[node name="ArmL" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.38, 1.3, 0)
+
+[node name="ArmLShape" type="CollisionShape3D" parent="ArmL"]
+shape = SubResource("s_arm")
+
+[node name="ArmR" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.38, 1.3, 0)
+
+[node name="ArmRShape" type="CollisionShape3D" parent="ArmR"]
+shape = SubResource("s_arm")
+
+[node name="LegL" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.14, 0.44, 0)
+
+[node name="LegLShape" type="CollisionShape3D" parent="LegL"]
+shape = SubResource("s_leg")
+
+[node name="LegR" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.14, 0.44, 0)
+
+[node name="LegRShape" type="CollisionShape3D" parent="LegR"]
+shape = SubResource("s_leg")
+
+[node name="Heart" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.3, 0)
+
+[node name="HeartShape" type="CollisionShape3D" parent="Heart"]
+shape = SubResource("s_heart")
+
+[node name="Liver" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 1.05, 0)
+
+[node name="LiverShape" type="CollisionShape3D" parent="Liver"]
+shape = SubResource("s_liver")
+
+[node name="LungL" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.12, 1.35, 0)
+
+[node name="LungLShape" type="CollisionShape3D" parent="LungL"]
+shape = SubResource("s_lung")
+
+[node name="LungR" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 1.35, 0)
+
+[node name="LungRShape" type="CollisionShape3D" parent="LungR"]
+shape = SubResource("s_lung")
+
+[node name="Brain" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0, 1.72, 0)
+
+[node name="BrainShape" type="CollisionShape3D" parent="Brain"]
+shape = SubResource("s_brain")
+
+[node name="HUD" type="CanvasLayer" parent="."]
+
+[node name="DamageVignette" type="ColorRect" parent="HUD"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.7, 0.05, 0.05, 0)
+mouse_filter = 2

@@ -1,7 +1,8 @@
-[gd_scene load_steps=16 format=3 uid="uid://bflatline_mannequin"]
+[gd_scene load_steps=17 format=3 uid="uid://bflatline_mannequin"]
 
 [ext_resource type="Script" path="res://scripts/casualty.gd" id="1"]
 [ext_resource type="PackedScene" path="res://assets/characters/kaykit/Knight.fbx" id="5"]
+[ext_resource type="Script" path="res://scripts/physiology.gd" id="6"]
 
 [sub_resource type="BoxShape3D" id="s_head"]
 size = Vector3(0.32, 0.32, 0.32)
@@ -28,6 +29,9 @@ size = Vector3(0.05, 0.08, 0.1)
 
 [node name="Mannequin" type="StaticBody3D"]
 script = ExtResource("1")
+
+[node name="Physiology" type="Node" parent="."]
+script = ExtResource("6")
 
 [node name="Model" parent="." instance=ExtResource("5")]
 

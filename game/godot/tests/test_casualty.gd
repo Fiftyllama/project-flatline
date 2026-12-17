@@ -1,5 +1,5 @@
 extends SceneTree
-## Casualty lifecycle test — v2 physiology model.
+## Casualty lifecycle test — body over shared physiology; includes visuals wiring.
 ## Run: godot --headless --path game/godot -s res://tests/test_casualty.gd
 
 var failures := 0
@@ -18,11 +18,12 @@ func approx(a: float, b: float, eps: float = 0.01) -> bool:
 func fresh():
 	var m = scene.instantiate()
 	root.add_child(m)
-	_inject(m)
+	m.ph = m.get_node("Physiology")  # -s mode: no @onready/_ready
+	_inject(m.ph)
 	m._setup_visuals()
 	return m
 
-func _inject(c) -> void:
+func _inject(p) -> void:
 	var dir := ProjectSettings.globalize_path("res://../../tools/medsim/data")
 	for pair in [["physiology", "phys"], ["revive_rules", "revive_cfg"],
 			["wounds", "wound_cfg"], ["organs", "organ_cfg"], ["blood_types", "blood_cfg"]]:
@@ -31,64 +32,66 @@ func _inject(c) -> void:
 			prints("FAIL", "table load: " + pair[0])
 			failures += 1
 			continue
-		c.set(pair[1], JSON.parse_string(f.get_as_text()))
+		p.set(pair[1], JSON.parse_string(f.get_as_text()))
 
 func _initialize() -> void:
-	print("=== test_casualty (lifecycle, v2 physiology) ===")
+	print("=== test_casualty (body lifecycle over shared core) ===")
 	scene = load("res://scenes/mannequin.tscn")
 	check("mannequin scene loads", scene != null)
 	var m = fresh()
+	var ph = m.ph
 
-	# --- hits create wounds + bleed rate; blood only drains over time (§1) ---
+	# --- §1 over the body: hit -> wound + bleed; blood over time only ---
 	m.take_hit("leg_r", 30.0)
-	check("wound recorded", m.wounds.size() == 1)
-	check("30 dmg = moderate tier", m.wounds[0]["tier"] == "moderate")
-	check("bleed rate accrued", m.bleed_rate_ml_min > 0.0)
-	m.tick(60.0)
-	check("blood drains over time", m.blood_ml < 5000.0)
+	check("wound recorded in core", ph.wounds.size() == 1)
+	check("30 dmg = moderate tier", ph.wounds[0]["tier"] == "moderate")
+	check("bleed rate accrued", ph.bleed_rate_ml_min > 0.0)
+	ph.tick(60.0)  # physiology child ticks itself in-game via _process; -s tests drive it directly
+	check("blood drains over time", ph.blood_ml < 5000.0)
+	m._update_blood_pool()  # adapter visual sync (runs via _process in-game)
 	check("blood pool grew", m.blood_pool != null and m.blood_pool.radius > 0.02)
 
-	# --- damage-threshold downed + window lifecycle (§3, §4) ---
+	# --- damage-threshold downed + window lifecycle ---
 	var hits := 0
-	while m.state == m.State.CONSCIOUS and hits < 40:
+	while ph.state == ph.State.CONSCIOUS and hits < 40:
 		m.take_hit("chest", 30.0)
 		hits += 1
-	check("casualty went down (threshold path)", m.state == m.State.DOWNED)
+	check("casualty went down (threshold path)", ph.state == ph.State.DOWNED)
 	check("visual: downed plays Lie_Down", m.current_anim() == "Lie_Down")
-	check("window started at 15 min", approx(m.window_remaining_min(), 15.0))
-	var wound_count: int = m.wounds.size()
+	check("window started at 15 min", approx(ph.window_remaining_min(), 15.0))
+	var wound_count: int = ph.wounds.size()
 
-	# --- treated window decays at hold factor (§4) ---
-	m.treated = true
-	m.tick(60.0)
-	check("treated decay = 0.25 min", approx(m.window_remaining_min(), 15.0 - 0.25))
-	m.treated = false
+	# --- treated window decays at hold factor ---
+	ph.treated = true
+	ph.tick(60.0)
+	check("treated decay = 0.25 min", approx(ph.window_remaining_min(), 15.0 - 0.25))
+	ph.treated = false
 
 	# --- window expiry -> DEAD ---
-	m.tick(15.0 * 60.0 + 1.0)
-	check("window expired -> DEAD", m.state == m.State.DEAD)
+	ph.tick(15.0 * 60.0 + 1.0)
+	check("window expired -> DEAD", ph.state == ph.State.DEAD)
 	check("visual: dead plays Death_A", m.current_anim() == "Death_A")
-	var dead_blood: float = m.blood_ml
 	m.take_hit("leg_l", 10.0)
-	check("dead ignores further hits", m.wounds.size() == wound_count)
+	check("dead ignores further hits", ph.wounds.size() == wound_count)
 
-	# --- revive resets window fully; wounds persist (wound picture carries) ---
+	# --- revive resets window; wounds persist ---
 	var m2 = fresh()
+	var ph2 = m2.ph
 	var h2 := 0
-	while m2.state == m2.State.CONSCIOUS and h2 < 40:
+	while ph2.state == ph2.State.CONSCIOUS and h2 < 40:
 		m2.take_hit("chest", 30.0)
 		h2 += 1
-	check("second casualty downed", m2.state == m2.State.DOWNED)
-	var w_count: int = m2.wounds.size()
-	m2.tick(5.0 * 60.0)
-	check("revive succeeds", m2.revive() == true)
-	check("revived -> CONSCIOUS", m2.state == m2.State.CONSCIOUS)
+	check("second casualty downed", ph2.state == ph2.State.DOWNED)
+	var w_count: int = ph2.wounds.size()
+	ph2.tick(5.0 * 60.0)
+	check("revive succeeds via body API", m2.revive() == true)
+	check("revived -> CONSCIOUS", ph2.state == ph2.State.CONSCIOUS)
 	check("visual: revive plays Lie_StandUp", m2.current_anim() == "Lie_StandUp")
-	check("window fully reset on revive", approx(m2.window_remaining_min(), 15.0))
-	check("wounds persist through revive", m2.wounds.size() == w_count)
-	m2.take_hit("chest", 30.0)  # one more hit re-crosses the threshold
-	check("down again immediately (untreated picture)", m2.state == m2.State.DOWNED)
-	check("fresh window after second death", approx(m2.window_remaining_min(), 15.0))
+	check("window fully reset on revive", approx(ph2.window_remaining_min(), 15.0))
+	check("wounds persist through revive", ph2.wounds.size() == w_count)
+	m2.take_hit("chest", 30.0)
+	check("down again immediately (untreated picture)", ph2.state == ph2.State.DOWNED)
+	check("fresh window after second death", approx(ph2.window_remaining_min(), 15.0))
 
 	print("=== test_casualty: %d failures ===" % failures)
 	quit(1 if failures > 0 else 0)
