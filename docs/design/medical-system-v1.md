@@ -57,10 +57,14 @@ General rules:
 - Design note: this makes the liver the silent killer — tox accumulates invisibly and the
   patient degrades without obvious trauma. Scanner-relevant.
 
-### 2.3 Heart (RATIFIED — proposal accepted)
+### 2.3 Heart (RATIFIED — proposal accepted, plus defib ruling)
 - **Damaged:** impaired circulation → accelerated oxygen damage, reduced treatment effectiveness.
 - **Destroyed:** cardiac arrest — the defib's target state. Defib shocks damage the heart
   (careless revival creates worse patients — CM's heartbreak loop, kept deliberately).
+- **Defib on a destroyed heart (RATIFIED):** it IS defibable — the revive works — but it
+  won't help: a non-functioning heart delivers oxygen damage fast enough to kill within
+  seconds. You get them back, they arrest again almost immediately. Real fix is
+  surgery/transplant. (Design intent: no hard rule blocks a revive; physics does.)
 - **TRANSPLANTS (designer ruling):** the organ system must support organ transplants as a
   future capability. Architectural consequence: an organ is a swappable unit (slot + state +
   typed effects), never hardcoded physiology logic — swapping a liver is a data/state operation.
@@ -77,6 +81,10 @@ General rules:
 ### 2.5 Brain — THE special case (RATIFIED)
 - **Damaged:** interaction impairment — delayed inputs, mirrored view, other cognition-warping
   effects. (These are gameplay-feel effects, deliberately adversarial to the player's control.)
+- **Headshot linkage (RATIFIED):** a strong penetrating hit to the head destroying the brain
+  is NOT intrinsically the same thing as brain destruction — but for the FIRST PASS, yes,
+  effectively: severe penetrating head trauma destroys the brain and is true death.
+  The linkage stays approximate and tunable, not a hard rule.
 - **Destroyed: equals TRUE death at v1** — the only non-revivable state; the revival window does
   not apply (the player's session binds to the brain). **BUT the brain object/state is NEVER
   deleted:** a destroyed brain remains a fully persisted, addressable game object. This is a
@@ -85,11 +93,45 @@ General rules:
   unlocked, it's un-bricked. No content is scheduled for it in v1; the ruling is that nothing
   in the system may foreclose it.
 
-## 3. Wound layer
+## 3. Downed & death thresholds (RATIFIED — CM-borrowed)
+- Going DOWN (hard crit) is threshold-based on the four damage types (brute, burn, toxin, oxy):
+  **~200 in a single type, or ~400 combined across the four** — designer's example numbers,
+  CM-lineage, tunable canonical-table values.
+- Actual DEATH occurs at HIGHER thresholds than the downed thresholds (exact values set when
+  authoring tables; CM-lineage).
+- Both blood loss (arrest) and heart failure feed the downed state — see §2.3 and §1.
+
+## 4. Revival rules (RATIFIED)
+- **Organ damage does NOT stop a revival from death.** A destroyed organ doesn't block the
+  defib — it just means the revived patient won't necessarily live long after (oxy spiral
+  from dead lungs, seconds-long re-arrest from a destroyed heart, tox buildup from a dead
+  liver). Revival is never organ-gated; the post-revive trajectory is organ-gated.
+- Revival window mechanics per prior rulings (reset on revive, hold factor under treatment,
+  global length dial) unchanged.
+
+## 5. Treatment tier gating (RATIFIED)
+| Tier | Capabilities |
+|---|---|
+| **Everyone** | bandage, splints (INEFFECTIVE — stops some effects, does not properly fix), autoinjectors |
+| **Corpsman (Tier 2)** | defib, splints (EFFECTIVE), using normal medicine (non-autoinjector drug use), BASIC surgery |
+| **Doctor (Tier 3)** | ADVANCED surgery |
+- Note the two splint grades: an untrained splint is a clumsy stopgap; a corpsman splint is
+  the real fix. Skill-graded effectiveness of the same action, CM-lineage.
+
+## 6. Drug roster (RATIFIED)
+- **Borrow whole-cloth from CM to start with.** Rename to fictional brands as an art pass
+  later, but mechanics (drug list, effects, OD thresholds, organ effects) start as CM's.
+
+## 7. Pain system (RATIFIED in principle)
+- A pain system WILL exist (designer: "we're gonna need a pain system at some point").
+  Borrow CM's model (graded pain tiers with slowdown/vision/speech effects, painkiller
+  ladder with OD) when scheduled; not part of the first physiology pass.
+
+## 8. Wound layer (deferred)
 - Wounds WILL be modeled (per-region wounds exist already) but per designer priority the
   **physiology engine comes first**; wound-type depth is a later refinement pass on top of it.
 
-## 4. Implementation order derived from this doc
+## 9. Implementation order derived from this doc
 1. Blood model correction (remove instant loss) — supersedes current code
 2. Organ state vectors + per-organ effect hooks (uniform condition interface per Pillar 0)
 3. Oxy/toxin damage channels with liver filtering loop
