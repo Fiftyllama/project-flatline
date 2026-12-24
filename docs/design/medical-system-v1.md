@@ -149,6 +149,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Limbs, heads and organs are removable through surgery.**
 - **Replacing an organ or limb is faster than repairing it.** Replacement costs a part; repair costs surgical time. That is the doctor's trade-off.
 - **Body machine** (separate from the organ printer): produces new bodies ("puppets") for a recovered brain, and consumes resources. Placeholder name; resource cost and production time are a deliverable.
+- **Surgery needs a table.** MVP: doctors operate only at the operating table at the FOB. *(Open: CM-style surface quality tiers and additional tables are later.)*
 - **Organ printer:** available, and consumes resources to produce replacement parts. Resource type and print time are a design deliverable, not yet set; the printer should hook into the §3.1 supply economy.
 - **Medicine and chems are physical items** (in the grid pack, droppable, stockable, lootable) — not abstract menu charges.
 - Architectural consequence (Pillar 0, already ruled in §2.3): organs and limbs are swappable units (slot + state + typed effects); a removed part is a persisted object, not a deleted one.

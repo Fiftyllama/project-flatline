@@ -31,7 +31,7 @@ Single source of truth for what is out — deferrals ruled in other docs are col
 **Game structure**
 - No progression/meta between rounds (v1)
 - **Vehicles: deferred, not banned.** Ship on foot + logistics transport; proper vehicles (Squad-style) are a designed-for-later milestone (see §3.1)
-- MVP roles: Rifleman, Corpsman, Doctor (chosen on joining a round). More roles later (Squad-structure extras: engineer, officer, etc.)
+- MVP roles: Rifleman, Corpsman, Doctor, Squad Leader (chosen on joining a round). More roles later (engineer, team commander, etc.)
 - No authored single-player campaign. Bots exist for backfill and solo practice only.
 - MVP content cap: 2 factions, 1 map, 4 weapons — but the map/force systems are built for more
 
@@ -126,10 +126,23 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - [ ] Wound type matrix: each wound class (dressable, deep/packing, suture-required, embedded object, fracture, burn, …) × treatment, tier, tool, duration
 - *Dropped 2026-12-24:* wound-picture difficulty score table — revive difficulty is emergent from wound, organ and blood state
 
-## 6. Factions & Classes
-- Two fictional factions, invented names/aesthetics (e.g. "Levant Free Companies" vs "Meridian Security Directive" — placeholder). Deliberately NOT recognizable nationalities.
-- Classes (MVP): Rifleman, Medic, Support (later: Engineer/Officer)
-- Rock-paper: Medic is force multiplier but weak alone; killing medics is high-value target play
+## 6. Factions, roles & equipment (review 2026-12-24 — RATIFIED unless marked)
+
+### 6.0 Factions
+- **Tide** vs **Kiln** (working names). Fictional, deliberately not recognizable nationalities.
+- **Symmetric for MVP:** same kit and rules, different looks. Asymmetry is deferred, not banned.
+
+### 6.1 Roles (chosen on joining a round)
+- **MVP roles:** Rifleman, Corpsman, Doctor, **Squad Leader**.
+- **Squad Leader** is the role that interacts with the operational layer (§3.1): strategic map, casualty/medevac status, supply state. *(Open: whether a team-wide command role is added above SLs later.)*
+- **Role slots** (starting proposal, playtest-tuned): squads of 6–8, each with one SL and one corpsman slot; 2–4 doctors per side; riflemen unlimited.
+- Medics are force multipliers but weak alone; killing medics is high-value target play.
+
+### 6.2 Everything is an item
+- **All equipment is a physical item:** weapons, magazines, medicine, tools, parts. Items live in the grid pack, can be dropped, picked up, looted and handed over. (Supersedes Salt Cut's per-weapon magazine counts and the "replenish reserves near home" shortcut.)
+- **Supply machine** (CM vendor lineage): dispenses items. Its stock is part of the supply economy (§3.1, §5.5).
+- **Role decides your kit:** the equipment you spawn with, and which supply-machine items you can draw. Picking up or being handed an item is not role-restricted; *using* it is still tier-gated (medical v1 §5).
+- *Open (proposal):* supply machine placement (base only, or also at FOB / supply-cache points) and whether its stock is finite per round, restocked by logistics, or both.
 
 ## 7. Visual direction — intentionally provisional
 - Final style is undecided. Low-poly meshes, neutral blockouts and temporary colors are test assets, not production commitments. Keep factions and setting fictional.
