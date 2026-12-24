@@ -36,4 +36,18 @@ For standalone builds, [stage the medical JSON before exporting](BUILD.md#3-expo
 
 ## License
 
-Project Flatline is licensed under the [WTFPL v2](LICENSE). See [SPDX](https://spdx.org/licenses/WTFPL.html) for the standard license text and original license-document attribution. Third-party materials retain their own terms, including [Quaternius](game/assets_src/base_characters/LICENSE.txt), [KayKit](game/assets_src/kaykit/LICENSE.txt) and the [Godot runtime](https://godotengine.org/license/).
+Project Flatline is licensed under the [WTFPL v2](LICENSE). In our own words:
+
+> Do whatever you want.
+>
+> Copy it onto physical media and burn it. Change it and use it to take over the world.
+> Break it with hammers. Fix it so you can arrest people. Sell it for drugs.
+> Use it to arrest people with hammers.
+>
+> It's your problem now. Don't blame me if it sets your cat on fire.
+>
+> If you're a lawyer and sad, [here's the official text](LICENSE).
+
+`SPDX-License-Identifier: WTFPL`
+
+Third-party materials retain their own terms, including [Quaternius](game/assets_src/base_characters/LICENSE.txt), [KayKit](game/assets_src/kaykit/LICENSE.txt) and the [Godot runtime](https://godotengine.org/license/).
