@@ -281,7 +281,8 @@ func resolve(origin:Vector3,dir:Vector3):
 		if organ=="" and hit.organ!="":organ=hit.organ
 		victim=hit.casualty
 	var surface:=not hits.is_empty() and victim==null
-	if victim and region!="" and (get_parent().team<0 or victim.get("team")!=get_parent().team):
+	# Friendly fire uses the same wound and organ rules. Never resolve a self-hit.
+	if victim and victim != get_parent() and region!="":
 		var impact:=profile()
 		victim.take_hit(region,impact.brute,"brute",organ,impact)
 		if get_parent().team<0: confirm_hit()

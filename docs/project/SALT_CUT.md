@@ -4,7 +4,7 @@ The `hermes/finish` worktree starts at `checkpoint/triage`. Open `game/godot/pro
 
 ## Feedback build — use matching clients and host
 
-For a quiet test pick **Dev solo** or **Dev LAN host** with both bot selectors at zero. Other players use Join LAN. Pick opposing sides to test hit feedback. While playing, the host can cycle Tide and Kiln bot counts with F6 and F7 (four slots per side including humans), and reset everyone with F8. Dev mode skips captures and automatic round endings. Normal Deploy solo / Host LAN still backfills all slots.
+For a quiet test pick **Dev solo** or **Dev LAN host** with both bot selectors at zero. Other players use Join LAN. Friendly fire is on: teammates take the same damage as opponents. Pick the same side to test injury and treatment together. While playing, the host can cycle Tide and Kiln bot counts with F6 and F7 (four slots per side including humans), and reset everyone with F8. Dev mode skips captures and automatic round endings. Normal Deploy solo / Host LAN still backfills all slots.
 
 For a private temporary headless session launch the executable with `--headless --max-fps 60 -- --dedicated` (ordinary match, two players to start, automatic rematches) or `--headless --max-fps 60 -- --dev-server` (empty practice, no bots or automatic endings; restart the process to reset). These dedicated modes shut down after one hour. Use a trusted network only. The lobby host controls are not remote administration commands.
 
