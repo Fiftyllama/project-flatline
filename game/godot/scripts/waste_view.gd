@@ -13,6 +13,13 @@ func _draw() -> void:
 	var offset := Vector2(123 * loose + sin(stride)*5*sway*loose,
 		79 - focus*58 + absf(cos(stride))*6*sway - punch*26)
 	draw_set_transform(offset, -punch*.045)
+	if flash>0:
+		var strength:=flash/.055
+		draw_circle(Vector2(0,-18),37*strength,Color(1,.52,.12,.38))
+		draw_colored_polygon([Vector2(-11,0),Vector2(-36,-24)*strength,Vector2(-7,-15),Vector2(0,-63)*strength,Vector2(9,-14),Vector2(30,-23)*strength],Color(1,.91,.6,.9))
+	if kick>.12:
+		var t:=1.0-clampf(kick/1.4,0,1)
+		draw_rect(Rect2(88+t*165,68-80*sin(t*PI),11,5),COPPER)
 	# Patched canvas sleeve and leather glove.
 	_slab(151, 411, 63, 136, 115, Color("635842"), 70)
 	_slab(123, 205, 52, 85, 85, Color("5e402d"), 46)

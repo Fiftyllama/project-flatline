@@ -1,6 +1,6 @@
-# PROJECT FLATLINE — Planning & Execution Framework (v2.1)
+# PROJECT FLATLINE — Planning & Execution Framework (v2.2)
 > Multiplayer FPS • CM/SS13 medical system (near-full depth) • ONE LIFE per round • 1–3 hour rounds • placeholder art, fictional factions, two teams
-> Status: Playable PoC. See docs/project/roadmap.md for current priorities.
+> Status: Salt Cut mechanical alpha. Next playtest priorities below are targets, not shipped behavior.
 
 ## 1. Design Pillars (ranked — every feature must serve these)
 0. **(META-PILLAR) Extensibility.** The systems must be built so cool gameplay ideas can be ADDED, not retrofitted. Concretely:
@@ -14,6 +14,14 @@
 3. **Rounds are 1–3 hour campaigns.** Elastic frontline: lives are finite and casualty recovery costs time, so aggression overextends and fronts breathe — compress, stretch, collapse. No tickets, no waves.
 4. **Readable fiction.** Final art direction open; no real-world uniforms, flags, or conflicts. Two invented factions.
 5. **Depth through systems, not content.**
+
+### Next playtest — dedicated session feedback
+- Keep RO2/RS2 movement. Standard Procedures and Sub Rosa are references for sound and perceived impact, not weapon physics. Use original layered firing sounds, a brief animated kick and recovery, and distinct surface impacts. No simulated weapon rigid bodies or physics-driven handling. Preserve responsive controls and the existing magazine and chamber mechanics.
+- Retain the smaller free-aim bounds. Camera motion begins with the smallest input and gradually takes the full movement at the edge. Avoid a dead zone, a jump at the limit or adding motion twice. Test reversing at either edge with mouse and stick.
+- Trigger response is immediate locally. Only confirmed impacts indicate a player hit; being struck must be unmistakable even with no lab HUD. Test guest-to-guest, host, bots and solo. Include visible world impacts and distinct firing, fly-by and surface audio.
+- Suppression must be distinguishable from a wound. Proposed first pass: brief sound and peripheral effects with recovery, no forced aim displacement. Compare a nearby miss, a blocked shot and a confirmed hit.
+- Medical actions cost time. Show elapsed progress, interruption and completion to both players. Audit bot and hospital timing against player timing. See medical-system-v1.md for revised lethality targets.
+- Dev mode: independently select occupied slots per team and bot fill; allow empty slots. Proposed: disable automatic victory/reset for diagnostic sessions, so one person and two friends can test without a forced round transition. Keep standard rules isolated.
 
 ## 2. Anti-scope list (explicit "no" list — every entry is DEFERRED, never deleted; Pillar 0 governs)
 - No progression/meta between rounds (v1)

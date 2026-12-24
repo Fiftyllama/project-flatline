@@ -22,7 +22,7 @@ func _initialize():
 
 func act(action: String, hospital := false):
 	rules.start(a,b,action,hospital)
-	rules.advance(14,[a,b])
+	rules.advance(40 if hospital else 14,[a,b])
 
 func run():
 	root.add_child(a)
@@ -68,7 +68,10 @@ func run():
 	check(ph.state==0 and ph.organ_destroyed.heart,"revive not organ gated")
 	act("graft:heart")
 	check(ph.organ_destroyed.heart,"no field graft")
-	act("graft:heart",true)
+	rules.start(a,b,"graft:heart",true)
+	rules.advance(12,[a,b])
+	check(ph.organ_destroyed.heart and a.kit.get("seconds_left",0)>0 and b.kit.get("receiving","")!="","theatre is timed and visible to both")
+	rules.advance(30,[a,b])
 	check(not ph.organ_destroyed.get("heart",false),"hospital transplant")
 	ph.apply_organ_damage("eyes",50)
 	act("repair:eyes",true)

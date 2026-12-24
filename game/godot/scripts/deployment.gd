@@ -3,6 +3,8 @@ signal launch(mode:String,address:String,side:int,role:String)
 var ip := LineEdit.new()
 var side := OptionButton.new()
 var job := OptionButton.new()
+var west:=OptionButton.new()
+var east:=OptionButton.new()
 var duration := OptionButton.new()
 var note := Label.new()
 var first: Button
@@ -46,7 +48,7 @@ func _ready():
 	var col:=VBoxContainer.new()
 	canvas.add_child(col)
 	col.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-	col.offset_left=-406;col.offset_right=406;col.offset_top=-267;col.offset_bottom=267
+	col.offset_left=-406;col.offset_right=406;col.offset_top=-310;col.offset_bottom=310
 	col.add_theme_constant_override("separation",10)
 	label(col,"F L A T L I N E     /     01     •     THE SALT CUT",17,"8ed8c4")
 	label(col,"Hold the crossing.",46,"fff0d4")
@@ -62,6 +64,12 @@ func _ready():
 	first=button(row,"Deploy solo","solo")
 	button(row,"Host LAN","host")
 	button(row,"Training range","range")
+	var dev:=HBoxContainer.new()
+	col.add_child(dev)
+	option(dev,west,["Tide bots: 0","Tide bots: 1","Tide bots: 2","Tide bots: 3","Tide bots: 4"])
+	option(dev,east,["Kiln bots: 0","Kiln bots: 1","Kiln bots: 2","Kiln bots: 3","Kiln bots: 4"])
+	button(dev,"Dev solo","dev")
+	button(dev,"Dev LAN host","devhost")
 	var lan:=HBoxContainer.new()
 	col.add_child(lan)
 	ip.placeholder_text="Host LAN IP address   /   UDP 24680"

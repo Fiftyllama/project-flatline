@@ -77,7 +77,7 @@ func run() -> void:
 		actor.get_node("HUD").add_child(weapon.view)
 		var overflow: Vector2 = weapon.free_look(Vector2(.03, .01))
 		var marker: Vector2 = weapon.view.position
-		check("independent aim", overflow == Vector2.ZERO and marker.x > root.size.x * .5)
+		check("independent aim", overflow.x>0 and overflow.x<.03 and marker.x > root.size.x * .5)
 		for i in 4:
 			weapon.select_prop(i)
 			weapon.view.kick = 1.0

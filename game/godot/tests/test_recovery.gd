@@ -13,7 +13,7 @@ func run():
 	var player = world.get_node("Player")
 	check("LAN mothballed",not world.has_node("LAN"))
 	player._look(Vector2(.01,0))
-	check("small motion stays inside free aim",is_zero_approx(player.rotation.y))
+	check("small motion splits between camera and free aim",player.rotation.y<0 and player.rotation.y>-.01 and is_equal_approx(player.get_node("Weapon").aim_offset.x-player.rotation.y,.01))
 	var a = dummy.ph
 	a.set_process(false)
 	for leg in ["leg_l","leg_r"]: dummy.take_hit(leg,100)

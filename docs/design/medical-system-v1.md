@@ -43,7 +43,7 @@ General rules:
   not ratified).
 
 ### 2.1 Independent lungs (playtest ruling)
-Each lung supplies one healthy brain's baseline demand. One registered organ hit halves its output, a second disables that lung. One remaining healthy lung exactly balances a healthy brain at full blood volume, with no stamina or OXY recovery surplus. The other lung is independent. A damaged brain consumes double its usual amount after one hit; a second destroys it. The liver fails on the fourth direct hit. Prior toxin damage still counts. These staged effects supersede ammo-specific internal values for these organs; they do not change surface wounds.
+Each lung supplies one healthy brain's baseline demand. One registered organ hit halves its output, a second disables that lung. One remaining healthy lung exactly balances a healthy brain at full blood volume, with no stamina or OXY recovery surplus. The other lung is independent. A damaged but functioning brain consumes double its usual amount. See §2.5 for immediate loss of function. The liver fails on the fourth direct hit. Prior toxin damage still counts. These staged effects supersede ammo-specific internal values for these organs; they do not change surface wounds.
 
 ### 2.2 Liver
 - **Healthy:** passively filters toxin damage at a low rate (the body's own detox).
@@ -53,7 +53,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   patient degrades without obvious trauma. Scanner-relevant.
 
 ### 2.3 Heart
-- First direct heart injury should produce delirium in seconds. Prototype: approximately eight seconds at baseline, no support. A second hit destroying it is provisional.
+- Next playtest target: most direct heart hits cause immediate arrest, not delayed delirium. The revival window still applies. Pistol exception under consideration: serious trauma on the first hit, arrest on a second. Keep arrest separate from permanent organ destruction.
 - **Damaged:** impaired circulation → accelerated oxygen damage, reduced treatment effectiveness.
 - **Destroyed:** cardiac arrest — the defib's target state. Defib shocks damage the heart
   (careless revival creates worse patients — CM's heartbreak loop, kept deliberately).
@@ -77,10 +77,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 ### 2.5 Brain — THE special case (RATIFIED)
 - **Damaged:** interaction impairment — delayed inputs, mirrored view, other cognition-warping
   effects. (These are gameplay-feel effects, deliberately adversarial to the player's control.)
-- **Headshot linkage (RATIFIED):** a strong penetrating hit to the head destroying the brain
-  is NOT intrinsically the same thing as brain destruction — but for the FIRST PASS, yes,
-  effectively: severe penetrating head trauma destroys the brain and is true death.
-  The linkage stays approximate and tunable, not a hard rule.
+- **Strict anatomical hit detection (ratified):** a hit to the outer head that misses the brain can still cause a wound and bleeding, but does not itself cause brain trauma, arrest or instant death. A direct brain hit requires intersection with the brain volume. Apply the same rule to chest versus heart, for bot and human attacks alike. Next playtest target: most direct brain hits are immediately lethal; a pistol may cause trauma on the first hit and destruction on the second.
 - **Destroyed: equals TRUE death at v1** — the only non-revivable state; the revival window does
   not apply (the player's session binds to the brain). **BUT the brain object/state is NEVER
   deleted:** a destroyed brain remains a fully persisted, addressable game object. This is a

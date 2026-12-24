@@ -37,9 +37,14 @@ func run() -> void:
 	front.rng.seed = 2026
 	for x in range(-40, 41, 20): points.append(Vector3.RIGHT * x)
 	for i in 8:
-		var actor := Actor.new()
+		var actor=load("res://scenes/player.tscn").instantiate()
 		root.add_child(actor)
-		actor.add_child(actor.ph)
+		actor.set_physics_process(false)
+		actor.set_process_input(false)
+		actor.get_node("Weapon").set_physics_process(false)
+		actor.team=i/4
+		actor.collision_layer=2
+		actor.collision_mask=1
 		actor.position = Vector3(-36 if i < 4 else 36, 0, (i % 4) * 2)
 		units.append(actor)
 		front.humans[i] = true
@@ -91,7 +96,7 @@ func run() -> void:
 	for i in 8:
 		units[i].ph.reset_test_subject()
 		units[i].position = Vector3(-36 if i < 4 else 36,0, (i % 4)*2)
-		box(units[i], Vector3(.6,1.8,.6), .9)
+		units[i].velocity=Vector3.ZERO
 	units[0].position.y = 1
 	units[4].position = Vector3(-24,0,0)
 	front.setup(units, points)
@@ -111,7 +116,7 @@ func run() -> void:
 	front.setup(units, points)
 	await frames(100)
 	check("approaches before care", units[0].position.x > -29 and not units[1].ph.vital_pair_active())
-	await frames(340)
+	await frames(440)
 	check("packs and dresses", units[1].ph.wounds[0].packed and units[1].ph.bleed_rate_ml_min == 0)
 	check("revives in range", units[1].ph.vital_pair_active() and units[1].ph.organ_damage.has("heart"))
 	for i in 8:

@@ -4,11 +4,12 @@ const RADIUS := 4.0
 const HOLD := 6.0
 const ROUND_SECONDS := 3600.0
 
+var inactive:Dictionary={}
+var sandbox:=false
 var humans: Dictionary = {}
 var owners: Array = []
 var winner := -1
 var remaining := ROUND_SECONDS
-signal bot_shot(shooter: int, target: int, hit: bool)
 var rng := RandomNumberGenerator.new()
 var _cooldown := []
 var _kits := []
@@ -34,7 +35,7 @@ func _team(i: int) -> int:
 	return 0 if i < 4 else 1
 
 func _active(i: int) -> bool:
-	return _units[i].ph.oxygen_band() < 3
+	return not inactive.has(i) and _units[i].ph.oxygen_band() < 3
 
 func _frontier(team: int) -> int:
 	var p := 0 if team == 0 else 4
@@ -44,11 +45,13 @@ func _frontier(team: int) -> int:
 
 func advance(delta: float) -> void:
 	if winner != -1 or delta <= 0: return
-	delta = minf(delta, remaining)
-	remaining = maxf(0, remaining - delta)
+	if not sandbox:
+		delta = minf(delta, remaining)
+		remaining = maxf(0, remaining - delta)
 	_assign_aid()
 	for i in _units.size():
-		if not humans.get(i, false): _pilot(i, delta)
+		if not humans.get(i, false) and not inactive.has(i): _pilot(i, delta)
+	if sandbox:return
 	var present := [0, 0, 0, 0, 0]
 	var viable := [false, false]
 	for i in _units.size():
@@ -104,13 +107,17 @@ func _shoot(i: int, j: int) -> void:
 	var distance: float = _units[i].global_position.distance_to(_units[j].global_position)
 	_cooldown[i] = rng.randf_range(.75, 1.45)
 	var chance := clampf(.72 - distance * .017 - _units[i].ph.arm_load() * .3, .08, .7)
-	var hit := rng.randf() < chance
-	if hit:
-		var profile: Dictionary = get_node("/root/MedicalData").impact_profiles.B.plain
-		var part: Array = [["head","brain"], ["chest","heart"], ["chest","lung_l"],
-			["chest","lung_r"], ["leg_l",""], ["arm_r",""]][rng.randi_range(0,5)]
-		_units[j].ph.take_hit(part[0], profile.brute, "brute", part[1], profile)
-	bot_shot.emit(i, j, hit)
+	var actor=_units[i]
+	var victim=_units[j]
+	var tool=actor.get_node_or_null("Weapon")
+	if not tool:return
+	var origin:Vector3=actor.get_node("Head").global_position
+	var dest:Vector3=victim.get_node("Chest").global_position
+	var offset:=Vector3(0,rng.randf_range(-.62,.52),rng.randf_range(-.44,.44))
+	if rng.randf()>chance:offset.z+=1.15 if rng.randf()>.5 else -1.15
+	tool.select_prop(2)
+	if actor.ph.arm_load()>=1:return
+	tool.resolve(origin,origin.direction_to(dest+offset))
 
 func _route(i: int) -> Vector3:
 	var goal: Vector3 = _points[_frontier(_team(i))]
@@ -125,7 +132,7 @@ func _route(i: int) -> Vector3:
 
 func _needs(j: int, kit: Dictionary) -> bool:
 	var ph = _units[j].ph
-	if ph.truly_dead or ph.state == ph.State.DEAD: return false
+	if ph.treated or ph.truly_dead or ph.state == ph.State.DEAD: return false
 	if ph.state == ph.State.DOWNED and kit.shock > 0: return true
 	if ph.blood_ml < ph.phys.blood_volume_ml * .7 and kit.blood > 0: return true
 	if ph.bleed_rate_ml_min <= 0: return false
@@ -147,7 +154,7 @@ func _assign_aid() -> void:
 		for i in squad:
 			if humans.get(i, false) or not _active(i): continue
 			for j in squad:
-				if not _needs(j, _kits[i]): continue
+				if inactive.has(j) or not _needs(j, _kits[i]): continue
 				var distance: float = _units[i].global_position.distance_to(_units[j].global_position)
 				if distance > 30 or (i != j and not _clear(i, j)): continue
 				var score := distance + (35. if _active(j) else 0.)
@@ -167,7 +174,7 @@ func _assign_aid() -> void:
 func _aid(i: int, j: int, delta: float) -> void:
 	var kit: Dictionary = _kits[i]
 	kit.elapsed += delta
-	if kit.elapsed < 1.5: return
+	if kit.elapsed < 2.0: return
 	kit.elapsed = 0.
 	var ph = _units[j].ph
 	if kit.dress > 0 and ph.bandage():

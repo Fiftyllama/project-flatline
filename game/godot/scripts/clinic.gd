@@ -226,6 +226,6 @@ func _paint():
 	_text(782,532,"Game units only",300,DIM)
 	view.draw_rect(Rect2(22,559,1068,8),TILE)
 	view.draw_rect(Rect2(22,559,1068*actor.kit.get("progress",0),8),TEAL)
-	_text(22,599,actor.kit.get("task","")+"   "+actor.kit.get("note","Waiting for kit"),868,TEAL,18)
+	_text(22,599,("%.1fs  " % actor.kit.seconds_left if actor.kit.get("seconds_left",0)>0 else "")+actor.kit.get("task","")+"   "+actor.kit.get("note","Waiting for kit"),868,TEAL,18)
 	_button(Rect2(905,576,185,38),"Interrupt   X",func(): request.emit("cancel"))
 	_text(22,648,"Q E / LB RB   Tabs       ↑ ↓   Action       Enter / A   Apply       Backspace / B   Close       •       Simulation stays live",1070,DIM)

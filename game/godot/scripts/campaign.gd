@@ -11,6 +11,15 @@ var rules
 var clinic
 var link
 var units := []
+var dev := false
+var counts := Vector2i.ZERO
+var strikes:=0
+var pressure:=0.0
+var pain:=0.0
+var effects:=Node3D.new()
+var edges:=ColorRect.new()
+var dedicated := false
+var restart_in := 8.0
 var mode := ""
 var slot := -1
 var side := 0
@@ -38,12 +47,20 @@ var net_age := 0.0
 var needs_sync := true
 
 func _ready():
+	add_child(effects)
 	add_child(lobby)
 	add_child(pack)
 	_make_hud()
 	lobby.launch.connect(deploy)
 	Input.mouse_mode=Input.MOUSE_MODE_VISIBLE
 	for arg in OS.get_cmdline_user_args():
+		if arg in ["--dedicated","--dev-server"]:
+			dev=arg=="--dev-server"
+			dedicated=true
+			deploy("host","",0,"Corpsman")
+			if not link: get_tree().quit(1)
+			else: print("Dedicated UDP 24680 ready; waiting for 2 players")
+			break
 		if arg=="--solo" or arg=="--host" or arg.begins_with("--join="):
 			deploy("join" if arg.contains("=") else arg.substr(2),arg.trim_prefix("--join="),0,"Corpsman")
 			break
@@ -62,6 +79,9 @@ func deploy(kind:String,address:String,team:int,job:String):
 	if kind=="join" and not address.is_valid_ip_address():
 		lobby.note.text="Enter the host's LAN IP address."
 		return
+	if kind in ["dev","devhost"]:
+		dev=true
+		kind="host" if kind=="devhost" else "solo"
 	mode=kind; side=team; role=job
 	mission_length=[3600,600,10800][lobby.duration.selected]
 	if mode!="solo":
@@ -81,6 +101,8 @@ func deploy(kind:String,address:String,team:int,job:String):
 	clinic.request.connect(func(action):intent({"op":"care","patient":patient,"action":action}))
 	clinic.closed.connect(close_panel)
 	build_round()
+	if dev:set_bots(lobby.west.selected,lobby.east.selected)
+	if dedicated: return
 	if mode!="join":
 		occupy(0,side*4,role)
 		activate(side*4)
@@ -88,7 +110,36 @@ func deploy(kind:String,address:String,team:int,job:String):
 		info.text="Connecting…   Esc to leave"
 		units[0].cam.make_current()
 
+func set_bots(west:int,east:int):
+	if not dev:return
+	counts=Vector2i(clampi(west,0,4),clampi(east,0,4))
+	front.sandbox=true
+	var budget:=counts
+	for i in units.size():
+		var team:=i/4
+		var human:bool=front.humans.has(i)
+		var active:bool=human or budget[team]>0
+		if active and not human:budget[team]-=1
+		if active:front.inactive.erase(i)
+		else:front.inactive[i]=true
+		_sync_presence(i,active)
+
+func _sync_presence(i:int,active:bool):
+	var actor=units[i]
+	if actor.visible==active:return
+	actor.visible=active
+	actor.ph.set_process(active and mode!="join")
+	for area in actor.get_children():
+		if area is Area3D:area.collision_layer=1 if active else 0
+	if not active:
+		rules.cancel(actor)
+		actor.ph.reset_test_subject()
+		actor.position=Vector3(-36 if i<4 else 36,.025,[0,-8,8,2][i%4])
+		actor.velocity=Vector3.ZERO
+
 func build_round():
+	strikes=0;pressure=0;pain=0
+	for e in effects.get_children():e.queue_free()
 	if front:
 		for obj in [front,rules]+units:
 			remove_child(obj);obj.queue_free()
@@ -114,6 +165,7 @@ func build_round():
 		actor.add_child(avatar)
 		avatar.configure(actor.team,actor.role,false)
 		actor.get_node("Weapon").order.connect(_local_order)
+		actor.get_node("Weapon").resolved.connect(_resolved.bind(i))
 		control(i,false)
 		var report:=AudioStreamPlayer3D.new()
 		report.name="Report"
@@ -122,7 +174,6 @@ func build_round():
 		actor.add_child(report)
 		report.position.y=1.25
 	front=component("front")
-	front.bot_shot.connect(_shot)
 	front.setup(units,POINTS.duplicate())
 	front.remaining=float(mission_length)
 	front.humans.clear()
@@ -145,6 +196,8 @@ func control(i:int,active:bool):
 
 func occupy(id:int,s:int,job:String):
 	seats[id]=s;front.humans[s]=true
+	if dev:set_bots(counts.x,counts.y)
+	if dedicated: print("Joined slot ",s," players ",seats.size())
 	var a=units[s]
 	# Swap unoccupied specialities so solo squads still have a doctor.
 	for i in units.size():
@@ -166,14 +219,16 @@ func activate(index:int):
 	Input.mouse_mode=Input.MOUSE_MODE_CAPTURED
 
 func restart():
-	if mode=="join" or front.winner==-1: return
+	if mode=="join" or (front.winner==-1 and not dev): return
+	restart_in=8.0
 	var jobs:Dictionary={}
 	for id in seats: jobs[id]=units[seats[id]].role
 	epoch+=1
 	close_panel()
 	build_round()
 	for id in seats: occupy(id,seats[id],jobs[id])
-	activate(slot)
+	if dev:set_bots(counts.x,counts.y)
+	if not dedicated: activate(slot)
 
 func hospital(index:int) -> bool:
 	var a=units[index]
@@ -181,6 +236,7 @@ func hospital(index:int) -> bool:
 
 func reachable(i:int,j:int) -> bool:
 	if i==j: return true
+	if front.inactive.has(j):return false
 	if j<0 or j>=units.size() or units[i].team!=units[j].team: return false
 	var a:Vector3=units[i].position+Vector3.UP*.6
 	var b:Vector3=units[j].position+Vector3.UP*.6
@@ -257,7 +313,16 @@ func apply_order(i:int,d:Dictionary):
 				msg=rules.start(a,units[j],d.action,hospital(j))
 		"choose":
 			if typeof(d.get("index"))==TYPE_INT: tool.select_prop(clampi(d.index,0,3))
-		"fire": tool._fire()
+		"fire":
+			if typeof(d.get("orient"))==TYPE_VECTOR2 and d.orient.is_finite() and typeof(d.get("aim"))==TYPE_VECTOR2 and d.aim.is_finite():
+				var saved:=Vector2(a.rotation.y,a.cam.rotation.x)
+				var old:Vector2=tool.aim_offset
+				a.rotation.y=wrapf(d.orient.x,-PI,PI)
+				a.cam.rotation.x=clampf(d.orient.y,-1.4,1.4)
+				tool.aim_offset=d.aim.clamp(-tool.AIM_LIMIT,tool.AIM_LIMIT)
+				tool._fire()
+				a.rotation.y=saved.x;a.cam.rotation.x=saved.y;tool.aim_offset=old
+			else:tool._fire()
 		"cycle": tool.cycle()
 		"swap": tool.swap_mag()
 		"equip":
@@ -287,6 +352,8 @@ func _departed(id:int):
 	if not seats.has(id): return
 	var i:int=seats[id]
 	front.humans.erase(i);seats.erase(id);keys.erase(i)
+	if dev:set_bots(counts.x,counts.y)
+	if dedicated: print("Left slot ",i," players ",seats.size())
 	rules.cancel(units[i]);drags.erase(i);units[i].towing=false
 
 func _lost():
@@ -323,17 +390,73 @@ func _command(id:int,d:Dictionary):
 	elif actions.size()<100: actions.append([id,d])
 
 func _local_order(op:String,index:int):
-	if mode=="join" and slot>=0: link.send_command({"op":op,"index":index},true)
+	if mode!="join" or slot<0:return
+	var data:={"op":op,"index":index}
+	if op=="fire":
+		var actor=units[slot]
+		data.aim=actor.get_node("Weapon").aim_offset
+		data.orient=Vector2(actor.rotation.y,actor.cam.rotation.x)
+	link.send_command(data,true)
 
-func _shot(i:int,target:int,hit:bool):
-	if i!=slot: units[i].get_node("Report").play()
-	if hit and target==slot: say("Hit • check injuries with M")
+func _resolved(victim,start:Vector3,end:Vector3,surface:bool,i:int):
+	var j:int=units.find(victim)
+	if slot>=0:present(i,j,start,end,surface)
 	if mode=="host":
 		for id in seats:
-			if id!=0:link.send_snapshot(id,{"shot":i,"target":target,"hit":hit})
+			if id==0:continue
+			link.send_snapshot(id,{"shot":i,"target":j,"from":start,"end":end,"surface":surface,"epoch":epoch},j>=0 and seats[id] in [i,j])
+
+func present(i:int,j:int,start:Vector3,end:Vector3,surface:bool):
+	if slot<0 or ended:return
+	var me=units[slot]
+	var tool=me.get_node("Weapon")
+	if i!=slot:units[i].get_node("Report").play()
+	if i==slot and j>=0:tool.confirm_hit()
+	if j==slot:
+		strikes+=1;pain=1.0
+		tool.get_node("Strike").play()
+		say("HIT   •   M for care")
+	elif i!=slot and units[i].team!=me.team:
+		var eye:Vector3=me.cam.global_position
+		var closest:=Geometry3D.get_closest_point_to_segment(eye,start,end)
+		var gap:=eye.distance_to(closest)
+		if gap<2.2 and (eye-start).dot(end-start)>0 and (eye-end).dot(end-start)<0:
+			var ray:=PhysicsRayQueryParameters3D.create(eye,closest,1)
+			if gap<.01 or get_world_3d().direct_space_state.intersect_ray(ray).is_empty():
+				pressure=minf(1.0,pressure+.6*(1.0-gap/2.2))
+				tool.get_node("Pass").play()
+	if surface and me.position.distance_to(end)<10: tool.get_node("Stone").play()
+	if dedicated:return
+	var dir:=start.direction_to(end)
+	if dir.is_zero_approx():return
+	var length:=minf(3.0,start.distance_to(end)*.45)
+	var point:=end-dir*.03
+	if i!=slot:_streak(start+dir*.5,dir,.36,.095,Color("ffc46f"),.065)
+	_streak(point-dir*length*.5,dir,length,.014,Color("ffd798"),.052)
+	if surface or j>=0:
+		for n in 5:
+			var spread:=Vector3(cos(n*2.4),.5+sin(n*2.4),sin(n*2.4)).normalized()-dir*.75
+			_streak(point,spread.normalized(),.078,.029,Color("b76545") if j>=0 else Color("ecc18a"),.19,spread*.39)
+
+func _streak(center:Vector3,dir:Vector3,length:float,width:float,tint:Color,life:float,travel:=Vector3.ZERO):
+	var fx:=MeshInstance3D.new()
+	var mesh:=BoxMesh.new()
+	mesh.size=Vector3(width,width,length)
+	var mat:=StandardMaterial3D.new()
+	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color=tint
+	mesh.material=mat;fx.mesh=mesh
+	fx.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	effects.add_child(fx)
+	fx.position=center
+	fx.look_at(center+dir,Vector3.RIGHT if absf(dir.y)>.99 else Vector3.UP)
+	var tween:=fx.create_tween()
+	tween.tween_property(fx,"position",center+travel,life)
+	tween.parallel().tween_property(fx,"scale",Vector3.ONE*.03,life)
+	tween.tween_callback(fx.queue_free)
 
 func _transmit():
-	if seats.size()<2:return
+	if seats.is_empty() or (not dedicated and seats.size()<2):return
 	var states:=[]
 	for actor in units:
 		var values:=[]
@@ -343,19 +466,23 @@ func _transmit():
 		if id==0:continue
 		var i:int=seats[id]
 		var tool=units[i].get_node("Weapon")
-		link.send_snapshot(id,{"slot":i,"seq":epoch,"actors":states,"owners":front.owners,"held":front._held,"time":front.remaining,"winner":front.winner,"drags":drags,"feeds":tool.feeds,"msg":reports.get(i,"")})
+		link.send_snapshot(id,{"dev":dev,"disabled":front.inactive,"counts":counts,"slot":i,"seq":epoch,"actors":states,"owners":front.owners,"held":front._held,"time":front.remaining,"winner":front.winner,"drags":drags,"feeds":tool.feeds,"msg":reports.get(i,"")})
 		reports.erase(i)
 
 func _snapshot(data:Dictionary):
 	if mode!="join": return
 	if data.has("shot"):
-		_shot(data.shot,data.target,data.hit)
+		if data.get("epoch",-1)==epoch:present(data.shot,data.target,data["from"],data.end,data.surface)
 		return
 	if data.has("denied"): info.text="No live slots • Esc to leave";return
 	if data.get("seq",-1)<epoch or not data.has("actors"): return
 	if data.seq!=epoch:
 		epoch=data.seq;close_panel();build_round()
 	if slot!=data.slot: activate(data.slot)
+	dev=data.get("dev",false)
+	if dev:
+		counts=data.counts;front.inactive=data.disabled
+		for i in units.size():_sync_presence(i,not front.inactive.has(i))
 	net_age=0
 	front.remaining=data.time;front.winner=data.winner
 	front.owners.assign(data.owners);front._held.assign(data.held);drags=data.drags
@@ -376,6 +503,20 @@ func _snapshot(data:Dictionary):
 
 func _physics_process(delta:float):
 	if not front:return
+	if dedicated:
+		if Time.get_ticks_msec()>=3600000:
+			get_tree().quit();return
+		if front.winner!=-1:
+			restart_in-=delta
+			if restart_in<=0: restart()
+		var waiting:bool=seats.size()<(1 if dev else 2) or front.winner!=-1
+		for a in units: a.ph.set_process(not waiting and a.visible)
+		if waiting:
+			actions.clear();keys.clear()
+			send_delay-=delta
+			if send_delay<=0:
+				send_delay=.1;_transmit()
+			return
 	if mode=="join":
 		net_age+=delta
 		if slot<0 or ended:return
@@ -416,6 +557,9 @@ func _make_hud():
 	mask.mouse_filter=Control.MOUSE_FILTER_IGNORE
 	mask.material=ShaderMaterial.new();mask.material.shader=preload("res://scripts/vision.gdshader")
 	mask.hide()
+	overlay.add_child(edges);edges.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	edges.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	edges.material=ShaderMaterial.new();edges.material.shader=preload("res://scripts/pressure.gdshader")
 	for l in [info,prompt]:
 		overlay.add_child(l)
 		l.mouse_filter=Control.MOUSE_FILTER_IGNORE
@@ -435,6 +579,10 @@ func _process(delta:float):
 	var a=units[slot];var ph=a.ph
 	var vp:=get_viewport().get_visible_rect().size
 	timer-=delta
+	pressure=move_toward(pressure,0,delta*.63)
+	pain=move_toward(pain,0,delta*2.4)
+	edges.material.set_shader_parameter("pain",pain)
+	edges.material.set_shader_parameter("pressure",pressure)
 	var severity:=maxf(float(ph.organ_damage.get("eyes",0))/80.0,[0.0,.38,.81,1.0][ph.oxygen_band()])
 	mask.visible=severity>0 and not ended
 	mask.material.set_shader_parameter("severity",minf(1,severity))
@@ -446,7 +594,7 @@ func _process(delta:float):
 	for j in units.size():
 		var other=units[j];var label=marker[j]
 		var pos:Vector3=other.position+Vector3.UP*(2 if other.can_move() else .7)
-		label.visible=not ended and j!=slot and other.team==a.team and not a.cam.is_position_behind(pos) and not clinic.visible and not pack.visible
+		label.visible=other.visible and not ended and j!=slot and other.team==a.team and not a.cam.is_position_behind(pos) and not clinic.visible and not pack.visible
 		if label.visible:
 			label.position=a.cam.unproject_position(pos)-Vector2(45,10)
 			label.modulate=Color("8bf0dc") if other.can_move() else Color("ffc389")
@@ -458,6 +606,9 @@ func _process(delta:float):
 		var progress:float=front._held[i]
 		flags.append("%02d %s"%[i+1,["—","Tide","Kiln"][owner+1]]+(" %d%%"%int(progress*100/front.HOLD) if progress>0 else ""))
 	info.text="%s   %s    /    %s   •   %02d:%02d\n%s"%[faction,a.role,mode.to_upper(),int(front.remaining/60),int(front.remaining)%60,"    |    ".join(flags)]
+	if dev:
+		info.text="DEV   /   Tide %d    Kiln %d    •    No round end"%[units.slice(0,4).filter(func(u):return u.visible).size(),units.slice(4).filter(func(u):return u.visible).size()]
+		if mode!="join":info.text+="\nF6 / F7  bots per side    F8  reset"
 	prompt.position=Vector2(0,vp.y-91);prompt.size=Vector2(vp.x,80)
 	prompt.visible=not clinic.visible and not pack.visible
 	var status:String=[""," • Blurred"," • Delirium"," • Unconscious"][ph.oxygen_band()]
@@ -467,6 +618,7 @@ func _process(delta:float):
 	if ph.bleed_rate_ml_min>0:status+=" • Bleeding"
 	if not a.can_move():hint="Awaiting aid" if ph.state==0 else a.status()
 	if timer>0:hint=note
+	if a.kit.get("receiving","")!="":hint="Receiving care  /  "+a.kit.receiving
 	prompt.text="%s     Stamina %d%s\n%s"%[a.get_node("Weapon").counter(),ph.stamina,status,hint]
 	if mode=="join" and net_age>2:prompt.text="Connection interrupted"
 	if escaping or ended:
@@ -484,7 +636,11 @@ func _input(event:InputEvent):
 	if slot<0:
 		if back and mode!="":get_tree().reload_current_scene()
 		return
-	if ended:
+	if dev and mode!="join" and k in [KEY_F6,KEY_F7,KEY_F8]:
+		if k==KEY_F6:set_bots((counts.x+1)%5,counts.y)
+		if k==KEY_F7:set_bots(counts.x,(counts.y+1)%5)
+		if k==KEY_F8:restart()
+	elif ended:
 		if accept:restart()
 		elif back:get_tree().reload_current_scene()
 	elif clinic.visible or pack.visible:

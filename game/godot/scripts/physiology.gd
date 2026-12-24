@@ -80,7 +80,9 @@ func take_hit(region: String, damage: float, type: String = "brute", organ: Stri
 		var stages := int(_organ_rule(organ,"profile_hits",0))
 		if stages > 0 and profile.has("internal"):
 			amount = float(_organ_rule(organ,"destroyed_at",80))/stages
+		if profile.get("critical",false) and organ=="brain":amount=float(_organ_rule(organ,"destroyed_at",80))
 		apply_organ_damage(organ, amount)
+		if profile.get("critical",false) and organ=="heart":go_down("heart trauma")
 	_evaluate_state()
 	hit_feedback.emit("%s %d %s%s" % [region, int(damage), type,
 		("-> %s" % organ) if organ != "" else ""])

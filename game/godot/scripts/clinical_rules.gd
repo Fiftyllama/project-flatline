@@ -1,6 +1,7 @@
 extends Node
 ## Host only. The kit contains only values suitable for a JSON snapshot.
 const LIMBS := ["leg_l","leg_r","arm_l","arm_r"]
+const PLAY_SECONDS_PER_PROCEDURE_MINUTE := 3.0
 var jobs := {}
 @onready var data = get_node("/root/MedicalData")
 const BRANDS := {"painstop":"Pulse • stamina", "firstaid_mix":"Flux • mixed healing",
@@ -48,6 +49,8 @@ func start(actor,patient,action:String,at_hospital:bool) -> String:
 	jobs[actor] = {"patient":patient,"action":action,"site":at_hospital,"elapsed":0.0,
 		"from":actor.global_position,"to":patient.global_position,"spec":spec}
 	actor.kit.task = action
+	actor.kit.seconds_left=spec.seconds
+	patient.kit.receiving=action
 	actor.kit.note = "Stay still • close to interrupt"
 	patient.ph.treated = true
 	return actor.kit.note
@@ -56,8 +59,11 @@ func cancel(actor):
 	if not jobs.has(actor): return
 	var patient = jobs[actor].patient
 	jobs.erase(actor)
-	if is_instance_valid(patient): patient.ph.treated = false
+	if is_instance_valid(patient):
+		patient.ph.treated = false
+		patient.kit.receiving=""
 	if is_instance_valid(actor):
+		actor.kit.seconds_left=0
 		actor.kit.progress = 0
 		actor.kit.task = ""
 		actor.kit.note = "Interrupted • no stock spent"
@@ -84,6 +90,8 @@ func advance(delta:float,units:Array):
 			continue
 		j.elapsed += delta
 		actor.kit.progress = j.elapsed / j.spec.seconds
+		actor.kit.seconds_left=maxf(0,j.spec.seconds-j.elapsed)
+		p.kit.receiving="%s  •  %.1fs"%[j.action,actor.kit.seconds_left]
 		if actor.kit.progress < 1:
 			if j.spec.has("stages"):
 				var steps:Array = j.spec.stages
@@ -184,7 +192,7 @@ func _apply(a,p,action:String) -> String:
 
 func procedure(item:String,key:String) -> Dictionary:
 	var cfg:Dictionary = data.surgeries.procedures[key]
-	return {"item":item,"seconds":cfg.time_min,"stages":cfg.stages}
+	return {"item":item,"seconds":cfg.time_min*PLAY_SECONDS_PER_PROCEDURE_MINUTE,"stages":cfg.stages}
 
 func heal(ph,region,kind,amount):
 	var parts: Dictionary = ph.region_damage[region]

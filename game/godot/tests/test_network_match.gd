@@ -50,6 +50,8 @@ func run():
 		var injuries:int=host.units[0].ph.wounds.size()
 		local.get_node("Weapon")._fire()
 		await steps(24)
+		ck("guest gets confirmed impact",local.get_node("Weapon").get("confirmed_hits")==1)
+		ck("host receives distinct hit pulse",host.get("strikes")==1)
 		ck("remote impact resolves on host",host.units[0].ph.wounds.size()>injuries)
 		ck("replicated impact",guest.units[0].ph.wounds.size()==host.units[0].ph.wounds.size())
 		guest.toggle_care(true)

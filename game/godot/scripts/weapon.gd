@@ -8,6 +8,8 @@ const LOADOUT := [
 	["A","plain",10], ["B","split",6], ["A","split",24], ["B","plain",36]
 ]
 signal order(op: String, index: int)
+signal resolved(victim, start:Vector3, end:Vector3, surface:bool)
+var confirmed_hits := 0
 var proxy := false
 var feeds: Array[Dictionary] = []
 
@@ -16,7 +18,9 @@ func feed_state() -> Dictionary:
 
 func profile() -> Dictionary:
 	var tag: Array = LOADOUT[view.variant_index]
-	return get_node("/root/MedicalData").impact_profiles[tag[0]][tag[1]]
+	var result:Dictionary=get_node("/root/MedicalData").impact_profiles[tag[0]][tag[1]].duplicate()
+	result.critical = view.variant_index != 0
+	return result
 
 func cycle() -> void:
 	var feed := feed_state()
@@ -65,6 +69,11 @@ func _ready() -> void:
 	get_parent().get_node("HUD").add_child(view)
 	_cue("Shot", 0.43, 116, 0.70, -7)
 	_cue("Impact", 0.15, 650, 0.28, -9)
+	_cue("Snap", .082, 980, .86, -9)
+	_cue("Tail", .59, 110, .93, -13)
+	_cue("Strike", .21, 77, .55, -5)
+	_cue("Pass", .17, 1460, .74, -14)
+	_cue("Stone", .12, 420, .8, -15)
 	_cue("Step", 0.14, 92, 0.32, -15)
 	select_prop(0)
 	_space = get_world_3d().direct_space_state
@@ -86,10 +95,12 @@ func _cue(label: String, length_s: float, hz: float, noise: float, gain: float) 
 		low = lerpf(low, raw, 0.23)
 		var tone := sin(TAU * hz * t * (1.0 - .42 * u))
 		var value := (tone * (1-noise) + noise * lerpf(low,raw,exp(-28*u))) * exp(-6*u)
+		if label == "Tail": value=low*exp(-3*u)*sin(PI*u)*2.0
+		if label == "Pass": value=(tone*.25+low*.62)*sin(PI*u)
 		if label == "Shot":
 			var thump := sin(TAU * (87.0 - 28.0*u) * t) * exp(-10.0*u)
 			value = tanh(value * 2.1 + thump * 0.66 + low * 0.4 * exp(-3.8*u))
-		samples.encode_s16(i*2, int(value * 30000))
+		samples.encode_s16(i*2, int(clampf(value,-1,1) * 30000))
 	wav.data = samples
 	var sound := AudioStreamPlayer.new()
 	sound.name = label
@@ -98,16 +109,21 @@ func _cue(label: String, length_s: float, hz: float, noise: float, gain: float) 
 	sound.max_polyphony = 4
 	add_child(sound)
 
-# Signed radians in screen axes. Only overflow rotates the camera.
+# Signed radians in screen axes. Split turn between the view and bounded offset without losing input.
 const AIM_LIMIT := Vector2(.112, .076)
 var aim_offset := Vector2.ZERO
 
 func free_look(turn: Vector2) -> Vector2:
 	if not get_parent().can_move(): return turn
-	var wanted := aim_offset + turn
-	aim_offset = wanted.clamp(-AIM_LIMIT, AIM_LIMIT)
+	var previous := aim_offset
+	for i in 2:
+		if turn[i] == 0: continue
+		var bound:float=AIM_LIMIT[i]
+		var angle:=asin(clampf(previous[i]/bound,-1,1))
+		angle=clampf(angle+.8*turn[i]/bound,-PI*.5,PI*.5)
+		aim_offset[i]=bound*sin(angle)
 	view.position = cam.unproject_position(cam.to_global(_local_direction()))
-	return wanted - aim_offset
+	return turn - (aim_offset - previous)
 
 func _local_direction() -> Vector3:
 	return Vector3(tan(aim_offset.x), -tan(aim_offset.y), -1)
@@ -170,35 +186,32 @@ func _aimed_casualty():
 
 ## Layered raycast: returns outer region + any organ volumes pierced along the ray.
 func _ray_hits() -> Array:
-	var results := []
-	var from := cam.global_position
-	var dir := (cam.global_basis * _local_direction()).normalized()
-	for i in range(PENETRATION_STEPS):
-		var to := from + dir * 100.0
-		var query := PhysicsRayQueryParameters3D.create(from, to, 1)
-		query.collide_with_areas = true
-		query.collide_with_bodies = true
-		query.exclude = _excluded()
-		var hit := _space.intersect_ray(query)
-		if hit.is_empty():
+	return trace(cam.global_position,(cam.global_basis*_local_direction()).normalized())
+
+func trace(origin: Vector3, dir: Vector3) -> Array:
+	var results:=[]
+	var skip:=_excluded()
+	var first=null
+	for i in 16:
+		var query:=PhysicsRayQueryParameters3D.create(origin,origin+dir*100.0,1,skip)
+		query.collide_with_areas=true
+		var hit:=_space.intersect_ray(query)
+		if hit.is_empty():break
+		var obj=hit.collider
+		var entry:={"pos":hit.position,"region":"","organ":"","casualty":null}
+		if not obj is Area3D:
+			if first==null:results.append(entry)
 			break
-		var collider: Object = hit["collider"]
-		var entry := {"pos": hit["position"], "region": "", "organ": "", "casualty": null}
-		if collider is Area3D:
-			var body = collider.get_parent()
-			if body != null and body.has_method("take_hit"):
-				entry["casualty"] = body
-				var n: String = collider.get_meta("organ", str(collider.name).to_snake_case())
-				if _is_organ(n):
-					entry["organ"] = n
-				else:
-					entry["region"] = _norm_region(n)
-					entry["casualty"] = body
+		skip.append(obj.get_rid())
+		var actor=obj.get_parent()
+		if not actor.has_method("take_hit"):continue
+		if first!=null and first!=actor:break
+		first=actor
+		entry.casualty=actor
+		var key:String=obj.get_meta("organ",String(obj.name).to_snake_case())
+		if _is_organ(key):entry.organ=key
+		else:entry.region=_norm_region(key)
 		results.append(entry)
-		# advance origin just past this hit and continue the ray (layered penetration)
-		from = hit["position"] + dir * 0.01
-		if entry["region"] == "" and entry["organ"] == "":
-			break  # environment — no penetration
 	return results
 
 func _excluded() -> Array[RID]:
@@ -242,32 +255,36 @@ func _fire() -> void:
 	if view.variant_index != 1: cycle()
 	cooldown = feel.delay
 	view.kick = feel.kick
-	if get_parent().team>=0 and not get_parent().is_physics_processing():
-		get_parent().get_node("Report").play()
-	else: $Shot.play()
-	if proxy: return
-	var hits := _ray_hits()
-	if hits.is_empty():
-		print("Weapon: miss")
-		return
-	var region := ""
-	var organ := ""
-	var casualty = null
-	for h in hits:
-		if h["casualty"] == null:
-			continue
-		if casualty != null and casualty != h["casualty"]: break
-		casualty = h["casualty"]
-		if region == "" and h["region"] != "":
-			region = h["region"]
-		if organ == "" and h["organ"] != "":
-			organ = h["organ"]
-	if casualty and region != "":
-		if get_parent().team>=0 and casualty.get("team")==get_parent().team: return
-		# outer region damage + organ damage if the bullet reached an organ volume
-		var impact := profile()
-		casualty.take_hit(region, impact.brute, "brute", organ, impact)
-		view.confirm = .14
-		$Impact.play()
-	else:
-		print("Weapon: hit environment")
+	if get_parent().team<0 or get_parent().is_physics_processing():
+		$Shot.play()
+		$Snap.pitch_scale=feel.pitch
+		$Snap.play()
+		$Tail.play()
+		view.flash=.055
+	if proxy:return
+	resolve(cam.global_position,(cam.global_basis*_local_direction()).normalized())
+
+func confirm_hit():
+	confirmed_hits+=1
+	view.confirm=.18
+	$Impact.play()
+
+func resolve(origin:Vector3,dir:Vector3):
+	var hits:=trace(origin,dir)
+	var victim=null
+	var region:=""
+	var organ:=""
+	var end:Vector3=origin+dir*100 if hits.is_empty() else hits[0].pos
+	for hit in hits:
+		if hit.casualty==null:break
+		if region=="" and hit.region!="":region=hit.region
+		if organ=="" and hit.organ!="":organ=hit.organ
+		victim=hit.casualty
+	var surface:=not hits.is_empty() and victim==null
+	if victim and region!="" and (get_parent().team<0 or victim.get("team")!=get_parent().team):
+		var impact:=profile()
+		victim.take_hit(region,impact.brute,"brute",organ,impact)
+		if get_parent().team<0: confirm_hit()
+	else:victim=null
+	resolved.emit(victim,origin,end,surface)
+	return victim

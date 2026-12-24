@@ -3,6 +3,7 @@ extends Node2D
 var variant_index := 0
 var focus := 0.0
 var impairment := 0.0
+var flash := 0.0
 var kick := 0.0
 var stride := 0.0
 var sway := 0.0
@@ -16,6 +17,7 @@ func update_pose(delta: float, speed: float) -> void:
 	var target := 1.0 if Input.is_action_pressed("fine_angle") else 0.0
 	focus = move_toward(focus,target,delta*6.0/(1.0+impairment*2.0))
 	kick = move_toward(kick, 0.0, delta * 4.3 / (1.0+impairment))
+	flash = maxf(0,flash-delta)
 	confirm = maxf(0.0, confirm - delta)
 	queue_redraw()
 

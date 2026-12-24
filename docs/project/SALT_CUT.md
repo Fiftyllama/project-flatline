@@ -2,6 +2,14 @@
 
 The `hermes/finish` worktree starts at `checkpoint/triage`. Open `game/godot/project.godot` in Godot 4.8 there. No need to switch the original editor. The lobby opens by default. Training range retains the prior isolated lab; F1 returns to deployment.
 
+## Feedback build — use matching clients and host
+
+For a quiet test pick **Dev solo** or **Dev LAN host** with both bot selectors at zero. Other players use Join LAN. Pick opposing sides to test hit feedback. While playing, the host can cycle Tide and Kiln bot counts with F6 and F7 (four slots per side including humans), and reset everyone with F8. Dev mode skips captures and automatic round endings. Normal Deploy solo / Host LAN still backfills all slots.
+
+For a private temporary headless session launch the executable with `--headless --max-fps 60 -- --dedicated` (ordinary match, two players to start, automatic rematches) or `--headless --max-fps 60 -- --dev-server` (empty practice, no bots or automatic endings; restart the process to reset). These dedicated modes shut down after one hour. Use a trusted network only. The lobby host controls are not remote administration commands.
+
+Listen for immediate local reports, a separate confirmed-hit cue, and a passing sound with brief peripheral shading for near misses. Suppression cannot wound or steer the player. The camera contributes from the first motion, leaving the rest to the animated prop until its limit. No rigid-body weapon simulation. Non-pistol direct heart trauma starts the revival window; brain destruction is terminal. The training range retains its quick diagnostic care shortcuts. In matches both participants see treatment timing, and theatre uses three gameplay seconds per table minute.
+
 ## Play
 
 Copy the native executable off the share first. Windows: start `flatline-salt-cut.exe`. SteamOS: `chmod +x flatline-salt-cut.x86_64` and add it as a non-Steam game, without Proton. No separate PCK. Both peers must use the same build. Solo needs no connection. For a trusted LAN choose Host LAN and enter the host's local IP on the other machine under Join LAN (UDP 24680). Command line: append `-- --solo`, `-- --host` or `-- --join=192.168.1.10` (example). No public servers, accounts, NAT traversal or internet matchmaking.
