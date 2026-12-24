@@ -112,6 +112,14 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 ## 6. Drug roster (RATIFIED)
 - **Borrow whole-cloth from CM to start with.** Rename to fictional brands as an art pass
   later, but mechanics (drug list, effects, OD thresholds, organ effects) start as CM's.
+- **Metabolism: CM's model** (ruling 2026-12-24). A chemical exists as an amount in the bloodstream that metabolises over time. Each drug has an overdose threshold and a separate critical-overdose threshold, each with its own effects. Supersedes Salt Cut's dose stacks.
+- **Containers: CM's variance** (§10) — bottles, syringes drawn to a chosen dose, pill packs, autoinjectors, IV bags. Choosing the dose is the skill that makes overdose the player's fault.
+- **Translating CM damage-type healers to this physiology** (ruling 2026-12-24):
+  - Brute / burn healers (Bicaridine / Kelotane lineage) **repair body damage** on regions/limbs and **speed up healing of wounds**. They do **not** repair organs.
+  - **Organ damage is treated, never fixed, by drugs** — Peridaxon-style symptom suppression only. Fixing an organ is surgery (§10).
+  - Channel healers map directly: Dexalin lineage → OXY, Dylovene lineage → toxin, epinephrine lineage → revival support.
+- No pharmacy mixing in v1 (deferred; anti-scope). Drawing doses from bottles is not crafting.
+- Canonical drug table: to be transcribed from CM when chemistry is scheduled; no research pass scheduled now.
 
 ## 7. Pain system (RATIFIED in principle)
 - A pain system WILL exist (designer: "we're gonna need a pain system at some point").

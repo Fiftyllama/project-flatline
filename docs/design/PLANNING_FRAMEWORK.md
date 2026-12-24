@@ -114,7 +114,8 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - Treat-in-place (fast, exposed) vs. drag/evac to cover (slow, safe) is the core field tension; timed actions are interruptible.
 
 ### 5.4 Chemistry & overdose — full depth (reviewed in design-review section 4)
-- CM roster whole-cloth to start, fictional names later. Every drug has OD thresholds with its own consequences; dose history is visible on the scanner. Drugs are physical items in CM's container variety (medical v1 §10).
+- CM roster whole-cloth to start, fictional names later; CM metabolism (bloodstream amounts, OD and critical-OD thresholds per drug). Dose history is visible on the scanner. Drugs are physical items in CM's container variety.
+- Body-damage healers repair body damage and speed wound healing; drugs only treat organ symptoms — organs are fixed by surgery. Full rules: medical v1 §6.
 
 ### 5.5 Design deliverables
 - [ ] Treatment & procedure table: tool, tier, duration (per procedure, playtest-tuned), effect, supply/part cost
