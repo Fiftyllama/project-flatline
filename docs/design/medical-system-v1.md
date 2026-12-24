@@ -83,7 +83,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 
 ## 3. Vital failure — replaces aggregate death thresholds
 - Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling. Two disabled arms prevent held-item use.
-- The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction is a vital failure like heart failure (§2.5). DEAD (irreversible) is reached only by window expiry — care did not reach the patient in time.
+- The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction is a vital failure like heart failure (§2.5). Window expiry makes the BODY unviable, not the player: the brain can be removed, repaired and placed into a new body. Permanent death = the brain is unreachable (never recovered, lost).
 - Low blood increases oxygen damage; lungs and liver feed the oxygen and toxin channels independently. Remaining toxin damages organs at different rates over time. No direct toxin-total kill.
 - Brain demand X/s; healthy lungs supply 2X/s. Blood loss reduces delivery. At 60% loss, a deficit enforces blackout; enough external support can counter it. Surplus heals OXY and can refill a separate stamina pool. No refill on a deficit. Sprint drains stamina.
 - Below 100 OXY: normal. 100–149: blur and slowed movement. 150–249: delirious, severe visual restriction, crouch/prone only. Provisional interpretation: 250–399 unconscious with circulation (no revival timer), 400 arrest. Damage channels display at most 400; wounds are retained independently.
@@ -102,8 +102,10 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 | Tier | Capabilities |
 |---|---|
 | **Everyone** | bandage, splints (INEFFECTIVE — stops some effects, does not properly fix), autoinjectors |
-| **Corpsman (Tier 2)** | defib, splints (EFFECTIVE), using normal medicine (non-autoinjector drug use), BASIC surgery |
-| **Doctor (Tier 3)** | ADVANCED surgery |
+| **Corpsman (Tier 2)** | defib, splints (EFFECTIVE), using normal medicine (non-autoinjector drug use), IV & transfusion, BASIC surgery *(scope pending — see note)* |
+| **Doctor (Tier 3)** | everything a corpsman can do incl. IV & transfusion; ADVANCED surgery |
+- Limb reattachment is surgery, not field medicine — doctor tier (ruling 2026-12-24). The contents of corpsman "basic surgery" are pending.
+- Durations are per procedure and playtest-tuned; surgery is generally longer than front-line medicine.
 - Note the two splint grades: an untrained splint is a clumsy stopgap; a corpsman splint is
   the real fix. Skill-graded effectiveness of the same action, CM-lineage.
 
@@ -135,7 +137,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Organ printer:** available, and consumes resources to produce replacement parts. Resource type and print time are a design deliverable, not yet set; the printer should hook into the §3.1 supply economy.
 - **Medicine and chems are physical items** (in the grid pack, droppable, stockable, lootable) — not abstract menu charges.
 - Architectural consequence (Pillar 0, already ruled in §2.3): organs and limbs are swappable units (slot + state + typed effects); a removed part is a persisted object, not a deleted one.
-- **Destroyed brains are repairable** (OQ-5). True death is not inherent to any injury; permanent death is a reachability failure (window expired before care arrived).
+- **Destroyed brains are repairable** (OQ-5). True death is not inherent to any injury. After window expiry the brain may need to be removed, repaired and placed into a new body ("puppet"). Permanent death = the brain is unreachable.
 - **Donor harvesting is in** (OQ-6): parts removed from one body can be transplanted into another, alongside printed and stocked parts.
 - **Dismemberment from damage** (OQ-7): limbs can be lost to large enough damage to the limb (e.g. explosions). Guns in the current version do NOT dismember.
 - **Removed head with an intact brain is a viable patient** (OQ-8). Decapitation is not true death; the brain (and the player's session) persists in the head.

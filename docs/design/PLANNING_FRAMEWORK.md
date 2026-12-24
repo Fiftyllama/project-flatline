@@ -9,7 +9,7 @@
    - **The damage cascade is a pipeline, not a web:** hit → wound / organ → blood, OXY and toxin channels → vital failure. New sources (new weapons, hazards) only need to emit into the pipeline.
    - **Anti-scope list governs what ships now; extensibility governs what CAN ship later.** "Not in MVP" ≠ "never" — every cut is deferred, not deleted.
    - Test for every design decision: "if we wanted to add X later, would this decision fight us?" If yes, pick the more permissive option.
-1. **One life; medicine is the respawn.** Going down starts a recovery problem, not a wait. No injury is inherently unfixable — permanent death is a reachability failure (care didn't reach you before the revival window expired), never a rule.
+1. **One life; medicine is the respawn.** Going down starts a recovery problem, not a wait. No injury is inherently unfixable — permanent death happens only when the brain is unreachable, never by rule (§5.1).
 2. **Gunplay and medicine are equals.** Both get full depth: grounded, responsive RO2/RS2-style infantry combat and CM-depth medicine. Neither is simplified to serve the other.
 3. **A ladder of skill and knowledge, chosen per round.** Everyone does first aid; medics do life support; doctors do surgery and chemistry. Roles are chosen when joining the round (CM-style job selection), not learned or unlocked across rounds.
 4. **Every loss has a readable cause.** When something bad happens to a player — a hit, a wound, an overdose, permanent death — the cause is discoverable in-world after the fact, through equipment and observable cues, never a hidden number or a god-HUD. Applies to gunplay (confirmed-hit cues, suppression distinguishable from a wound, strict anatomical hits) and medicine (scanner dose history, organ state) alike. Every permanent loss must let the player point at a reason: body unrecovered, supplies out, medics overwhelmed, triaged out.
@@ -92,59 +92,37 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **No time cap, no territory count, no attrition tickets** — lives themselves are the counter. "People, not tickets."
 - *Open edge case (flagged):* with no time cap, what breaks a genuine deadlock (both sides dug in, nobody pushes)? The resource map is the intended pressure — starved supply should force action — but this needs a playtest check.
 
-## 5. The Medical System (the differentiator — design first)
-Adopt the CM system near-verbatim in *structure*, adapted to real-time input. It's already well-tuned for the learn-it-in-layers curve we want: basics for everyone, intermediate for most, specialist depth for a few. With one life per round, this system is the respawn loop — permanent death should be rare and almost always a *team failure* (nobody stabilized, body not recovered, supplies gone).
+## 5. The Medical System — summary (canonical spec: medical-system-v1.md)
+This section is the one-page "why". All rules, tiers, numbers and organ behaviour live in `medical-system-v1.md`; if the two disagree, medical v1 wins. Data lives in `tools/medsim/data/*.json`.
 
-### 5.0 Skill tiers (the CM ladder — define who can do what per action)
-- **Tier 1 — everyone (first aid):** bandage, tourniquet, pain pills, basic diagnosis prompt, drag casualties
-- **Tier 2 — medics (combat life support):** IVs, splints/braces, advanced meds, injectors, stabilizing criticals fast, field triage
-- **Tier 3 — doctors (specialist role, backline):** surgery, organ/ fracture repair, complex revival, supply crafting/packing
-- Slow treatment cast times + interruptibility = the medic's vulnerability gameplay. Tier gating creates the doctor "career" some players specialize in, and gives a strategic backline worth attacking/defending.
+### 5.0 Role in the game
+- Medicine is the respawn (Pillar 1). CM structure near-verbatim, adapted to real-time first-person input; consequence depth is never simplified (Pillar 2).
+- Skill ladder by role chosen at join: everyone → corpsman → doctor (tier table: medical v1 §5).
 
-### 5.1 Wound model
-- Body regions: head, torso, arms, legs (hitmask zones)
-- Wound types: **bleeding** (drains HP over time → downed → dead), **fracture/immobilize** (limb disabled: leg = limp/slow, arm = can't aim two-handed), **burn** (from fictional energy weapons), **organs/torso crit** (later milestone)
-- Severity tiers per wound: minor → moderate → critical → lethal-timer
+### 5.1 Death and reachability (RATIFIED 2026-12-24)
+- No injury is inherently fatal. Vital failure (heart/brain stop, from oxygen failure, heart or brain destruction) starts the **revival window** — a global tuning dial (~5–30 min), the same for everyone, reset on every successful revival.
+- **Window expiry is not true death.** The body becomes unviable, but the brain can still be removed, repaired and placed into a new body ("puppet"). The player's session follows the brain.
+- **Permanent death = the brain is unreachable** — never recovered, lost, or no one can get it to surgery. Every permanent death should let the player point at that reason (Pillar 4).
 
-### 5.2 The revival window (how "death" works with one life)
-**No fatal blow is unfixable within its window.** Going down is the start of a countdown, not an end:
-- **One revival window per death: a global gameplay variable, ~5–30 min from the moment you die to the moment you're unviable.** The window length is NOT derived from wounds — it's a fixed tuning dial for round pacing, the same for everyone.
-- **The wound picture (totality of accumulated wounds, types, severity) sets how HARD the revive is**, not how long the window is: specialization tier required, treatment time, supply cost. Minor "death" (arrest from blood loss) → medic with IVs; catastrophic (burned to a crisp, massive trauma) → doctor + full surgical setup + 25 min of team time.
-- **The window resets on successful revival — even if you cardiac arrest immediately after.** Each death is a fresh countdown at the full window length. The limit is throughput and supplies, not a rule.
-- Edge case (flagged, unresolved): since the window never shortens, a doctor-adjacent squad could cycle one patient through many deaths — mitigation is that difficulty/supply cost accumulates per wound picture, so cycling burns rear-line throughput. Decide explicitly whether wound-picture severity persists (untreated wounds carry over between deaths) or partially clears on revive.
-- **Revival is throughput-limited, not rule-limited.** One crispy Marine CAN come back after 25 minutes — a whole burnt squad CANNOT, because doctors, supplies, surgical space, and time don't scale. Mass-casualty events saturate the medical chain and that *is* the loss mechanism.
-- Therefore death is a **triage queue**: the enemy creates casualties faster than your rear line can process them. Battle outcome = which medical system saturates first.
-- Once the window closes, it's permanent: spectate or leave. That's the honest deal — "you have one life, but the medics can win it back."
-- Design rule: deaths that feel cheap must be rare; a player who bleeds out permanently should almost always be able to point at a *reason* (body unrecovered, supplies out, medics overwhelmed, triaged out by the doctor).
+### 5.2 Throughput is the loss mechanism
+- Revival is throughput-limited, not rule-limited: doctors, surgical space, supplies, parts and time don't scale. One badly hurt soldier can come back; a whole wiped squad cannot all come back in time.
+- Battle outcome = which side's medical chain saturates first. Resource points (§3.1) feed that chain.
+- Design goal: a mass-casualty event exceeds a healthy rear line's throughput but not a well-stocked one.
 
-### 5.3 Triage & treatment decisions (the CM depth)
-- Anyone can do basic first aid (bandage stops bleed, slowly) — expensive consumable, limited
-- Medic class does real treatment: trauma kit actions with cast times, interruptible
-- **The core tension:** treat in place (vulnerable, revives fast) vs. drag/evac to cover (slow, safe). Self-aid vs. teammate priority.
-- Pain system (light version): untreated critical wounds cause sway/vignette — treated pain fades
-- Downed state: bleed-out timer instead of instant death; medics (and only medics) can stabilize to extend/rollback it
+### 5.3 Pacing
+- Every procedure has its own duration, tuned in playtest (data, not a global compression factor). Surgery is generally longer than front-line medicine. (Supersedes Salt Cut's flat 3-seconds-per-table-minute theatre scale.)
+- Treat-in-place (fast, exposed) vs. drag/evac to cover (slow, safe) is the core field tension; timed actions are interruptible.
 
-### 5.3b Chemistry & overdose — IN SCOPE, full depth (revised ruling)
-Medicine is treated with the same seriousness as gunplay: real drugs, real doses, real consequences.
-- **Full chem roster in the CM spirit:** per-damage-type healers, all-rounders, painkiller ladder, stabilizers, organ-symptom blockers, revive boosters (epinephrine analogues). Fictional names, real dosage logic.
-- **Overdose is a genuine state:** each drug has a threshold; crossing it causes NEW problems (toxin-type damage, heart strain, hallucination-style effects, brain damage at extremes). Yoloing 4 painkiller injectors = you wake up poisoned, and your corpsman gets a scanner readout showing exactly what you did to yourself.
-- **Consequences are social AND systemic:** dosage history is visible on the health scanner — the corpsman doesn't have to guess who abused injectors, the machine rats you out. Expect (and design for) the "you absolute muppet" culture that CM corpsmen already have.
-- **Skill expression:** knowing what NOT to give (interactions, cumulative OD, giving the wrong heal-type) is the intermediate/ specialist tier skill, just like CM. OD treatment (our dialysis analogue) is doctor-tier work.
-- **MVP boundary:** fixed vendor drug roster (no pharmacy crafting yet — that's a later milestone's depth layer, like CM's research/chem roles). Overdose, thresholds, and OD treatment are MVP.
-
-### 5.4 Resource economy per round (throughput is the real resource)
-- Medics/ doctors carry finite supplies; resupply points are map objectives — contested by design
-- Surgical space, doctor attention, and time are the scarce strategic resources; supplies are the scarcity you fight over
-- Design goal: mass-casualty events (one grenade/squad wipe attempt) must exceed a healthy rear line's throughput, but not exceed a well-stocked one
+### 5.4 Chemistry & overdose — full depth (reviewed in design-review section 4)
+- CM roster whole-cloth to start, fictional names later. Every drug has OD thresholds with its own consequences; dose history is visible on the scanner. Drugs are physical items in CM's container variety (medical v1 §10).
 
 ### 5.5 Design deliverables
-- [ ] Wound type × severity matrix (effects, treatment, duration)
-- [ ] Treatment action table (tool, cast time, effect, which tier can perform)
-- [ ] Wound-picture difficulty score → revive requirements (minimum tier, treatment time, supply cost). Window length is a separate global tuning dial — keep the two tables independent.
-- [ ] Window-length tuning rationale: what round-pacing behavior each value (5 vs. 30 min) produces
-- [ ] Throughput model: patients/hour a full rear line can process vs. casualty generation rates per engagement type (this is the balance backbone)
-- [ ] Bleed-out / stabilize / triage-ruleset diagram
-- [ ] Medic kit loadout & resupply flow diagram
+- [ ] Treatment & procedure table: tool, tier, duration (per procedure, playtest-tuned), effect, supply/part cost
+- [ ] Throughput model on the v1 physiology (patients/hour vs casualty generation) — the balance backbone; medsim currently models the old HP system
+- [ ] Window-length tuning rationale: what round pacing each value (5 vs 30 min) produces
+- [ ] Resource economy: what each resource point feeds, printer inputs, part stock
+- [ ] Medic kit loadout & resupply flow
+- [ ] *(Proposed for removal, pending ruling)* Wound-picture difficulty score table — difficulty may now be emergent from organ/blood state
 
 ## 6. Factions & Classes
 - Two fictional factions, invented names/aesthetics (e.g. "Levant Free Companies" vs "Meridian Security Directive" — placeholder). Deliberately NOT recognizable nationalities.
