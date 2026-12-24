@@ -4,8 +4,14 @@ Multiplayer FPS with a full-depth medical system (CM/SS13-inspired): one life pe
 1–3 hour rounds, two fictional factions on a large map with a dynamically moving force picture.
 Low-poly art, no real-world conflicts.
 
-## Status
-PLANNING → entering development. Engine decision pending (ADR-001).
+## [Build and run the game](BUILD.md)
+
+Use **Godot 4.8 stable**. Import `game/godot/project.godot` and press **F5**.
+
+- [`hermes/finish`](https://github.com/Fiftyllama/project-flatline/tree/hermes/finish) — **The Salt Cut**, playable solo with bots or over LAN. Windows and Linux/SteamOS exports.
+- [`main`](https://github.com/Fiftyllama/project-flatline/tree/main) — standalone medical and movement sandbox. Linux/SteamOS export.
+
+For standalone builds, [stage the medical JSON before exporting](BUILD.md#3-export-a-standalone-build).
 
 ## Repo layout
 ```
@@ -14,16 +20,20 @@ PLANNING → entering development. Engine decision pending (ADR-001).
   /art       art bible, palettes, moodboards (pending)
   /tech      ENGINE_DECISION.md, netcode notes (pending)
   /project   roadmap, ADR decision log, risk register
-/game        engine project (created after ADR-001)
+/game        Godot project under game/godot/
 /tools       dev tooling
 ```
 
 ## First reading order
 1. `docs/design/PLANNING_FRAMEWORK.md` — pillars, round model, medical system design
 2. `docs/design/CM13_MEDICAL_RESEARCH.md` — reference material for the medical system
-3. `docs/tech/ENGINE_DECISION.md` — the gating decision (ADR-001)
+3. `docs/project/adr/ADR-003-engine-ruling-godot.md` — Godot engine decision
 
 ## Rules of the project
 - Pillar 0 (extensibility) governs every technical decision: data-driven content, uniform condition interfaces, pipeline cascade.
 - All irreversible decisions get an ADR in `docs/project/adr/`.
 - Anti-scope list entries are deferred, never deleted.
+
+## License
+
+Project Flatline is licensed under the [WTFPL v2](LICENSE). See [SPDX](https://spdx.org/licenses/WTFPL.html) for the standard license text and original license-document attribution. Third-party materials retain their own terms, including [Quaternius](game/assets_src/base_characters/LICENSE.txt), [KayKit](game/assets_src/kaykit/LICENSE.txt) and the [Godot runtime](https://godotengine.org/license/).
