@@ -7,6 +7,8 @@ extends Node3D
 const LOADOUT := [
 	["A","plain",10], ["B","split",6], ["A","split",24], ["B","plain",36]
 ]
+signal order(op: String, index: int)
+var proxy := false
 var feeds: Array[Dictionary] = []
 
 func feed_state() -> Dictionary:
@@ -131,11 +133,15 @@ func _physics_process(delta: float) -> void:
 			$Step.pitch_scale = randf_range(.92,1.06)
 			$Step.play()
 
+func choose(index:int) -> void:
+	select_prop(index)
+	if proxy: order.emit("choose",view.variant_index)
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventJoypadButton and event.pressed and event.button_index == JOY_BUTTON_X and not get_parent().get_parent().get("debug_visible"):
-		select_prop(view.variant_index + 1)
+		choose(view.variant_index + 1)
 	if event is InputEventKey and event.pressed and event.keycode in [KEY_1, KEY_2, KEY_3, KEY_4]:
-		select_prop(event.keycode - KEY_1)
+		choose(event.keycode - KEY_1)
 		return
 	if event is InputEventJoypadMotion and event.axis == JOY_AXIS_TRIGGER_RIGHT:
 		if event.axis_value > .55 and not trigger_down:
@@ -146,8 +152,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		mouse_down = event.pressed and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 		if mouse_down: _fire()
 	if event.is_pressed() and not event.is_echo() and get_parent().can_move() and not get_parent().get_parent().get("debug_visible"):
-		if event.is_action_pressed("swap_mag"): swap_mag()
-		elif event.is_action_pressed("cycle_prop"): cycle()
+		if event.is_action_pressed("swap_mag"):
+			swap_mag()
+			if proxy: order.emit("swap",0)
+		elif event.is_action_pressed("cycle_prop"):
+			cycle()
+			if proxy: order.emit("cycle",0)
 
 func _aimed_casualty():
 	var hits := _ray_hits()
@@ -165,7 +175,7 @@ func _ray_hits() -> Array:
 	var dir := (cam.global_basis * _local_direction()).normalized()
 	for i in range(PENETRATION_STEPS):
 		var to := from + dir * 100.0
-		var query := PhysicsRayQueryParameters3D.create(from, to)
+		var query := PhysicsRayQueryParameters3D.create(from, to, 1)
 		query.collide_with_areas = true
 		query.collide_with_bodies = true
 		query.exclude = _excluded()
@@ -220,6 +230,7 @@ func can_fire() -> bool:
 	return (left or right) if view.variant_index == 0 else (left and right)
 
 func _fire() -> void:
+	if proxy and (cooldown <= 0 or (view.variant_index == 1 and not feed_state().chamber)): order.emit("fire",view.variant_index)
 	if view.variant_index == 1 and not feed_state().chamber:
 		var actor = get_parent()
 		if actor.can_move() and actor.ph.limb_load("arm_l") < 1 and actor.ph.limb_load("arm_r") < 1:
@@ -231,7 +242,10 @@ func _fire() -> void:
 	if view.variant_index != 1: cycle()
 	cooldown = feel.delay
 	view.kick = feel.kick
-	$Shot.play()
+	if get_parent().team>=0 and not get_parent().is_physics_processing():
+		get_parent().get_node("Report").play()
+	else: $Shot.play()
+	if proxy: return
 	var hits := _ray_hits()
 	if hits.is_empty():
 		print("Weapon: miss")
@@ -242,12 +256,14 @@ func _fire() -> void:
 	for h in hits:
 		if h["casualty"] == null:
 			continue
+		if casualty != null and casualty != h["casualty"]: break
 		casualty = h["casualty"]
 		if region == "" and h["region"] != "":
 			region = h["region"]
 		if organ == "" and h["organ"] != "":
 			organ = h["organ"]
 	if casualty and region != "":
+		if get_parent().team>=0 and casualty.get("team")==get_parent().team: return
 		# outer region damage + organ damage if the bullet reached an organ volume
 		var impact := profile()
 		casualty.take_hit(region, impact.brute, "brute", organ, impact)

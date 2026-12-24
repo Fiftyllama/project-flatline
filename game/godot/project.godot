@@ -10,12 +10,19 @@ config_version=5
 
 [application]
 config/name="Project Flatline"
-run/main_scene="res://scenes/main.tscn"
+run/main_scene="res://scenes/campaign.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 
 [autoload]
 
 MedicalData="*res://scripts/medical_data.gd"
+
+[display]
+
+window/size/viewport_width=1152
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
 
 [input]
 

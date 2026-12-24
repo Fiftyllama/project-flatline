@@ -132,7 +132,8 @@ func _input(event: InputEvent) -> void:
 		KEY_DOWN: _cursor.y = mini(GRID.size.y - 1, _cursor.y + 1)
 		KEY_ENTER: _pick_or_place()
 		KEY_BACKSPACE: _cancel()
-		KEY_E: _equipped = not _equipped
+		KEY_E:
+			if count_item("scanner")>0: _equipped = not _equipped
 		KEY_R:
 			if _held != "":
 				_turned = not _turned

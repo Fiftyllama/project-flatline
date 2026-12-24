@@ -1,0 +1,55 @@
+extends SceneTree
+var failed:=0
+func ck(label:String,ok:bool):
+	print("PASS " if ok else "FAIL ",label)
+	if not ok: failed+=1
+func _initialize():call_deferred("run")
+func frames(count):
+	for n in count:await physics_frame
+func run():
+	var game=load("res://scenes/campaign.tscn").instantiate()
+	root.add_child(game)
+	game.deploy("solo","",0,"Doctor")
+	for i in 8:game.front.humans[i]=true
+	var me=game.units[0]
+	var buddy=game.units[1]
+	me.position=Vector3(-27,0,0)
+	buddy.position=Vector3(-26,0,0)
+	buddy.take_hit("arm_r",50)
+	buddy.ph.apply_organ_damage("heart",100)
+	await frames(6)
+	game.toggle_care()
+	ck("field target",game.patient==1 and not game.clinic.site)
+	game.clinic.request.emit("graft:heart")
+	ck("no field transplant",me.kit.task=="")
+	game.clinic.request.emit("pack:0")
+	await frames(125)
+	ck("packed",buddy.ph.wounds[0].packed)
+	game.clinic.request.emit("dress:0")
+	await frames(125)
+	ck("sealed",buddy.ph.bleed_rate_ml_min==0)
+	game.close_panel()
+	game.intent({"op":"drag"})
+	Input.action_press("move_back")
+	await frames(290)
+	Input.action_release("move_back")
+	await frames(16)
+	ck("dragged into hospital",game.hospital(1) and game.drags.has(0))
+	game.intent({"op":"drag"})
+	game.toggle_care()
+	game.clinic.request.emit("scan")
+	await frames(65)
+	ck("scan reveals injury",me.kit.get("report",{}).get("lost",{}).get("heart",false))
+	game.clinic.request.emit("graft:heart")
+	await frames(735)
+	ck("new heart",not buddy.ph.organ_destroyed.get("heart",false) and me.kit.stock.graft==2)
+	game.clinic.request.emit("revive")
+	await frames(310)
+	ck("viable and moving",buddy.can_move() and buddy.ph.oxy_total<200)
+	game.close_panel()
+	game.front.bot_shot.emit(4,0,true)
+	ck("audible bot event",game.units[4].has_node("Report") and game.units[4].get_node("Report").playing)
+	game.units[4].get_node("Report").stop()
+	await frames(100)
+	print("evac failures: ",failed)
+	quit(int(failed>0))
