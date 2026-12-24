@@ -9,7 +9,7 @@
    - **The damage cascade is a pipeline, not a web:** hit → wound / organ → blood, OXY and toxin channels → vital failure. New sources (new weapons, hazards) only need to emit into the pipeline.
    - **Anti-scope list governs what ships now; extensibility governs what CAN ship later.** "Not in MVP" ≠ "never" — every cut is deferred, not deleted.
    - Test for every design decision: "if we wanted to add X later, would this decision fight us?" If yes, pick the more permissive option.
-1. **One life; medicine is the respawn.** Going down starts a recovery problem, not a wait. No injury is inherently unfixable — permanent death happens only when the brain is unreachable, never by rule (§5.1).
+1. **One life; medicine is the respawn.** Going down starts a recovery problem, not a wait. No injury is inherently unfixable — permanent death happens only when the nexal interface is unreachable, never by rule (§5.1).
 2. **Gunplay and medicine are equals.** Both get full depth: grounded, responsive RO2/RS2-style infantry combat and CM-depth medicine. Neither is simplified to serve the other.
 3. **A ladder of skill and knowledge, chosen per round.** Everyone does first aid; medics do life support; doctors do surgery and chemistry. Roles are chosen when joining the round (CM-style job selection), not learned or unlocked across rounds.
 4. **Every loss has a readable cause.** When something bad happens to a player — a hit, a wound, an overdose, permanent death — the cause is discoverable in-world after the fact, through equipment and observable cues, never a hidden number or a god-HUD. Applies to gunplay (confirmed-hit cues, suppression distinguishable from a wound, strict anatomical hits) and medicine (scanner dose history, organ state) alike. Every permanent loss must let the player point at a reason: body unrecovered, supplies out, medics overwhelmed, triaged out.
@@ -44,7 +44,7 @@ Single source of truth for what is out — deferrals ruled in other docs are col
 - No pharmacy / chem crafting in v1 — fixed vendor roster
 - No movable/buildable surgery tables and no table quality tiers in MVP — surgery happens in the main-base operating theatre
 - No gun dismemberment in the current version — limb loss needs large damage such as explosions (medical-system-v1.md §10)
-- *(Moved IN 2026-12-24: donor harvesting, destroyed-brain repair, surgical removal of limbs/heads/organs, organ printer — see medical-system-v1.md §10)*
+- *(Moved IN 2026-12-24: donor harvesting, destroyed-nexal interface repair, surgical removal of limbs/heads/organs, organ printer — see medical-system-v1.md §10)*
 - No explosive / flash / concussive damage to eyes and ears yet — penetrating hits only
 
 **Networking & infrastructure**
@@ -79,14 +79,17 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **Logistics spine:** supply routes connect the front to the rear medical line; vehicles (deferred) slot into this spine later (medevac runs, convoys).
 - RO2/RS2 are the primary references for movement and map scale. Squad informs teamwork, not the pace of movement.
 - *Supersedes:* Salt Cut's linked post chain 01→05 (to be replaced in the build).
-- **Resource points generate supply points** that pay for items at the base supply machine (§6.2).
-- *Open (proposal, not ruled):* whether different point types exist (e.g. some feed the organ printer / body machine specifically) or all generate one shared currency. Bots need resource-aware goals.
+- **Resource points generate supply points** into one shared pool; every machine (supply machine, organ printer, body machine) draws from it.
+- Bots need resource-aware goals.
 
-### 3.2 Long-round obligations
-- **Reconnect/rejoin:** mid-round disconnects WILL happen in a long round. Persistent server-side body/state + rejoin token is a hard requirement, not a nice-to-have.
-- **Dead-player experience (RESOLVED):** properly dead = spectate or leave. Honesty is the retention strategy. Dying "cheap" is the real retention killer — mitigated by the drawn-out death pipeline, not by entertainment for ghosts. Still design a decent free-cam/squad spectate.
+### 3.2 Long-round obligations (review 2026-12-24 — RATIFIED unless marked)
+- **The nexal interface is the player.** Terminology: the organ formerly called the brain is the *nexal interface* (medical v1 §2.5). The player's session binds to it.
+- **Unconscious-player experience:** while unconscious (down, in arrest, unviable or awaiting recovery), you can view your team's points of view and the map's cameras, and you can control your side's defensive structures — until you are recovered. *(Open: what defensive structures and cameras exist in MVP, and whether a body-less nexal interface in storage gets the same access.)*
+- **Permanent death** (nexal interface unreachable): spectate or leave.
+- **Mid-round joining:** a new nexal interface appears in a body. The number of interfaces in a round is fixed, based on the server's max player limit. *(Open: whether interfaces lost permanently or abandoned by leaving players free up a slot for newcomers.)*
+- **Disconnects:** the body stays in the world, inert, until the player rejoins (rejoin token, persistent server-side state). No bot takeover. (Supersedes Salt Cut's bot handback.)
+- **Recycling (rotating reserve):** at base, a player can recycle themselves, placing their nexal interface in base storage. *(Open: whether a stored interface can be re-bodied later by its owner, and what happens to the body and its kit.)*
 - **Pacing valves:** lulls come from the front's elasticity and the resource map (§3.1).
-- **Session-friendly structure:** allow "rotating reserve" so players can sub out at a base/backline without dying.
 
 ## 4. Win conditions (RATIFIED)
 - **Take the enemy base**, or
@@ -102,9 +105,9 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - Skill ladder by role chosen at join: everyone → corpsman → doctor (tier table: medical v1 §5).
 
 ### 5.1 Death and reachability (RATIFIED 2026-12-24)
-- No injury is inherently fatal. Vital failure (heart/brain stop, from oxygen failure, heart or brain destruction) starts the **revival window** — a global tuning dial (~5–30 min), the same for everyone, reset on every successful revival.
-- **Window expiry is not true death.** The body becomes unviable, but the brain can still be removed, repaired and placed into a new body ("puppet") grown in a body machine that consumes resources (medical v1 §10). The player's session follows the brain.
-- **Permanent death = the brain is unreachable** — never recovered, lost, or no one can get it to surgery. Every permanent death should let the player point at that reason (Pillar 4).
+- No injury is inherently fatal. Vital failure (heart/nexal interface stop, from oxygen failure, heart or nexal interface destruction) starts the **revival window** — a global tuning dial (~5–30 min), the same for everyone, reset on every successful revival.
+- **Window expiry is not true death.** The body becomes unviable, but the nexal interface can still be removed, repaired and placed into a new body ("puppet") grown in a body machine that consumes resources (medical v1 §10). The player's session follows the nexal interface.
+- **Permanent death = the nexal interface is unreachable** — never recovered, lost, or no one can get it to surgery. Every permanent death should let the player point at that reason (Pillar 4).
 
 ### 5.2 Throughput is the loss mechanism
 - Revival is throughput-limited, not rule-limited: doctors, surgical space, supplies, parts and time don't scale. One badly hurt soldier can come back; a whole wiped squad cannot all come back in time.

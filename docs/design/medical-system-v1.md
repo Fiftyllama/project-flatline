@@ -21,12 +21,12 @@
     (can donate-to / can receive-from per type incl. O-neg universal donor, AB-universal
     receiver — exact matrix is a data-entry decision at implementation time).
 
-## 2. Organs (the v1 organ set: liver, heart, brain, lungs, eyes, ears)
+## 2. Organs (the v1 organ set: liver, heart, nexal interface, lungs, eyes, ears)
 General rules:
 - Organ damage is tracked per organ with graded severity.
 - **Critical damage destroys an organ's function.** Function can be lost without the organ
   being "gone" — and the door stays open for surgical repair of destroyed organs, including
-  the brain (see §2.5 — this is why brain death is special-cased, not impossible-by-rule).
+  the nexal interface (see §2.5 — this is why nexal interface death is special-cased, not impossible-by-rule).
 - Organ damage sources (RATIFIED): **two channels**
   1. **Physical:** penetrating damage (knives, bullets, shrapnel-class) that physically
      reaches an organ's hitbox damages that organ. Architectural consequence: organs need
@@ -43,7 +43,7 @@ General rules:
   not ratified).
 
 ### 2.1 Independent lungs (playtest ruling)
-Each lung supplies one healthy brain's baseline demand. One registered organ hit halves its output, a second disables that lung. One remaining healthy lung exactly balances a healthy brain at full blood volume, with no stamina or OXY recovery surplus. The other lung is independent. A damaged but functioning brain consumes double its usual amount. See §2.5 for immediate loss of function. The liver fails on the fourth direct hit. Prior toxin damage still counts. These staged effects supersede ammo-specific internal values for these organs; they do not change surface wounds.
+Each lung supplies one healthy nexal interface's baseline demand. One registered organ hit halves its output, a second disables that lung. One remaining healthy lung exactly balances a healthy nexal interface at full blood volume, with no stamina or OXY recovery surplus. The other lung is independent. A damaged but functioning nexal interface consumes double its usual amount. See §2.5 for immediate loss of function. The liver fails on the fourth direct hit. Prior toxin damage still counts. These staged effects supersede ammo-specific internal values for these organs; they do not change surface wounds.
 
 ### 2.2 Liver
 - **Healthy:** passively filters toxin damage at a low rate (the body's own detox).
@@ -64,7 +64,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **TRANSPLANTS (designer ruling):** the organ system must support organ transplants as a
   future capability. Architectural consequence: an organ is a swappable unit (slot + state +
   typed effects), never hardcoded physiology logic — swapping a liver is a data/state operation.
-  Applies to all six organs; brain transplant stays technically possible per §2.5's open door,
+  Applies to all six organs; nexal interface transplant stays technically possible per §2.5's open door,
   with all the session-binding questions that implies (parked, not solved).
 
 ### 2.4 Eyes & Ears
@@ -74,24 +74,25 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - Damage sources for eyes/ears beyond penetrating hits (flash/explosive/concussive) remain
   a likely later addition — tuning detail, not ratified.
 
-### 2.5 Brain — THE special case (RATIFIED)
+### 2.5 Nexal interface — THE special case (RATIFIED)
+> **Terminology (ruling 2026-12-24):** the organ formerly called the *brain* is the **nexal interface** in all design docs and in-game text. Code/data ids may keep `brain` until a rename pass; CM research references keep CM's terms.
 - **Damaged:** interaction impairment — delayed inputs, mirrored view, other cognition-warping
   effects. (These are gameplay-feel effects, deliberately adversarial to the player's control.)
-- **Strict anatomical hit detection (ratified):** a hit to the outer head that misses the brain can still cause a wound and bleeding, but does not itself cause brain trauma, arrest or instant death. A direct brain hit requires intersection with the brain volume. Apply the same rule to chest versus heart, for bot and human attacks alike. Next playtest target: most direct brain hits immediately destroy the brain (patient goes down, window starts); a pistol may cause trauma on the first hit and destruction on the second.
-- **Destroyed: a vital failure like any other, NOT true death** (supersedes the earlier OQ-3 ruling, 2026-12-24). A destroyed brain stops heart and brain function and starts the revival window; it is repairable or replaceable through surgery (§10). No injury is inherently unfixable — permanent death is a *reachability* failure, never a rule.
-- **The player's session binds to the brain.** The brain is a fully persisted, addressable object: it follows a removed head, a transplant or any future container. Where the brain goes, the player goes.
+- **Strict anatomical hit detection (ratified):** a hit to the outer head that misses the nexal interface can still cause a wound and bleeding, but does not itself cause nexal interface trauma, arrest or instant death. A direct nexal interface hit requires intersection with the nexal interface volume. Apply the same rule to chest versus heart, for bot and human attacks alike. Next playtest target: most direct nexal interface hits immediately destroy the nexal interface (patient goes down, window starts); a pistol may cause trauma on the first hit and destruction on the second.
+- **Destroyed: a vital failure like any other, NOT true death** (supersedes the earlier OQ-3 ruling, 2026-12-24). A destroyed nexal interface stops heart and nexal interface function and starts the revival window; it is repairable or replaceable through surgery (§10). No injury is inherently unfixable — permanent death is a *reachability* failure, never a rule.
+- **The player's session binds to the nexal interface.** The nexal interface is a fully persisted, addressable object: it follows a removed head, a transplant or any future container. Where the nexal interface goes, the player goes.
 
 ## 3. Vital failure — replaces aggregate death thresholds
 - Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling. Two disabled arms prevent held-item use.
-- The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction is a vital failure like heart failure (§2.5). Window expiry makes the BODY unviable, not the player: the brain can be removed, repaired and placed into a new body. Permanent death = the brain is unreachable (never recovered, lost).
+- The heart and nexal interface function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Nexal interface destruction is a vital failure like heart failure (§2.5). Window expiry makes the BODY unviable, not the player: the nexal interface can be removed, repaired and placed into a new body. Permanent death = the nexal interface is unreachable (never recovered, lost).
 - Low blood increases oxygen damage; lungs and liver feed the oxygen and toxin channels independently. Remaining toxin damages organs at different rates over time. No direct toxin-total kill.
-- Brain demand X/s; healthy lungs supply 2X/s. Blood loss reduces delivery. At 60% loss, a deficit enforces blackout; enough external support can counter it. Surplus heals OXY and can refill a separate stamina pool. No refill on a deficit. Sprint drains stamina.
+- Nexal interface demand X/s; healthy lungs supply 2X/s. Blood loss reduces delivery. At 60% loss, a deficit enforces blackout; enough external support can counter it. Surplus heals OXY and can refill a separate stamina pool. No refill on a deficit. Sprint drains stamina.
 - Below 100 OXY: normal. 100–149: blur and slowed movement. 150–249: delirious, severe visual restriction, crouch/prone only. Provisional interpretation: 250–399 unconscious with circulation (no revival timer), 400 arrest. Damage channels display at most 400; wounds are retained independently.
 - Successful defib sets OXY to 200. It does not restore blood, close wounds or repair organs. A destroyed heart can result in immediate deterioration after revival.
 - Simulation rates and limb failure points are sandbox tuning, not medical guidance. See physiology.json and organs.json.
 
 ## 4. Revival rules (RATIFIED)
-- **For a viable patient, non-brain organ damage does not block revival.** A destroyed organ doesn't block the
+- **For a viable patient, non-nexal-interface organ damage does not block revival.** A destroyed organ doesn't block the
   defib — it just means the revived patient won't necessarily live long after (oxy spiral
   from dead lungs, seconds-long re-arrest from a destroyed heart, tox buildup from a dead
   liver). Revival is never organ-gated; the post-revive trajectory is organ-gated.
@@ -104,7 +105,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 | **Everyone** | bandage, tourniquet, drag, splints (INEFFECTIVE — stops some effects, does not properly fix), autoinjectors |
 | **Corpsman (Tier 2)** | defib, splints (EFFECTIVE), using normal medicine (non-autoinjector drug use), IV & transfusion, BASIC (minor) surgery: embedded object / shrapnel removal, suturing, fracture setting, chest seal / decompression |
 | **Doctor (Tier 3)** | everything a corpsman can do incl. IV & transfusion; ADVANCED surgery |
-- Limb reattachment is surgery, not field medicine — doctor tier (ruling 2026-12-24). Corpsman minor surgery is the list above; everything involving organs, the brain, limbs, the printer or the body machine is doctor-tier advanced surgery.
+- Limb reattachment is surgery, not field medicine — doctor tier (ruling 2026-12-24). Corpsman minor surgery is the list above; everything involving organs, the nexal interface, limbs, the printer or the body machine is doctor-tier advanced surgery.
 - Durations are per procedure and playtest-tuned; surgery is generally longer than front-line medicine.
 - Note the two splint grades: an untrained splint is a clumsy stopgap; a corpsman splint is
   the real fix. Skill-graded effectiveness of the same action, CM-lineage.
@@ -141,33 +142,33 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 2. Organ state vectors + per-organ effect hooks (uniform condition interface per Pillar 0)
 3. Oxy/toxin damage channels with liver filtering loop
 4. Perception effects (eyes/ears) — needs audio/visual hooks in adapter
-5. Brain interaction-warp effects — adapter-side, core decides
+5. Nexal interface interaction-warp effects — adapter-side, core decides
 6. Wound-layer refinement pass
 
 ## 10. Surgery: repair, removal, replacement (designer ruling 2026-12-24)
-- **Brains, organs and body parts are repairable through surgery.**
+- **Nexal interfaces, organs and body parts are repairable through surgery.**
 - **Limbs, heads and organs are removable through surgery.**
 - **Replacing an organ or limb is faster than repairing it.** Replacement costs a part; repair costs surgical time. That is the doctor's trade-off.
-- **Body machine** (separate from the organ printer): produces new bodies ("puppets") for a recovered brain, and consumes resources. Placeholder name; resource cost and production time are a deliverable.
+- **Body machine** (separate from the organ printer): produces new bodies ("puppets") for a recovered nexal interface, and consumes resources. Placeholder name; resource cost and production time are a deliverable.
 - **Surgery needs a table.** MVP: an operating theatre at each main base; one table quality (no CM-style surface tiers). Movable/buildable surgery tables are deferred.
 - **Organ printer:** available, and consumes resources to produce replacement parts. Resource type and print time are a design deliverable, not yet set; the printer should hook into the §3.1 supply economy.
 - **Medicine and chems are physical items** (in the grid pack, droppable, stockable, lootable) — not abstract menu charges.
 - Architectural consequence (Pillar 0, already ruled in §2.3): organs and limbs are swappable units (slot + state + typed effects); a removed part is a persisted object, not a deleted one.
-- **Destroyed brains are repairable** (OQ-5). True death is not inherent to any injury. After window expiry the brain may need to be removed, repaired and placed into a new body ("puppet"). Permanent death = the brain is unreachable.
+- **Destroyed nexal interfaces are repairable** (OQ-5). True death is not inherent to any injury. After window expiry the nexal interface may need to be removed, repaired and placed into a new body ("puppet"). Permanent death = the nexal interface is unreachable.
 - **Donor harvesting is in** (OQ-6): parts removed from one body can be transplanted into another, alongside printed and stocked parts.
 - **Dismemberment from damage** (OQ-7): limbs can be lost to large enough damage to the limb (e.g. explosions). Guns in the current version do NOT dismember.
-- **Removed head with an intact brain is a viable patient** (OQ-8). Decapitation is not true death; the brain (and the player's session) persists in the head.
+- **Removed head with an intact nexal interface is a viable patient** (OQ-8). Decapitation is not true death; the nexal interface (and the player's session) persists in the head.
 - **Drugs use CM's container variance** (OQ-9): bottles, syringes drawn to a chosen dose, pill packs, autoinjectors, IV bags. Dose is a player choice, which is what makes overdose a skill issue.
 
 ## Open questions (designer's call — answers get folded in and ratified)
 - ~~OQ-1: Heart~~ RATIFIED (§2.3) — proposal accepted; organ transplants required as future capability.
 - ~~OQ-2: organ damage sources~~ RATIFIED (§2 preamble) — penetrating damage reaching organ hitboxes.
 - ~~OQ-2b: single destroyed lung~~ RATIFIED (§2.1) — independent output; one down = half total capacity.
-- ~~OQ-3~~ SUPERSEDED 2026-12-24 by OQ-5 — destroyed brain is repairable; no true death by injury.
+- ~~OQ-3~~ SUPERSEDED 2026-12-24 by OQ-5 — destroyed nexal interface is repairable; no true death by injury.
 - ~~OQ-4: IV/transfusion~~ RATIFIED (§1.1) — in v1, simple A/B/AB/O ± types, incompatible = tox damage.
 
-- ~~OQ-5~~ RATIFIED (§10): "Brains are fixable" — does that include a *destroyed* brain? If yes, true death narrows to window expiry (and possibly brain removal/loss).
+- ~~OQ-5~~ RATIFIED (§10): "Nexal interfaces are fixable" — does that include a *destroyed* nexal interface? If yes, true death narrows to window expiry (and possibly nexal interface removal/loss).
 - ~~OQ-6~~ RATIFIED (§10): Can removed organs/limbs/heads be transplanted into another patient (donor harvesting from the fallen), or are replacements only printed/stocked?
 - ~~OQ-7~~ RATIFIED (§10): Can limbs be lost through damage (dismemberment), or only removed surgically?
-- ~~OQ-8~~ RATIFIED (§10): Head removal: is a removed head with an intact brain a viable patient (brain preserved), or is decapitation true death?
+- ~~OQ-8~~ RATIFIED (§10): Head removal: is a removed head with an intact nexal interface a viable patient (nexal interface preserved), or is decapitation true death?
 - ~~OQ-9~~ RATIFIED (§10): Item form for drugs: CM-style containers (bottles, syringes drawn to a dose, pill packs, autoinjectors), or fixed-dose items only?
