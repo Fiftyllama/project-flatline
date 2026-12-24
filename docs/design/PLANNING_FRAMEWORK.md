@@ -101,7 +101,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 
 ### 5.1 Death and reachability (RATIFIED 2026-12-24)
 - No injury is inherently fatal. Vital failure (heart/brain stop, from oxygen failure, heart or brain destruction) starts the **revival window** — a global tuning dial (~5–30 min), the same for everyone, reset on every successful revival.
-- **Window expiry is not true death.** The body becomes unviable, but the brain can still be removed, repaired and placed into a new body ("puppet"). The player's session follows the brain.
+- **Window expiry is not true death.** The body becomes unviable, but the brain can still be removed, repaired and placed into a new body ("puppet") grown in a body machine that consumes resources (medical v1 §10). The player's session follows the brain.
 - **Permanent death = the brain is unreachable** — never recovered, lost, or no one can get it to surgery. Every permanent death should let the player point at that reason (Pillar 4).
 
 ### 5.2 Throughput is the loss mechanism
@@ -122,7 +122,8 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - [ ] Window-length tuning rationale: what round pacing each value (5 vs 30 min) produces
 - [ ] Resource economy: what each resource point feeds, printer inputs, part stock
 - [ ] Medic kit loadout & resupply flow
-- [ ] *(Proposed for removal, pending ruling)* Wound-picture difficulty score table — difficulty may now be emergent from organ/blood state
+- [ ] Wound type matrix: each wound class (dressable, deep/packing, suture-required, embedded object, fracture, burn, …) × treatment, tier, tool, duration
+- *Dropped 2026-12-24:* wound-picture difficulty score table — revive difficulty is emergent from wound, organ and blood state
 
 ## 6. Factions & Classes
 - Two fictional factions, invented names/aesthetics (e.g. "Levant Free Companies" vs "Meridian Security Directive" — placeholder). Deliberately NOT recognizable nationalities.

@@ -101,10 +101,10 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 ## 5. Treatment tier gating (RATIFIED)
 | Tier | Capabilities |
 |---|---|
-| **Everyone** | bandage, splints (INEFFECTIVE — stops some effects, does not properly fix), autoinjectors |
-| **Corpsman (Tier 2)** | defib, splints (EFFECTIVE), using normal medicine (non-autoinjector drug use), IV & transfusion, BASIC surgery *(scope pending — see note)* |
+| **Everyone** | bandage, tourniquet, drag, splints (INEFFECTIVE — stops some effects, does not properly fix), autoinjectors |
+| **Corpsman (Tier 2)** | defib, splints (EFFECTIVE), using normal medicine (non-autoinjector drug use), IV & transfusion, BASIC (minor) surgery: embedded object / shrapnel removal, suturing, fracture setting, chest seal / decompression |
 | **Doctor (Tier 3)** | everything a corpsman can do incl. IV & transfusion; ADVANCED surgery |
-- Limb reattachment is surgery, not field medicine — doctor tier (ruling 2026-12-24). The contents of corpsman "basic surgery" are pending.
+- Limb reattachment is surgery, not field medicine — doctor tier (ruling 2026-12-24). Corpsman minor surgery is the list above; everything involving organs, the brain, limbs, the printer or the body machine is doctor-tier advanced surgery.
 - Durations are per procedure and playtest-tuned; surgery is generally longer than front-line medicine.
 - Note the two splint grades: an untrained splint is a clumsy stopgap; a corpsman splint is
   the real fix. Skill-graded effectiveness of the same action, CM-lineage.
@@ -118,9 +118,15 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   Borrow CM's model (graded pain tiers with slowdown/vision/speech effects, painkiller
   ladder with OD) when scheduled; not part of the first physiology pass.
 
-## 8. Wound layer (deferred)
-- Wounds WILL be modeled (per-region wounds exist already) but per designer priority the
-  **physiology engine comes first**; wound-type depth is a later refinement pass on top of it.
+## 8. Wound layer (physiology built; wound-type depth is the next refinement pass)
+- **Distinct wound classes are required** (ruling 2026-12-24) — revive difficulty emerges from the wound picture plus organ and blood state, so the wound classes carry that weight:
+  - ordinary wounds — accept a dressing (exists)
+  - deep wounds — need packing before dressing (exists)
+  - suture-required wounds — bleed until sutured (corpsman minor surgery)
+  - embedded objects / shrapnel — must be removed before the wound can close (corpsman minor surgery)
+  - fractures — untrained splint vs corpsman setting (§5)
+  - burns, chest wounds needing a seal/decompression — to be specified in the wound type matrix
+- Each class is a data entry with its own treatment chain (Pillar 0), not special-case code.
 
 ## 9. Implementation order derived from this doc
 1. Blood model correction (remove instant loss) — supersedes current code
@@ -134,6 +140,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Brains, organs and body parts are repairable through surgery.**
 - **Limbs, heads and organs are removable through surgery.**
 - **Replacing an organ or limb is faster than repairing it.** Replacement costs a part; repair costs surgical time. That is the doctor's trade-off.
+- **Body machine** (separate from the organ printer): produces new bodies ("puppets") for a recovered brain, and consumes resources. Placeholder name; resource cost and production time are a deliverable.
 - **Organ printer:** available, and consumes resources to produce replacement parts. Resource type and print time are a design deliverable, not yet set; the printer should hook into the §3.1 supply economy.
 - **Medicine and chems are physical items** (in the grid pack, droppable, stockable, lootable) — not abstract menu charges.
 - Architectural consequence (Pillar 0, already ruled in §2.3): organs and limbs are swappable units (slot + state + typed effects); a removed part is a persisted object, not a deleted one.
