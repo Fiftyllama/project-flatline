@@ -2,18 +2,20 @@
 > Multiplayer FPS • CM/SS13 medical system (near-full depth) • ONE LIFE per round • 1–3 hour rounds • placeholder art, fictional factions, two teams
 > Status: Salt Cut mechanical alpha. Next playtest priorities below are targets, not shipped behavior.
 
-## 1. Design Pillars (ranked — every feature must serve these)
-0. **(META-PILLAR) Extensibility.** The systems must be built so cool gameplay ideas can be ADDED, not retrofitted. Concretely:
+## 1. Design Pillars (review 2026-12-24 — RATIFIED unless marked)
+0. **(META-PILLAR, unranked) Extensibility.** The systems must be built so cool gameplay ideas can be ADDED, not retrofitted. Concretely:
    - **Data-driven everything:** wounds, drugs, surgeries, conditions, procedures = content tables (data files), not hardcode. A new wound type or drug is a data entry + optional hook, never a core-engine change.
    - **Conditions are a uniform interface:** every medical condition implements the same contract (applied → ongoing effects → treated → resolved). New conditions (frostbite, infection, future gimmicks) plug in without touching the cascade engine.
-   - **The damage cascade is a pipeline, not a web:** hit → condition rolls → symptom propagation → death pipeline. New sources (new weapons, hazards) only need to emit into the pipeline.
+   - **The damage cascade is a pipeline, not a web:** hit → wound / organ → blood, OXY and toxin channels → vital failure. New sources (new weapons, hazards) only need to emit into the pipeline.
    - **Anti-scope list governs what ships now; extensibility governs what CAN ship later.** "Not in MVP" ≠ "never" — every cut is deferred, not deleted.
    - Test for every design decision: "if we wanted to add X later, would this decision fight us?" If yes, pick the more permissive option.
-1. **The medical system IS the respawn system.** One life per round means downed→treated→returned is the only "respawn." Medical depth defines the whole game.
-2. **Medical play is a career ladder, not a gimmick.** Everyone learns first aid basics → most pick up intermediate (medic/combat life support) → a few specialize (doctor/surgeon). Same skill curve as CM.
-3. **Rounds are 1–3 hour campaigns.** Elastic frontline: lives are finite and casualty recovery costs time, so aggression overextends and fronts breathe — compress, stretch, collapse. No tickets, no waves.
-4. **Readable fiction.** Final art direction open; no real-world uniforms, flags, or conflicts. Two invented factions.
-5. **Depth through systems, not content.**
+1. **One life; medicine is the respawn.** Going down starts a recovery problem, not a wait. No injury is inherently unfixable — permanent death is a reachability failure (care didn't reach you before the revival window expired), never a rule.
+2. **Gunplay and medicine are equals.** Both get full depth: grounded, responsive RO2/RS2-style infantry combat and CM-depth medicine. Neither is simplified to serve the other.
+3. **A ladder of skill and knowledge, chosen per round.** Everyone does first aid; medics do life support; doctors do surgery and chemistry. Roles are chosen when joining the round (CM-style job selection), not learned or unlocked across rounds.
+4. **Every loss has a readable cause.** When something bad happens to a player — a hit, a wound, an overdose, permanent death — the cause is discoverable in-world after the fact, through equipment and observable cues, never a hidden number or a god-HUD. Applies to gunplay (confirmed-hit cues, suppression distinguishable from a wound, strict anatomical hits) and medicine (scanner dose history, organ state) alike. Every permanent loss must let the player point at a reason: body unrecovered, supplies out, medics overwhelmed, triaged out.
+5. **Long rounds, people not tickets.** 1–3 hour operations. Lives and casualty-care throughput are the only counters. (Front model is decided in §3, not here.)
+6. **Original fiction.** Two invented factions, an original low-poly setting, no real-world uniforms, flags or conflicts. Art never gates mechanics.
+- *Dropped in review:* "Depth through systems, not content" — too ambiguous to test against.
 
 ### Next playtest — dedicated session feedback
 - Keep RO2/RS2 movement. Standard Procedures and Sub Rosa are references for sound and perceived impact, not weapon physics. Use original layered firing sounds, a brief animated kick and recovery, and distinct surface impacts. No simulated weapon rigid bodies or physics-driven handling. Preserve responsive controls and the existing magazine and chamber mechanics.
@@ -24,25 +26,35 @@
 - Dev mode: independently select occupied slots per team and bot fill; allow empty slots. Proposed: disable automatic victory/reset for diagnostic sessions, so one person and two friends can test without a forced round transition. Keep standard rules isolated.
 
 ## 2. Anti-scope list (explicit "no" list — every entry is DEFERRED, never deleted; Pillar 0 governs)
+Single source of truth for what is out — deferrals ruled in other docs are collected here (review 2026-12-24).
+
+**Game structure**
 - No progression/meta between rounds (v1)
-- **Vehicles: deferred, not banned.** Ship on foot + logistics transport; proper vehicles (Squad-style) are a designed-for-later milestone (see §3.2)
-- No classes beyond the core 3–4 (later: Squad-structure extras)
-- No real-world weapons modeled on identifiable real firearms (fictional analogues only)
-- No single-player campaign
-- MVP: 2 factions, 1 map, 4 weapons — but the map/force systems are built for more
+- **Vehicles: deferred, not banned.** Ship on foot + logistics transport; proper vehicles (Squad-style) are a designed-for-later milestone (see §3.1)
+- MVP roles: Rifleman, Corpsman, Doctor (chosen on joining a round). More roles later (Squad-structure extras: engineer, officer, etc.)
+- No authored single-player campaign. Bots exist for backfill and solo practice only.
+- MVP content cap: 2 factions, 1 map, 4 weapons — but the map/force systems are built for more
 
-## 3.2 Operational layer (Squad-inspired teamwork — flexible map scale, two bases, dynamic force picture)
-The round isn't just fights; it's an *operation* with two team bases:
-- **Map structure:** two main bases at opposite ends; the elastic frontline lives between them. Front position is emergent (where the forces actually are), not a scripted capture-chain — the "dynamically moving force picture."
-- **Command layer:** Squad-style squad leads + a team command role see a strategic map/tactical view: friendly positions, reported contacts, casualty/medevac status, supply state. This is where the *medical-strategic* picture shows: casualty queue depth, revivable bodies, rear-line throughput.
-- **Force picture feedback loop:** commanders see their force shrinking/thinning geographically → medevac and supply decisions become command-level moves, not just medic decisions. The medical system becomes a strategic resource the commander allocates.
-- **Logistics spine:** bases/supply routes already connect the frontline to the rear medical line; when vehicles arrive later they slot into this spine (medevac runs, supply convoys) rather than being bolted on.
-- **Squad unit structure:** players organize in squads (Squad-style: SL + fireteam members incl. corpsman). Squads are the triage unit — a squad knows its wounded; the force picture aggregates squads.
-- RO2/RS2 are the primary references for movement and map scale. Squad informs teamwork, not the pace of movement. Exact dimensions and player count remain open.
+**Gunplay**
+- No weapons modeled on identifiable real firearms (fictional analogues only)
+- No simulated weapon physics (rigid-body or physics-driven handling); feel comes from animation, sound and impacts
 
-## 3. Core Loop (one round = 1–3 hour campaign)
+**Medicine & chemistry** (see medical-system-v1.md)
+- No drug–drug interactions in v1 — architecture must keep the door open (declarative per-organ drug effects; combinations as a future lookup table)
+- No pharmacy / chem crafting in v1 — fixed vendor roster
+- No gun dismemberment in the current version — limb loss needs large damage such as explosions (medical-system-v1.md §10)
+- *(Moved IN 2026-12-24: donor harvesting, destroyed-brain repair, surgical removal of limbs/heads/organs, organ printer — see medical-system-v1.md §10)*
+- No explosive / flash / concussive damage to eyes and ears yet — penetrating hits only
+
+**Networking & infrastructure**
+- No public matchmaking, NAT traversal or accounts — trusted LAN / private sessions only
+- No hostile-peer hardening or lag compensation yet
+
+## 3. Round structure (review 2026-12-24 — RATIFIED unless marked)
+
+### 3.0 Core loop (one round = one operation, aimed at ~1–3 hours)
 ```
-DEPLOY     → brief prep: role/specialization selection, kit-out at base
+DEPLOY     → role selection on joining, kit-out at base
   ↓
 SKIRMISH   → probing contact; first casualties test the medical pipeline
   ↓
@@ -51,23 +63,34 @@ GRIND      → elastic frontline: push → overextend → pull back as casualtie
   ↓
 BREAK      → one side's medical/logistics chain saturates or a gap opens
   ↓
-END        → decisive collapse: objective taken, retreat & regroup fails,
-             or force wiped → round summary → full reset
+END        → enemy base taken or force collapsed → round summary → full reset
 ```
 **The strategic currency is casualty-to-front time**: how long from a soldier going down → stabilized → treated → walking back to the line. Every minute of that is a minute the frontline is thinner. That's what makes the front *elastic* instead of ticket-counter.
-Player count target: define early (e.g. 15–30/side — needs to be enough that medics/ doctors are a full-time job, small enough to host a 3hr server).
+- **No time cap.** A round lasts as long as it lasts; 1–3 hours is a design target for pacing, not a limit. (Supersedes Salt Cut's Practice/Standard/Extended caps.)
+- **Scale target: 15–30 players per side** — enough that medics and doctors are a full-time job. Salt Cut's 4v4 is an alpha test size only.
 
-### 3.1 Long-round obligations (1–3hr sessions force these)
-- **Reconnect/rejoin:** mid-round disconnects WILL happen in a 3hr round. Persistent server-side body/state + rejoin token is a hard requirement, not a nice-to-have.
-- **Dead-player experience (RESOLVED):** properly dead = spectate or leave. Honesty is the retention strategy: rounds are 1–3 hours and you knew that going in. Dying "cheap" is the real retention killer — mitigated by the drawn-out death pipeline (§5.2), not by entertainment for ghosts. Still design a decent free-cam/squad spectate.
-- **Pacing valves:** long rounds need lulls (planned quiet phases) or they exhaust players. Frontline elasticity provides them naturally — but design the map/objectives so lulls are usable (logistics runs, FOB building, triage sorting).
-- **Session-friendly structure:** allow "rotating reserve" so players can sub out at a base/backline without dying. Encourages long-session play without punishing shorter ones.
+### 3.1 Front model: objectives are resources, not territory (RATIFIED — option C)
+- **Map:** two main bases at opposite ends; the front lives between them and is emergent — where the forces actually are, not a scripted capture chain.
+- **Contested points are resources:** supply caches, aid stations, FOB sites. Holding them feeds your medical throughput and resupply; losing them thins your treatment capacity and therefore your front. The front moves because of what each side can hold and keep supplied.
+- **Lulls have purpose:** logistics runs, FOB building, triage sorting, resupply.
+- **Command layer:** Squad-style squad leads + a team command role see a strategic map: friendly positions, reported contacts, casualty/medevac status, supply state, casualty queue depth, revivable bodies, rear-line throughput. Medevac and supply become command-level decisions.
+- **Squad unit structure:** SL + fireteam members incl. corpsman. Squads are the triage unit; the force picture aggregates squads.
+- **Logistics spine:** supply routes connect the front to the rear medical line; vehicles (deferred) slot into this spine later (medevac runs, convoys).
+- RO2/RS2 are the primary references for movement and map scale. Squad informs teamwork, not the pace of movement.
+- *Supersedes:* Salt Cut's linked post chain 01→05 (to be replaced in the build).
+- *Open (proposal, not ruled):* the exact resource-point roster and what each feeds (e.g. cache → kit restock, aid station → forward treatment, FOB → forward rally/supply). Bots need resource-aware goals.
 
-## 4. Win conditions (MVP)
-- Objective control (zones / capture chain) — primary
-- Force elimination / combat-ineffectiveness (a side is wiped or can no longer field effective force — with no respawn, this ends rounds organically)
-- Hard time cap with sudden-death objective (prevents infinite stalemates)
-- NO attrition tickets — lives themselves are the counter. "People, not tickets."
+### 3.2 Long-round obligations
+- **Reconnect/rejoin:** mid-round disconnects WILL happen in a long round. Persistent server-side body/state + rejoin token is a hard requirement, not a nice-to-have.
+- **Dead-player experience (RESOLVED):** properly dead = spectate or leave. Honesty is the retention strategy. Dying "cheap" is the real retention killer — mitigated by the drawn-out death pipeline, not by entertainment for ghosts. Still design a decent free-cam/squad spectate.
+- **Pacing valves:** lulls come from the front's elasticity and the resource map (§3.1).
+- **Session-friendly structure:** allow "rotating reserve" so players can sub out at a base/backline without dying.
+
+## 4. Win conditions (RATIFIED)
+- **Take the enemy base**, or
+- **Collapse the enemy force:** a side is eliminated when none of its members is conscious — everyone is unconscious, in arrest, or dead. Consciousness is the test, regardless of location (a conscious patient in the hospital still counts as effective).
+- **No time cap, no territory count, no attrition tickets** — lives themselves are the counter. "People, not tickets."
+- *Open edge case (flagged):* with no time cap, what breaks a genuine deadlock (both sides dug in, nobody pushes)? The resource map is the intended pressure — starved supply should force action — but this needs a playtest check.
 
 ## 5. The Medical System (the differentiator — design first)
 Adopt the CM system near-verbatim in *structure*, adapted to real-time input. It's already well-tuned for the learn-it-in-layers curve we want: basics for everyone, intermediate for most, specialist depth for a few. With one life per round, this system is the respawn loop — permanent death should be rare and almost always a *team failure* (nobody stabilized, body not recovered, supplies gone).

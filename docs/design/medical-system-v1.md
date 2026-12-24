@@ -77,18 +77,13 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 ### 2.5 Brain — THE special case (RATIFIED)
 - **Damaged:** interaction impairment — delayed inputs, mirrored view, other cognition-warping
   effects. (These are gameplay-feel effects, deliberately adversarial to the player's control.)
-- **Strict anatomical hit detection (ratified):** a hit to the outer head that misses the brain can still cause a wound and bleeding, but does not itself cause brain trauma, arrest or instant death. A direct brain hit requires intersection with the brain volume. Apply the same rule to chest versus heart, for bot and human attacks alike. Next playtest target: most direct brain hits are immediately lethal; a pistol may cause trauma on the first hit and destruction on the second.
-- **Destroyed: equals TRUE death at v1** — the only non-revivable state; the revival window does
-  not apply (the player's session binds to the brain). **BUT the brain object/state is NEVER
-  deleted:** a destroyed brain remains a fully persisted, addressable game object. This is a
-  deliberate architectural ruling so "fixing a totally destroyed brain" can open later
-  (exotic surgery, faction macguffin, whatever) without any engine work — the door is not just
-  unlocked, it's un-bricked. No content is scheduled for it in v1; the ruling is that nothing
-  in the system may foreclose it.
+- **Strict anatomical hit detection (ratified):** a hit to the outer head that misses the brain can still cause a wound and bleeding, but does not itself cause brain trauma, arrest or instant death. A direct brain hit requires intersection with the brain volume. Apply the same rule to chest versus heart, for bot and human attacks alike. Next playtest target: most direct brain hits immediately destroy the brain (patient goes down, window starts); a pistol may cause trauma on the first hit and destruction on the second.
+- **Destroyed: a vital failure like any other, NOT true death** (supersedes the earlier OQ-3 ruling, 2026-12-24). A destroyed brain stops heart and brain function and starts the revival window; it is repairable or replaceable through surgery (§10). No injury is inherently unfixable — permanent death is a *reachability* failure, never a rule.
+- **The player's session binds to the brain.** The brain is a fully persisted, addressable object: it follows a removed head, a transplant or any future container. Where the brain goes, the player goes.
 
 ## 3. Vital failure — replaces aggregate death thresholds
 - Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling. Two disabled arms prevent held-item use.
-- The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction remains terminal under §2.5. DEAD means irreversible in this build, including window expiry.
+- The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction is a vital failure like heart failure (§2.5). DEAD (irreversible) is reached only by window expiry — care did not reach the patient in time.
 - Low blood increases oxygen damage; lungs and liver feed the oxygen and toxin channels independently. Remaining toxin damages organs at different rates over time. No direct toxin-total kill.
 - Brain demand X/s; healthy lungs supply 2X/s. Blood loss reduces delivery. At 60% loss, a deficit enforces blackout; enough external support can counter it. Surplus heals OXY and can refill a separate stamina pool. No refill on a deficit. Sprint drains stamina.
 - Below 100 OXY: normal. 100–149: blur and slowed movement. 150–249: delirious, severe visual restriction, crouch/prone only. Provisional interpretation: 250–399 unconscious with circulation (no revival timer), 400 arrest. Damage channels display at most 400; wounds are retained independently.
@@ -133,10 +128,28 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 5. Brain interaction-warp effects — adapter-side, core decides
 6. Wound-layer refinement pass
 
+## 10. Surgery: repair, removal, replacement (designer ruling 2026-12-24)
+- **Brains, organs and body parts are repairable through surgery.**
+- **Limbs, heads and organs are removable through surgery.**
+- **Replacing an organ or limb is faster than repairing it.** Replacement costs a part; repair costs surgical time. That is the doctor's trade-off.
+- **Organ printer:** available, and consumes resources to produce replacement parts. Resource type and print time are a design deliverable, not yet set; the printer should hook into the §3.1 supply economy.
+- **Medicine and chems are physical items** (in the grid pack, droppable, stockable, lootable) — not abstract menu charges.
+- Architectural consequence (Pillar 0, already ruled in §2.3): organs and limbs are swappable units (slot + state + typed effects); a removed part is a persisted object, not a deleted one.
+- **Destroyed brains are repairable** (OQ-5). True death is not inherent to any injury; permanent death is a reachability failure (window expired before care arrived).
+- **Donor harvesting is in** (OQ-6): parts removed from one body can be transplanted into another, alongside printed and stocked parts.
+- **Dismemberment from damage** (OQ-7): limbs can be lost to large enough damage to the limb (e.g. explosions). Guns in the current version do NOT dismember.
+- **Removed head with an intact brain is a viable patient** (OQ-8). Decapitation is not true death; the brain (and the player's session) persists in the head.
+- **Drugs use CM's container variance** (OQ-9): bottles, syringes drawn to a chosen dose, pill packs, autoinjectors, IV bags. Dose is a player choice, which is what makes overdose a skill issue.
+
 ## Open questions (designer's call — answers get folded in and ratified)
 - ~~OQ-1: Heart~~ RATIFIED (§2.3) — proposal accepted; organ transplants required as future capability.
 - ~~OQ-2: organ damage sources~~ RATIFIED (§2 preamble) — penetrating damage reaching organ hitboxes.
 - ~~OQ-2b: single destroyed lung~~ RATIFIED (§2.1) — independent output; one down = half total capacity.
-- **OQ-3: RATIFIED (§2.5)** — destroyed brain = the only true death at v1, but the brain object
-  is never deleted; total-brain-destruction repair stays architecturally open for the future.
+- ~~OQ-3~~ SUPERSEDED 2026-12-24 by OQ-5 — destroyed brain is repairable; no true death by injury.
 - ~~OQ-4: IV/transfusion~~ RATIFIED (§1.1) — in v1, simple A/B/AB/O ± types, incompatible = tox damage.
+
+- ~~OQ-5~~ RATIFIED (§10): "Brains are fixable" — does that include a *destroyed* brain? If yes, true death narrows to window expiry (and possibly brain removal/loss).
+- ~~OQ-6~~ RATIFIED (§10): Can removed organs/limbs/heads be transplanted into another patient (donor harvesting from the fallen), or are replacements only printed/stocked?
+- ~~OQ-7~~ RATIFIED (§10): Can limbs be lost through damage (dismemberment), or only removed surgically?
+- ~~OQ-8~~ RATIFIED (§10): Head removal: is a removed head with an intact brain a viable patient (brain preserved), or is decapitation true death?
+- ~~OQ-9~~ RATIFIED (§10): Item form for drugs: CM-style containers (bottles, syringes drawn to a dose, pill packs, autoinjectors), or fixed-dose items only?
