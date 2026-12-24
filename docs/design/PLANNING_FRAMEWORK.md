@@ -31,7 +31,7 @@ Single source of truth for what is out — deferrals ruled in other docs are col
 **Game structure**
 - No progression/meta between rounds (v1)
 - **Vehicles: deferred, not banned.** Ship on foot + logistics transport; proper vehicles (Squad-style) are a designed-for-later milestone (see §3.1)
-- MVP roles: Rifleman, Corpsman, Doctor, Squad Leader (chosen on joining a round). More roles later (engineer, team commander, etc.)
+- MVP roles: Rifleman, Corpsman, Doctor, Squad Leader (chosen on joining a round). No automatic defences — deployed structures are always player-controlled. More roles later (engineer, team commander, etc.)
 - No authored single-player campaign. Bots exist for backfill and solo practice only.
 - MVP content cap: 2 factions, 1 map, 4 weapons — but the map/force systems are built for more
 
@@ -84,11 +84,12 @@ END        → enemy base taken or force collapsed → round summary → full re
 
 ### 3.2 Long-round obligations (review 2026-12-24 — RATIFIED unless marked)
 - **The brain is the player.** The player's session binds to it. The brain is the only organ that cannot be printed or manufactured: a new brain only enters the round when a player joins (medical v1 §10).
-- **Unconscious-player experience:** while unconscious (down, in arrest, unviable or awaiting recovery), you can view your team's points of view and the map's cameras, and you can control your side's defensive structures — until you are recovered. *(Open: what defensive structures and cameras exist in MVP, and whether a body-less brain in storage gets the same access.)*
+- **Unconscious-player experience:** while unconscious (down, in arrest, unviable or awaiting recovery), you can view your team's points of view and the map's cameras, and you can control your side's defensive structures — until you are recovered. A body-less brain in storage gets the same access (it is a "spectating" brain).
 - **Permanent death** (brain unreachable): spectate or leave.
-- **Mid-round joining:** a new brain appears in a body. The number of interfaces in a round is fixed, based on the server's max player limit. *(Open: whether interfaces lost permanently or abandoned by leaving players free up a slot for newcomers.)*
+- **Mid-round joining (ruling 2026-12-24, replaces the fixed-count rule):** joining generates a new brain. If the base can produce a body (body machine, point cost), the joiner is put into it and comes out at base; if it can't, the brain waits in base storage as a spectating brain until a body is available.
 - **Disconnects:** the body stays in the world, inert, until the player rejoins (rejoin token, persistent server-side state). No bot takeover. (Supersedes Salt Cut's bot handback.)
 - **Recycling (rotating reserve):** at base, a player can recycle themselves, placing their brain in base storage. *(Open: whether a stored interface can be re-bodied later by its owner, and what happens to the body and its kit.)*
+- **Defensive structures (MVP):** deployable, and **never automatic** — every structure must be controlled by a player: the one who deployed it, or a spectating brain (unconscious or in storage). *(Open: the MVP structure roster, deploy cost from the point pool, and control handover when several players want the same structure.)*
 - **Pacing valves:** lulls come from the front's elasticity and the resource map (§3.1).
 
 ## 4. Win conditions (RATIFIED)

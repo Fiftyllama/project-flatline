@@ -41,8 +41,12 @@ Architecture — **don't fight the engine:**
 - Third-party assets: re-import CC0 packs (licences travel with them).
 - Pillar 0 test: actors + data core + data tables keep every "add X later" door open (vehicles, new conditions, drug interactions, new organs).
 
+## Platforms (2026-12-24)
+- Primary target: **SteamOS / Steam Machine** (and Deck). Native Linux builds are highly desirable but not required — Windows builds under Proton are the fallback.
+- Installed: launcher builds of UE 5.8.4 and 5.9.0 at `C:/Users/pragos/Epic Games/`. No Visual Studio toolchain yet (required for C++).
+
 ## Open technical questions (not blocking this ruling)
-- Exact UE version (5.8.x stable vs 5.9).
-- Source-built engine now or later.
+- Exact UE version (5.8.4 vs 5.9.0).
+- Source-built engine now or later (needed only to package a standalone dedicated server; PIE can run a dedicated server in-process for development).
 - GAS vs custom condition framework for the medical core's effect plumbing.
 - Iris vs classic replication.
