@@ -155,13 +155,12 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - Keep dimensions and poses credible for judging eye height, stance clearance and interaction reach. Check that changing a mesh does not require changing gameplay rules.
 - Spend art time only where a placeholder obscures a playtest result. Defer faction palettes, uniforms and finished materials.
 
-## 8. Engine / Tech decision (DECIDE FIRST — gating item)
-Decision matrix, pick by milestone needs:
-- **Godot 4** — free, good 3D, lighter, smaller community for netcode answers
-- **Unreal 5** — top-tier FPS netcode patterns & docs, heavier, Blueprint risk of spaghetti
-- **Unity (v6+)** — most FPS/netcode tutorials & asset ecosystem, licensing friction
-Criteria: server authority ease (dedicated server), rollback/replication quality for hit reg, team familiarity, deployment cost.
-**Recommendation:** pick what the team already knows; if greenfield, evaluate UE5 vs Godot with a 1-week spike (post-planning).
+## 8. Engine / Tech (RULED — ADR-004, 2026-12-24)
+- **Unreal Engine 5, C++-first.** Supersedes ADR-003 (Godot). The Godot Salt Cut alpha is a frozen reference build.
+- **Don't fight the engine:** actors and UE's gameplay framework for players, weapons, items, bodies, machines; UE replication and dedicated servers.
+- **Server-side data-oriented medical core** in plain C++ (ADR-002 done for real); actor components present and replicate it. No Mass-everything.
+- Content tables stay canonical and data-driven (Pillar 0), imported into UE DataTables/DataAssets.
+- Open technical questions are listed in ADR-004.
 
 ## 9. Repo & Process Structure (set up now, zero prototyping)
 ```
