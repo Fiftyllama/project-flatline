@@ -42,6 +42,7 @@ Single source of truth for what is out — deferrals ruled in other docs are col
 **Medicine & chemistry** (see medical-system-v1.md)
 - No drug–drug interactions in v1 — architecture must keep the door open (declarative per-organ drug effects; combinations as a future lookup table)
 - No pharmacy / chem crafting in v1 — fixed vendor roster
+- No movable/buildable surgery tables and no table quality tiers in MVP — surgery happens in the main-base operating theatre
 - No gun dismemberment in the current version — limb loss needs large damage such as explosions (medical-system-v1.md §10)
 - *(Moved IN 2026-12-24: donor harvesting, destroyed-brain repair, surgical removal of limbs/heads/organs, organ printer — see medical-system-v1.md §10)*
 - No explosive / flash / concussive damage to eyes and ears yet — penetrating hits only
@@ -78,7 +79,8 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **Logistics spine:** supply routes connect the front to the rear medical line; vehicles (deferred) slot into this spine later (medevac runs, convoys).
 - RO2/RS2 are the primary references for movement and map scale. Squad informs teamwork, not the pace of movement.
 - *Supersedes:* Salt Cut's linked post chain 01→05 (to be replaced in the build).
-- *Open (proposal, not ruled):* the exact resource-point roster and what each feeds (e.g. cache → kit restock, aid station → forward treatment, FOB → forward rally/supply). Bots need resource-aware goals.
+- **Resource points generate supply points** that pay for items at the base supply machine (§6.2).
+- *Open (proposal, not ruled):* whether different point types exist (e.g. some feed the organ printer / body machine specifically) or all generate one shared currency. Bots need resource-aware goals.
 
 ### 3.2 Long-round obligations
 - **Reconnect/rejoin:** mid-round disconnects WILL happen in a long round. Persistent server-side body/state + rejoin token is a hard requirement, not a nice-to-have.
@@ -141,8 +143,9 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 ### 6.2 Everything is an item
 - **All equipment is a physical item:** weapons, magazines, medicine, tools, parts. Items live in the grid pack, can be dropped, picked up, looted and handed over. (Supersedes Salt Cut's per-weapon magazine counts and the "replenish reserves near home" shortcut.)
 - **Supply machine** (CM vendor lineage): dispenses items. Its stock is part of the supply economy (§3.1, §5.5).
-- **Role decides your kit:** the equipment you spawn with, and which supply-machine items you can draw. Picking up or being handed an item is not role-restricted; *using* it is still tier-gated (medical v1 §5).
-- *Open (proposal):* supply machine placement (base only, or also at FOB / supply-cache points) and whether its stock is finite per round, restocked by logistics, or both.
+- **Role decides your kit:** the equipment you spawn with, and which supply-machine items you can draw. Picking up, carrying or being handed an item is not role-restricted; *using* it is still tier-gated (medical v1 §5) — a rifleman can carry a defib to a corpsman but not use it.
+- **Supply machine is at the main base only.** Initial stock = an adjustable multiplier × one full team's kit.
+- **Supply points:** generating an item costs points; resource points on the map (§3.1) generate points over time. Holding the map is what keeps the machine fed.
 
 ## 7. Visual direction — intentionally provisional
 - Final style is undecided. Low-poly meshes, neutral blockouts and temporary colors are test assets, not production commitments. Keep factions and setting fictional.
