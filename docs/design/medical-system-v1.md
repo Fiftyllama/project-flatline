@@ -149,7 +149,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   - suture-required wounds — bleed until sutured (corpsman minor surgery)
   - embedded objects / shrapnel — must be removed before the wound can close (corpsman minor surgery)
   - fractures — splint (anyone; corpsman faster) stops pain/further damage; corpsman setting or surgery fixes (§5)
-  - **MVP = these three** (ruling 2026-12-24). Deferred, not deleted: suture-required wounds, embedded objects/shrapnel, burns, chest wounds needing seal/decompression. Corpsman minor surgery in MVP is therefore fracture setting; suturing, extraction and chest seal arrive with their wound classes.
+  - **MVP = these three** (ruling 2026-12-24). Deferred, not deleted: suture-required wounds, embedded objects/shrapnel, burns, chest wounds needing seal/decompression. Corpsman minor surgery in MVP is therefore fracture setting (accepted as fine for MVP); suturing, extraction and chest seal arrive with their wound classes.
 - Each class is a data entry with its own treatment chain (Pillar 0), not special-case code.
 
 ## 9. Implementation order derived from this doc

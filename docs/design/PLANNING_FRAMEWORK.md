@@ -95,7 +95,7 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **Defensive structures (MVP):** deployable, and **never automatic** — every structure must be controlled by a player: the one who deployed it, or a spectating brain (unconscious or in storage). 
   - **MVP roster:** the main base is inherently a defensive structure (its defences are controlled the same way); **buildable turrets** are the deployable structure. Deploy cost comes from points.
   - **Cameras (MVP):** fixed cameras at the main base, plus buildable cameras (cost from points). Spectating brains can view them.
-  - Corpsman minor surgery in MVP is fracture setting only — accepted as fine for MVP.
+
   - *(Open: control handover when several players want the same structure.)*
 - **Pacing valves:** lulls come from the front's elasticity and the resource map (§3.1).
 
