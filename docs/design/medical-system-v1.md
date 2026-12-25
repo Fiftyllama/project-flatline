@@ -126,7 +126,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Bleeding out blacks you out slowly** — a gradual fade driven by blood loss/OXY, distinct from the pain vignette, so the player can tell "I'm hurting" from "I'm fading".
 - Splints reduce fracture pain (§5). Detailed rules: see open questions in the design review.
 - **Painkillers mask, they don't heal** (ruling 2026-12-24): a heavily medicated soldier can be shot several times and not "feel it" — no pain vignette, no pain slowdown — while bleeding, OXY and organ damage carry on underneath. The slow blood-loss blackout is then the only internal warning. Teammates can still see the bleeding (§11.2); the scanner shows the doses (Pillar 4).
-- *Proposal, pending ruling:* the moment of being hit (impact sound, camera kick, confirmed-hit cue) stays unmistakable even when medicated — painkillers remove the lingering pain state, not the knowledge that you were struck.
+- **Being hit is a cue, not a guarantee** (ruling 2026-12-24): a hit still produces its impact (thud, physical reaction), so a hit out of nowhere normally tells you something happened. But pain is the main "I'm hit" warning; with pain suppressed, in a loud, chaotic fight, a soldier can mistake the thud for something else. "I'm hit" is deliberately not 100% unambiguous. Pillar 4 is satisfied after the fact (bleeding, scanner, dose history), not by a guaranteed in-the-moment signal.
 
 ## 8. Wound layer (physiology built; wound-type depth is the next refinement pass)
 - **Distinct wound classes are required** (ruling 2026-12-24) — revive difficulty emerges from the wound picture plus organ and blood state, so the wound classes carry that weight:
