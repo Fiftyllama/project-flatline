@@ -1,17 +1,16 @@
 # Project Flatline
 
 Multiplayer FPS with a full-depth medical system (CM/SS13-inspired): one life per round,
-1–3 hour rounds, two fictional factions on a large map with a dynamically moving force picture.
+1–3 hour rounds, 15–30 players per side, two fictional factions, a front driven by contested resource points.
 Low-poly art, no real-world conflicts.
 
-## [Build and run the game](BUILD.md)
+## Engine
 
-Use **Godot 4.8 stable**. Import `game/godot/project.godot` and press **F5**.
+Development is moving to **Unreal Engine 5.8.4 (C++)** — see [ADR-004](docs/project/adr/ADR-004-engine-ruling-unreal.md). The Unreal project (`game/unreal`) is not created yet.
 
-- [`hermes/finish`](https://github.com/Fiftyllama/project-flatline/tree/hermes/finish) — **The Salt Cut**, playable solo with bots or over LAN. Windows and Linux/SteamOS exports.
-- [`main`](https://github.com/Fiftyllama/project-flatline/tree/main) — standalone medical and movement sandbox. Linux/SteamOS export.
+## The Godot build (frozen reference)
 
-For standalone builds, [stage the medical JSON before exporting](BUILD.md#3-export-a-standalone-build).
+[`godot-salt-cut-final`](https://github.com/Fiftyllama/project-flatline/tree/godot-salt-cut-final) — **The Salt Cut** mechanical alpha, playable solo with bots or over LAN. [Build and run it](BUILD.md) with **Godot 4.8 stable**: import `game/godot/project.godot` and press **F5**. For standalone builds, [stage the medical JSON before exporting](BUILD.md#3-export-a-standalone-build).
 
 ## Repo layout
 ```
