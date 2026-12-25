@@ -149,7 +149,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   - suture-required wounds — bleed until sutured (corpsman minor surgery)
   - embedded objects / shrapnel — must be removed before the wound can close (corpsman minor surgery)
   - fractures — splint (anyone; corpsman faster) stops pain/further damage; corpsman setting or surgery fixes (§5)
-  - burns, chest wounds needing a seal/decompression — to be specified in the wound type matrix
+  - **MVP = these three** (ruling 2026-12-24). Deferred, not deleted: suture-required wounds, embedded objects/shrapnel, burns, chest wounds needing seal/decompression. Corpsman minor surgery in MVP is therefore fracture setting; suturing, extraction and chest seal arrive with their wound classes.
 - Each class is a data entry with its own treatment chain (Pillar 0), not special-case code.
 
 ## 9. Implementation order derived from this doc
@@ -198,7 +198,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Moving casualties:**
   - **Drag** — slow; the dragger can fire a one-handed weapon.
   - **Carry** (fireman's carry) — faster; hands full, no firing.
-  - **Stretchers** — in (designer: "would be cool"); a two-person or deployable carry item. Roller beds/details to be specified.
+  - **Stretchers** — in. One downed patient, two carriers, decent movement speed. Designed to be loadable into vehicles if vehicles arrive (Pillar 0).
 - **Visible wounded movement** (§11.2 "by eye" layer): limp, crawl, one-handed weapon hold, paincrit collapse pose, delirious stagger.
 
 ## Open questions (designer's call — answers get folded in and ratified)

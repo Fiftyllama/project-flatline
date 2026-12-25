@@ -45,6 +45,7 @@ Single source of truth for what is out — deferrals ruled in other docs are col
 - No movable/buildable surgery tables and no table quality tiers in MVP — surgery happens in the main-base operating theatre
 - No gun dismemberment in the current version — limb loss needs large damage such as explosions (medical-system-v1.md §10)
 - *(Moved IN 2026-12-24: donor harvesting, destroyed-brain repair, surgical removal of limbs/heads/organs, organ printer — see medical-system-v1.md §10)*
+- MVP wound classes are ordinary, deep and fracture only — suture-required wounds, embedded objects, burns and chest wounds are deferred
 - No wound discovery mechanic yet — a self-check shows your wounds directly
 - No explosive / flash / concussive damage to eyes and ears yet — penetrating hits only
 
@@ -73,7 +74,8 @@ END        → enemy base taken or force collapsed → round summary → full re
 
 ### 3.1 Front model: objectives are resources, not territory (RATIFIED — option C)
 - **Map:** two main bases at opposite ends; the front lives between them and is emergent — where the forces actually are, not a scripted capture chain.
-- **Contested points are resources:** supply caches, aid stations, FOB sites. Holding them feeds your medical throughput and resupply; losing them thins your treatment capacity and therefore your front. The front moves because of what each side can hold and keep supplied.
+- **Contested points are resources:** holding them feeds your medical throughput and resupply; losing them thins your treatment capacity and therefore your front. The front moves because of what each side can hold and keep supplied.
+- **MVP (ruling 2026-12-24): simple capture points generating a single resource, "points".** No point types yet (supply caches, aid stations, FOB sites are later variants).
 - **Lulls have purpose:** logistics runs, FOB building, triage sorting, resupply.
 - **Command layer:** Squad-style squad leads + a team command role see a strategic map: friendly positions, reported contacts, casualty/medevac status, supply state, casualty queue depth, revivable bodies, rear-line throughput. Medevac and supply become command-level decisions.
 - **Squad unit structure:** SL + fireteam members incl. corpsman. Squads are the triage unit; the force picture aggregates squads.
@@ -90,7 +92,9 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **Mid-round joining (ruling 2026-12-24, replaces the fixed-count rule):** joining generates a new brain. If the base can produce a body (body machine, point cost), the joiner is put into it and comes out at base; if it can't, the brain waits in base storage as a spectating brain until a body is available.
 - **Disconnects:** the body stays in the world, inert, until the player rejoins (rejoin token, persistent server-side state). No bot takeover. (Supersedes Salt Cut's bot handback.)
 - **Recycling (rotating reserve):** at base, a player can recycle themselves, placing their brain in base storage. *(Open: whether a stored interface can be re-bodied later by its owner, and what happens to the body and its kit.)*
-- **Defensive structures (MVP):** deployable, and **never automatic** — every structure must be controlled by a player: the one who deployed it, or a spectating brain (unconscious or in storage). *(Open: the MVP structure roster, deploy cost from the point pool, and control handover when several players want the same structure.)*
+- **Defensive structures (MVP):** deployable, and **never automatic** — every structure must be controlled by a player: the one who deployed it, or a spectating brain (unconscious or in storage). 
+  - **MVP roster:** the main base is inherently a defensive structure (its defences are controlled the same way); **buildable turrets** are the deployable structure. Deploy cost comes from points.
+  - *(Open: control handover when several players want the same structure.)*
 - **Pacing valves:** lulls come from the front's elasticity and the resource map (§3.1).
 
 ## 4. Win conditions (RATIFIED)
@@ -130,7 +134,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - [ ] Window-length tuning rationale: what round pacing each value (5 vs 30 min) produces
 - [ ] Resource economy: what each resource point feeds, printer inputs, part stock
 - [ ] Medic kit loadout & resupply flow
-- [ ] Wound type matrix: each wound class (dressable, deep/packing, suture-required, embedded object, fracture, burn, …) × treatment, tier, tool, duration
+- [ ] Wound type matrix for MVP: ordinary (dressing), deep (packing), fracture (splint / setting) × treatment, tier, tool, duration
 - *Dropped 2026-12-24:* wound-picture difficulty score table — revive difficulty is emergent from wound, organ and blood state
 
 ## 6. Factions, roles & equipment (review 2026-12-24 — RATIFIED unless marked)
