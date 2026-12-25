@@ -163,39 +163,41 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - Content tables stay canonical and data-driven (Pillar 0), imported into UE DataTables/DataAssets.
 - Open technical questions are listed in ADR-004.
 
-## 9. Repo & Process Structure (set up now, zero prototyping)
+## 9. Repo & process
 ```
 /docs
-  /design      pillars.md, medical-system.md, round-structure.md, factions.md
-  /art         art-bible.md, palette refs, moodboards
-  /tech        engine-decision.md, netcode-notes.md, architecture.md
-  /project     roadmap.md, decisions-log.md (ADR-style), risk-register.md
-/game         (empty until prototype phase)
-/tools        (later)
+  /design      PLANNING_FRAMEWORK.md (master), medical-system-v1.md (canonical medical spec),
+               CM13_MEDICAL_RESEARCH.md (reference)
+  /project     roadmap.md, adr/ (decision log), SALT_CUT.md (Godot alpha notes, frozen)
+  /tech        ENGINE_DECISION.md (historical)
+/game
+  /godot       Godot Salt Cut alpha — frozen reference build (ADR-004)
+  /unreal      UE 5.8.4 C++ project (to be created)
+/tools/medsim  canonical content tables (data/*.json) + headless medical sim
 ```
-- Git from day 1; ADR log for every irreversible decision (engine, netcode model, tick rate)
-- Issues/board: GitHub Projects or Trello; one column per milestone
-- Weekly ritual: 30-min design review → each design doc gets an owner + "ready to decide / decided / deferred" status
+- ADR for every irreversible decision (engine, netcode model, tick rate). Anti-scope changes are logged in §2.
+- Design changes are patched in place in the canonical doc; superseded rules are marked, not silently deleted.
 
-## 10. Milestones (structure, not dates)
-- **M0 — Planning complete:** all §5.4 docs done, engine decided, ADR log started
-- **M1 — Greybox FPS core:** one weapon, hit reg, movement, one team vs bots, round loop skeleton
-- **M2 — Medical vertical slice:** wound model + treatment actions in greybox, playable
-- **M3 — Two-team round:** factions, objective mode, one map, round end conditions
-- **M4 — Alpha polish:** art pass, audio, UI, balancing
-- **M5 — Playtest with strangers** (not friends) → feedback loop
-Each milestone has: entry criteria, exit criteria (measurable), and a demo.
+## 10. Milestones — Unreal (PROPOSED, not ratified; entry/exit criteria to be agreed)
+- **U0 — Toolchain & skeleton:** Visual Studio, UE 5.8.4 C++ project, medical core as a pure C++ module, content tables importing, Godot test assertions ported to UE automation tests. *Exit:* core tests pass headless; Play-as-Client (in-editor dedicated server) boots.
+- **U1 — FPS floor + replicated casualty:** RO2/RS2 movement, one weapon with server-authoritative hits and lag compensation, anatomical hit volumes incl. organs, confirmed-hit/suppression feedback. *Exit:* two clients shoot each other; wounds replicate; feel matches or beats Salt Cut.
+- **U2 — Medical loop parity:** wound classes, field care, scanner, grid pack, everything-is-an-item, drag, defib, transfusion, CM chemistry/metabolism, main-base theatre, brain removal/storage/re-bodying. *Exit:* Salt Cut's evac → surgery → return loop playable in UE.
+- **U3 — Operational layer:** resource points, shared point pool, supply machine, organ printer, body machine, SL map, player-controlled defensive structures, mid-round join, inert disconnect + rejoin. *Exit:* a full round ends by base capture or force collapse, no time cap.
+- **U4 — Scale:** source-built engine, standalone dedicated server, 15–30 per side with bot backfill, SteamOS client (native Linux preferred, Proton fallback). *Exit:* a ~2h session on a dedicated server.
+- **U5 — Playtest with strangers** → feedback loop.
 
-## 11. Risk register (top 5)
-1. Medical system too complex for an FPS input model → *mitigate: paper-test the triage matrix as a board-game sim; time every CM treatment action and cut/merge any action that exceeds ~10s of interaction without a decision*
-2. Netcode for downed/drag/revive/3hr-persistent state is deceptively hard → *decide replication + persistence model at engine decision time; rejoin is a hard requirement*
-3. Player attrition over a 1–3hr round (dead players quit the server) → *the dead-experience decision (§3.1) and rotating-reserve structure are the mitigation; playtest M5 specifically for session fatigue*
-4. Elastic front collapses too fast (one wipe ends a 2hr round in 40min) or never (stalemate to time cap) → *tune casualty-to-front time and bleed-out timers as a design deliverable; front should break from medical-logistics saturation, not just raw kills*
-5. Team scope creep → *the anti-scope list (§2) is law; changes need an ADR*
+## 11. Risk register (refreshed 2026-12-24)
+1. **Treatment input churn in first person** → per-procedure durations are data; playtests flag churn; cut interaction steps, never consequence depth.
+2. **Replication volume at 15–30 per side** (per-wound, organ and chemical state; items everywhere) → medical core is server-only; replicate only what is observable (scanner data on demand); set a per-player bandwidth budget in U1.
+3. **Long waits while unconscious or in storage** → spectating brains get cameras and defensive structures; measure downtime per player per round.
+4. **No-time-cap deadlock, or early collapse** → resource-fed point pool forces action; track round-length distribution in playtests.
+5. **Bots on a resource map** → resource-aware bot goals; bots only backfill.
+6. **UE weight for a solo dev** (compile times, toolchain) → medical core unit-testable without the editor; launcher engine until U4.
+7. **Scope creep** → §2 is law.
 
-## 12. Immediate next actions (this week)
-1. Create repo + /docs skeleton
-2. Draft pillars.md (ratify §1 as-is or edit)
-3. Fill medical-system.md wound matrix (§5.4) — highest-value design doc
-4. Engine spike decision doc — one page, decision matrix, pick in 1 week
-5. Check stance and casualty readability with placeholder models; defer the art bible
+## 12. Immediate next actions
+1. Install Visual Studio 2022 (in progress).
+2. Create the UE 5.8.4 C++ project in `game/unreal`.
+3. Medical core module + port the physiology test assertions.
+4. Draft the wound type matrix (§5.5).
+5. Merge reviewed docs to `main` (pending go-ahead).

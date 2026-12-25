@@ -1,5 +1,7 @@
 # Project Flatline — The Salt Cut | mechanical alpha
 
+> **FROZEN — superseded by the 2026-12-24 design review and ADR-004 (move to Unreal).** Reference only. Superseded behaviour: linked post chain 01→05 (now resource points), time caps (now none), bot handback on disconnect (now inert body), per-weapon magazine counts and home replenish (now items + supply machine), flat 3-seconds-per-table-minute theatre (now per-procedure durations), dose stacks (now CM metabolism), terminal brain destruction (now repairable; permanent death = brain unreachable).
+
 The `hermes/finish` worktree starts at `checkpoint/triage`. Open `game/godot/project.godot` in Godot 4.8 there. No need to switch the original editor. The lobby opens by default. Training range retains the prior isolated lab; F1 returns to deployment.
 
 ## Feedback build — use matching clients and host
