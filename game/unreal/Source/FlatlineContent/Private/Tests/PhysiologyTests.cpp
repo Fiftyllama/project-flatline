@@ -1,0 +1,370 @@
+// Behaviour ported from the Godot suites (test_physiology, test_organs, test_recovery), run against the canonical tables.
+// Where the 2026-12-24 rulings changed the rules, the test asserts the ruling and says so.
+
+#include "Misc/AutomationTest.h"
+#include "MedicalTables.h"
+#include "Patient.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace Flatline::Tests
+{
+	using namespace Medical;
+
+	struct FFixture
+	{
+		TSharedRef<FMedicalConfig> Config = MakeShared<FMedicalConfig>();
+		TMap<FName, FImpactProfile> Profiles;
+		bool bLoaded = false;
+
+		explicit FFixture(FAutomationTestBase& Test)
+		{
+			Content::FMedicalTables Tables;
+			TArray<FString> Errors;
+			bLoaded = Content::LoadMedicalTables(Content::GetMedicalDataDir(), Tables, Errors);
+			for (const FString& Error : Errors)
+			{
+				Test.AddError(Error);
+			}
+			*Config = Tables.Config;
+			Profiles = Tables.ImpactProfiles;
+		}
+
+		FPatient Patient(const TCHAR* BloodType = TEXT("A+")) const { return FPatient(Config, FName(BloodType)); }
+	};
+
+	FHit Hit(ERegion Region, double Damage, TOptional<EOrgan> Organ = {}, TOptional<FImpactProfile> Profile = {})
+	{
+		return { Region, Damage, EDamageType::Brute, Organ, Profile };
+	}
+}
+
+using namespace Flatline;
+using namespace Flatline::Medical;
+using namespace Flatline::Tests;
+
+#define FLATLINE_TEST(ClassName, Path) \
+	IMPLEMENT_SIMPLE_AUTOMATION_TEST(ClassName, "Flatline.Medical." Path, EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter) \
+	bool ClassName::RunTest(const FString& Parameters)
+
+FLATLINE_TEST(FFlatlineTablesTest, "Tables")
+{
+	const FFixture F(*this);
+	TestTrue(TEXT("canonical tables load"), F.bLoaded);
+	TestEqual(TEXT("blood volume comes from the table"), F.Config->BloodVolumeMl, 5000.0);
+	TestEqual(TEXT("four impact profiles"), F.Profiles.Num(), 4);
+
+	Content::FMedicalTables Tables;
+	TArray<FString> Errors;
+	TestFalse(TEXT("missing tables fail the load"), Content::LoadMedicalTables(TEXT("Z:/does/not/exist"), Tables, Errors));
+	TestTrue(TEXT("and say why"), Errors.Num() > 0);
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineBleedingTest, "Bleeding")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	FPatient P = F.Patient();
+	P.TakeHit(Hit(ERegion::LegR, 30));
+	TestEqual(TEXT("no instant blood loss"), P.GetBloodMl(), 5000.0);
+	TestEqual(TEXT("flow follows damage"), P.GetBleedMlMin(), 75.0);
+	P.Tick(60);
+	TestEqual(TEXT("one minute drains one minute of flow"), P.GetBloodMl(), 4925.0, 0.01);
+	TestEqual(TEXT("bleeding never adds body damage"), P.GetRegionDamage(ERegion::LegR), 30.0);
+
+	FPatient Big = F.Patient();
+	Big.TakeHit(Hit(ERegion::LegL, 600));
+	TestTrue(TEXT("body damage total never kills"), Big.IsConscious());
+	Big.SetBloodMl(1000);
+	Big.Tick(1);
+	TestTrue(TEXT("low blood drives OXY before arrest"), Big.IsCirculating() && Big.GetOxygenDamage() > 0);
+	Big.Tick(180);
+	TestTrue(TEXT("blood loss eventually arrests"), Big.GetVitalState() == EVitalState::Arrest);
+
+	FPatient Sixty = F.Patient();
+	Sixty.SetBloodMl(2000);
+	Sixty.Tick(1);
+	TestTrue(TEXT("60 percent loss blacks out with circulation"), Sixty.GetCondition() == ECondition::Unconscious);
+
+	FPatient Supported = F.Patient();
+	Supported.SetBloodMl(2000);
+	Supported.ExternalOxyPerSec = 12;
+	Supported.Tick(1);
+	TestEqual(TEXT("enough external support counters the deficit"), Supported.GetOxygenDamage(), 0.0);
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineWoundCareTest, "WoundCare")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	FPatient P = F.Patient();
+	P.TakeHit(Hit(ERegion::ArmL, 20));
+	P.TakeHit(Hit(ERegion::ArmL, 30));
+	P.TakeHit(Hit(ERegion::Chest, 10));
+	TestTrue(TEXT("dresses a wound on the arm"), P.DressWorst(ERegion::ArmL));
+	TestEqual(TEXT("one dressing stops only the worst arm wound"), P.GetBleedMlMin(), 75.0);
+	P.SetTourniquet(ERegion::ArmL, true);
+	TestEqual(TEXT("tourniquet stops the whole limb only"), P.GetBleedMlMin(), 25.0);
+	P.Tick(F.Config->TourniquetDelaySec);
+	TestEqual(TEXT("no tourniquet harm inside the grace period"), P.GetLimbLoad(ERegion::ArmL), 0.5);
+	P.Tick(2);
+	TestTrue(TEXT("harm after the grace period, tracked separately"),
+		P.GetLimbLoad(ERegion::ArmL) > 0.5 && FMath::IsNearlyEqual(P.GetTourniquetDamage(ERegion::ArmL), 1.2, 0.001));
+	P.SetTourniquet(ERegion::ArmL, false);
+	TestEqual(TEXT("removal exposes the undressed wound"), P.GetBleedMlMin(), 75.0);
+	P.SetTourniquet(ERegion::Chest, true);
+	TestEqual(TEXT("no tourniquet on the chest"), P.GetBleedMlMin(), 75.0);
+
+	FPatient Deep = F.Patient();
+	Deep.TakeHit(Hit(ERegion::Chest, 40));
+	TestFalse(TEXT("dressing does not hold on an unpacked deep wound"), Deep.DressWound(0));
+	TestTrue(TEXT("packing works once"), Deep.PackWound(0) && !Deep.PackWound(0));
+	TestEqual(TEXT("packing leaves a quarter of the flow"), Deep.GetBleedMlMin(), 25.0);
+	TestTrue(TEXT("dressing holds after packing"), Deep.DressWound(0));
+	TestEqual(TEXT("bleeding stopped"), Deep.GetBleedMlMin(), 0.0);
+	TestFalse(TEXT("invalid wound index is refused"), Deep.DressWound(7) || Deep.PackWound(-1));
+
+	FPatient Arrested = F.Patient();
+	Arrested.TakeHit(Hit(ERegion::LegL, 20));
+	Arrested.Arrest();
+	TestEqual(TEXT("arrest suppresses flow"), Arrested.GetBleedMlMin(), 7.5, 0.001);
+	Arrested.Revive();
+	TestEqual(TEXT("revival restores untreated flow"), Arrested.GetBleedMlMin(), 50.0);
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineOxygenTest, "OxygenAndStamina")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	struct FBand { double Oxy; ECondition Expected; };
+	const FBand Bands[] = {
+		{ 99, ECondition::Healthy }, { 100, ECondition::Impaired }, { 150, ECondition::Delirious },
+		{ 250, ECondition::Unconscious }, { 400, ECondition::Arrest },
+	};
+	for (const FBand& Band : Bands)
+	{
+		FPatient P = F.Patient();
+		P.AddOxygenDamage(Band.Oxy);
+		TestTrue(FString::Printf(TEXT("OXY %.0f lands on the right rung"), Band.Oxy), P.GetCondition() == Band.Expected);
+		TestEqual(FString::Printf(TEXT("OXY %.0f consciousness"), Band.Oxy), P.IsConscious(), Band.Oxy < 250);
+	}
+
+	FPatient Damaged = F.Patient();
+	Damaged.DamageOrgan(EOrgan::LungL, 45);
+	Damaged.Tick(10);
+	TestEqual(TEXT("one damaged lung leaves half a brain of surplus"), Damaged.GetOxygenBalance(), F.Config->BrainOxyPerSec * 0.5);
+
+	FPatient OneLung = F.Patient();
+	OneLung.DamageOrgan(EOrgan::LungL, 90);
+	OneLung.Tick(10);
+	TestEqual(TEXT("one healthy lung exactly balances"), OneLung.GetOxygenBalance(), 0.0);
+	TestEqual(TEXT("without building OXY"), OneLung.GetOxygenDamage(), 0.0);
+
+	FPatient NoLungs = F.Patient();
+	NoLungs.DamageOrgan(EOrgan::LungL, 90);
+	NoLungs.DamageOrgan(EOrgan::LungR, 90);
+	NoLungs.Tick(32);
+	TestTrue(TEXT("no lungs: unconscious but circulating at 32 s"), NoLungs.GetCondition() == ECondition::Unconscious);
+	NoLungs.Tick(28);
+	TestTrue(TEXT("no lungs: arrest within a minute"), NoLungs.GetVitalState() == EVitalState::Arrest);
+
+	FPatient Runner = F.Patient();
+	Runner.bSprinting = true;
+	Runner.Tick(10);
+	TestTrue(TEXT("sprinting to empty exhausts"), Runner.GetStamina() == 0 && Runner.IsExhausted());
+	Runner.bSprinting = false;
+	Runner.Tick(1);
+	TestTrue(TEXT("surplus refills stamina"), Runner.GetStamina() > 0);
+	const double Reserve = Runner.GetStamina();
+	Runner.DamageOrgan(EOrgan::LungL, 100);
+	Runner.DamageOrgan(EOrgan::LungR, 100);
+	Runner.Tick(1);
+	TestEqual(TEXT("no refill on a deficit"), Runner.GetStamina(), Reserve);
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineRevivalTest, "ArrestAndRevival")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	FPatient P = F.Patient();
+	P.AddOxygenDamage(400);
+	TestEqual(TEXT("arrest starts a full window"), P.GetWindowRemainingSec(), 900.0);
+	P.Tick(30);
+	TestEqual(TEXT("window runs in real time"), P.GetWindowRemainingSec(), 870.0);
+	P.bUnderActiveTreatment = true;
+	P.Tick(40);
+	TestEqual(TEXT("active treatment slows it to a quarter"), P.GetWindowRemainingSec(), 860.0);
+	TestTrue(TEXT("defib works"), P.Revive());
+	TestEqual(TEXT("defib leaves OXY at 200"), P.GetOxygenDamage(), 200.0);
+	TestEqual(TEXT("each shock damages the heart"), P.GetOrgan(EOrgan::Heart).Damage, F.Config->DefibHeartDamage);
+	P.Tick(0.1);
+	TestTrue(TEXT("a healthy body recovers after the shock"), P.IsConscious() && P.GetOxygenDamage() < 200);
+	TestFalse(TEXT("no defib on a beating heart"), P.Revive());
+	P.Arrest();
+	TestEqual(TEXT("the next arrest gets a full window"), P.GetWindowRemainingSec(), 900.0);
+
+	// Ruling 2026-12-24: expiry makes the body unviable, not the player dead.
+	P.bUnderActiveTreatment = false;
+	P.Tick(900);
+	TestTrue(TEXT("window expiry makes the body unviable"), P.GetCondition() == ECondition::UnviableBody);
+	TestFalse(TEXT("the brain is still intact for recovery"), P.GetOrgan(EOrgan::Brain).bDestroyed);
+	TestFalse(TEXT("an unviable body cannot be defibbed"), P.Revive());
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineOrgansTest, "Organs")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	FPatient Heart = F.Patient();
+	Heart.TakeHit(Hit(ERegion::Chest, 45, EOrgan::Heart));
+	TestTrue(TEXT("45 damage impairs the heart"), Heart.IsOrganImpaired(EOrgan::Heart));
+	Heart.Tick(8);
+	TestTrue(TEXT("a damaged heart brings delirium within seconds"), Heart.GetCondition() == ECondition::Delirious);
+
+	FPatient NoHeart = F.Patient();
+	NoHeart.DamageOrgan(EOrgan::Heart, 90);
+	TestTrue(TEXT("heart destruction arrests at once"), NoHeart.GetVitalState() == EVitalState::Arrest);
+	TestTrue(TEXT("revival is not gated by the heart"), NoHeart.Revive() && NoHeart.IsConscious());
+	NoHeart.Tick(10);
+	TestTrue(TEXT("but it re-arrests within seconds"), NoHeart.GetVitalState() == EVitalState::Arrest);
+
+	// Ruling 2026-12-24: brain destruction is a vital failure with a window, not true death.
+	FPatient NoBrain = F.Patient();
+	NoBrain.TakeHit(Hit(ERegion::Head, 85, EOrgan::Brain));
+	TestTrue(TEXT("brain destruction arrests"), NoBrain.GetVitalState() == EVitalState::Arrest);
+	TestEqual(TEXT("with a full window"), NoBrain.GetWindowRemainingSec(), 900.0);
+	TestFalse(TEXT("defib cannot restart a destroyed brain"), NoBrain.Revive());
+	NoBrain.SetOrgan(EOrgan::Brain, FOrganState());
+	TestTrue(TEXT("after brain repair it can"), NoBrain.Revive());
+
+	FPatient Graze = F.Patient();
+	Graze.TakeHit(Hit(ERegion::Head, 85));
+	TestTrue(TEXT("a head wound that misses the brain does not down"), Graze.IsConscious() && Graze.GetOrgan(EOrgan::Brain).Damage == 0);
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineStagedHitsTest, "StagedOrganHits")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	for (const TPair<FName, FImpactProfile>& Entry : F.Profiles)
+	{
+		for (const bool bCritical : { false, true })
+		{
+			FImpactProfile Profile = Entry.Value;
+			Profile.bCritical = bCritical;
+			for (const EOrgan Organ : { EOrgan::Brain, EOrgan::LungL, EOrgan::LungR, EOrgan::Liver, EOrgan::Heart })
+			{
+				const int32 Needed = Organ == EOrgan::Liver ? 4 : (Organ == EOrgan::Brain && bCritical ? 1 : 2);
+				FPatient P = F.Patient();
+				for (int32 n = 1; n <= Needed; ++n)
+				{
+					P.TakeHit(Hit(ERegion::Chest, Profile.Brute, Organ, Profile));
+					TestEqual(FString::Printf(TEXT("%s critical=%d organ=%d hit %d of %d"), *Entry.Key.ToString(), bCritical, static_cast<int32>(Organ), n, Needed),
+						P.GetOrgan(Organ).bDestroyed, n == Needed);
+					if (n == 1 && Organ == EOrgan::Brain && !bCritical)
+					{
+						TestEqual(TEXT("a damaged brain doubles demand"), P.GetOxygenBalance(), 0.0);
+					}
+					if (n == 1 && Organ == EOrgan::Heart)
+					{
+						TestEqual(TEXT("only a critical heart hit arrests at once"), P.GetVitalState() == EVitalState::Arrest, bCritical);
+					}
+				}
+			}
+		}
+	}
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineToxinTest, "ToxinAndTransfusion")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	FPatient Toxic = F.Patient();
+	Toxic.AddToxin(500);
+	TestTrue(TEXT("toxin never kills by total"), Toxic.IsConscious() && Toxic.GetToxin() == 400);
+	Toxic.Tick(20);
+	TestTrue(TEXT("toxin damages organs at different rates"),
+		Toxic.GetOrgan(EOrgan::Liver).Damage > Toxic.GetOrgan(EOrgan::Heart).Damage && Toxic.GetOrgan(EOrgan::Heart).Damage > 0);
+
+	FPatient Healthy = F.Patient();
+	Healthy.AddToxin(20);
+	Healthy.Tick(60);
+	TestEqual(TEXT("a healthy liver filters"), Healthy.GetToxin(), 17.0, 0.01);
+
+	FPatient Impaired = F.Patient();
+	Impaired.DamageOrgan(EOrgan::Liver, 50);
+	Impaired.AddToxin(20);
+	Impaired.Tick(60);
+	TestEqual(TEXT("a damaged liver stops filtering"), Impaired.GetToxin(), 20.0, 0.01);
+
+	FPatient Failed = F.Patient();
+	Failed.DamageOrgan(EOrgan::Liver, 90);
+	Failed.Tick(60);
+	TestEqual(TEXT("a destroyed liver makes toxin"), Failed.GetToxin(), 10.0, 0.01);
+	Failed.SetOrgan(EOrgan::Liver, FOrganState());
+	Failed.Tick(60);
+	TestEqual(TEXT("a transplant is a state swap"), Failed.GetToxin(), 7.0, 0.01);
+
+	FPatient Match = F.Patient();
+	Match.SetBloodMl(3000);
+	Match.Transfuse(FName(TEXT("A-")), 600);
+	TestTrue(TEXT("compatible blood restores volume without toxin"), Match.GetBloodMl() == 3600 && Match.GetToxin() == 0);
+
+	FPatient Mismatch = F.Patient();
+	Mismatch.Transfuse(FName(TEXT("B+")), 500);
+	TestEqual(TEXT("incompatible blood is toxic"), Mismatch.GetToxin(), 40.0);
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineLimbsTest, "Limbs")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	FPatient P = F.Patient();
+	P.TakeHit(Hit(ERegion::LegL, 100));
+	TestFalse(TEXT("one lost leg is not crawl-only"), P.IsCrawlOnly());
+	P.TakeHit(Hit(ERegion::LegR, 100));
+	TestTrue(TEXT("two lost legs are crawl-only, still conscious"), P.IsCrawlOnly() && P.IsConscious());
+	P.TakeHit(Hit(ERegion::ArmL, 100));
+	TestEqual(TEXT("one functional arm left"), P.GetFunctionalArms(), 1);
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineFrameRateTest, "FrameRateIndependence")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	FPatient Coarse = F.Patient();
+	Coarse.TakeHit(Hit(ERegion::Chest, 30, EOrgan::LungL, F.Profiles.FindChecked(FName(TEXT("B.split")))));
+	Coarse.AddToxin(50);
+	FPatient Fine = Coarse;
+	Coarse.Tick(120);
+	for (int32 i = 0; i < 120 * 60; ++i)
+	{
+		Fine.Tick(1.0 / 60.0);
+	}
+	TestEqual(TEXT("same blood"), Fine.GetBloodMl(), Coarse.GetBloodMl(), 0.5);
+	TestEqual(TEXT("same OXY"), Fine.GetOxygenDamage(), Coarse.GetOxygenDamage(), 0.5);
+	TestEqual(TEXT("same toxin"), Fine.GetToxin(), Coarse.GetToxin(), 0.05);
+	return true;
+}
+
+#undef FLATLINE_TEST
+
+#endif

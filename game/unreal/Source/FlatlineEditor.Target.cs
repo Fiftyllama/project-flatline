@@ -7,6 +7,6 @@ public class FlatlineEditorTarget : TargetRules
 		Type = TargetType.Editor;
 		DefaultBuildSettings = BuildSettingsVersion.Latest;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
-		ExtraModuleNames.AddRange(new string[] { "Flatline", "FlatlineMedical" });
+		ExtraModuleNames.AddRange(new string[] { "Flatline", "FlatlineMedical", "FlatlineContent" });
 	}
 }

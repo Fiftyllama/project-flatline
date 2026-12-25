@@ -45,6 +45,9 @@ Architecture — **don't fight the engine:**
 - Primary target: **SteamOS / Steam Machine** (and Deck). Native Linux builds are highly desirable but not required — Windows builds under Proton are the fallback.
 - Installed: launcher builds of UE 5.8.4 and 5.9.0 at `C:/Users/pragos/Epic Games/`. No Visual Studio toolchain yet (required for C++).
 
+## Implementation notes
+- 2026-12-25: the medical tables are read directly from JSON by `FlatlineContent` instead of being imported into DataTables/DataAssets. The JSON stays the only copy to edit, and the core needs no UObjects. Revisit if designers need to edit values in the editor.
+
 ## Open technical questions (not blocking this ruling)
 - Exact UE version (5.8.4 vs 5.9.0).
 - Source-built engine now or later (needed only to package a standalone dedicated server; PIE can run a dedicated server in-process for development).

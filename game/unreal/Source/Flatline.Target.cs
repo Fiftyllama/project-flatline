@@ -7,6 +7,6 @@ public class FlatlineTarget : TargetRules
 		Type = TargetType.Game;
 		DefaultBuildSettings = BuildSettingsVersion.Latest;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
-		ExtraModuleNames.AddRange(new string[] { "Flatline", "FlatlineMedical" });
+		ExtraModuleNames.AddRange(new string[] { "Flatline", "FlatlineMedical", "FlatlineContent" });
 	}
 }

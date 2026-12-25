@@ -11,3 +11,5 @@ DerivedDataCache/
 *.suo
 Plugins/*/Binaries/
 Plugins/*/Intermediate/
+# Generated copies of tools/medsim/data (FlatlineContent.Build.cs)
+Content/MedicalData/

@@ -7,7 +7,7 @@
       ],
       "damaged_at": 40,
       "destroyed_at": 80,
-      "on_destroyed": "true_death",
+      "on_destroyed": "arrest",
       "on_damaged_effects": [
         "input_warp"
       ],

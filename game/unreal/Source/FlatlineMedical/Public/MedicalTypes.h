@@ -1,0 +1,88 @@
+#pragma once
+
+#include "CoreMinimal.h"
+
+namespace Flatline::Medical
+{
+	enum class ERegion : uint8 { Head, Chest, Groin, ArmL, ArmR, LegL, LegR, Count };
+	enum class EOrgan : uint8 { Brain, Heart, LungL, LungR, Liver, Eyes, Ears, Count };
+	enum class EDamageType : uint8 { Brute, Burn };
+	enum class EWoundTier : uint8 { Minor, Moderate, Critical, Count };
+
+	inline constexpr int32 NumRegions = static_cast<int32>(ERegion::Count);
+	inline constexpr int32 NumOrgans = static_cast<int32>(EOrgan::Count);
+	inline constexpr int32 NumWoundTiers = static_cast<int32>(EWoundTier::Count);
+
+	/** What the body is doing. Consciousness is derived from this plus OXY, never stored separately. */
+	enum class EVitalState : uint8
+	{
+		Circulating,
+		Arrest,       // heart and brain stopped; revival window running
+		UnviableBody, // window expired; the brain can still be recovered
+	};
+
+	/** Body rungs of the state ladder (medical-system-v1.md 11.1). Brain-only rungs belong to the brain, not the body. */
+	enum class ECondition : uint8 { Healthy, Impaired, Delirious, Unconscious, Arrest, UnviableBody };
+
+	/** Per-organ tuning. Fields that do not apply to an organ stay zero. */
+	struct FOrganRules
+	{
+		double DamagedAt = 0;
+		double DestroyedAt = 0;
+		int32 ProfileHits = 0;        // direct hits to destroy; 0 = use the round's internal damage
+		double ToxDamagePerMin = 0;   // organ points per minute per 100 toxin
+	};
+
+	/** Every tuning value the core uses. Filled from the canonical tables; there are no fallback values here. */
+	struct FMedicalConfig
+	{
+		double BloodVolumeMl = 0;
+		double CriticalBloodFraction = 0;
+		double BleedPerDamageMlMin = 0;
+		double BurnBleedFactor = 0;
+		double ArrestFlowFraction = 0;
+		double PackedFlowFraction = 0;
+		double PackingThreshold = 0;
+
+		double OxyBlur = 0;
+		double OxyDelirium = 0;
+		double OxyBlackout = 0;
+		double OxyArrest = 0;
+		double OxyAfterDefib = 0;
+		double BrainOxyPerSec = 0;
+		double StaminaCostPerSec = 0;
+		double StaminaPerOxy = 0;
+
+		double LimbFailure = 0;
+		double TourniquetDelaySec = 0;
+		double TourniquetDamagePerSec = 0;
+
+		FOrganRules Organs[NumOrgans];
+		double BrainDamagedDemandMultiplier = 0;
+		double LungDamagedOutput = 0;
+		double HeartDamagedOxyPerMin = 0;
+		double HeartDestroyedOxyPerMin = 0;
+		double DefibHeartDamage = 0;
+		double LiverFilterPerMin = 0;
+		double LiverDestroyedToxPerMin = 0;
+
+		double WindowSec = 0;
+		double WindowTreatedFactor = 0;
+
+		double WoundTierMinDamage[NumWoundTiers] = {};
+
+		TMap<FName, TSet<FName>> BloodCompatibility; // patient type -> accepted bag types
+		double IncompatibleToxPer100Ml = 0;
+	};
+
+	/** Wound data for one round type (impact_profiles.json). */
+	struct FImpactProfile
+	{
+		double Brute = 0;
+		double Internal = 0;
+		double FlowMlMin = 0;
+		bool bDeep = false;
+		/** Set by the weapon: a direct heart hit arrests and a direct brain hit destroys. */
+		bool bCritical = false;
+	};
+}

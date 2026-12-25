@@ -1,0 +1,428 @@
+#include "Patient.h"
+
+namespace Flatline::Medical
+{
+	namespace
+	{
+		constexpr double MaxStepSec = 0.25;
+		constexpr double MaxChannel = 400;      // display ceiling for damage channels (section 3)
+		constexpr double MaxOrganDamage = 200;
+		constexpr double MaxStamina = 100;
+		constexpr double RecoveredStamina = 20; // exhaustion ends here
+
+		bool IsLimb(ERegion Region)
+		{
+			return Region == ERegion::ArmL || Region == ERegion::ArmR || Region == ERegion::LegL || Region == ERegion::LegR;
+		}
+	}
+
+	FPatient::FPatient(TSharedRef<const FMedicalConfig> InConfig, FName InBloodType)
+		: Config(MoveTemp(InConfig))
+		, BloodType(InBloodType)
+		, BloodMl(Config->BloodVolumeMl)
+	{
+	}
+
+	// ---- Time ----
+
+	void FPatient::Tick(double DeltaSeconds)
+	{
+		while (DeltaSeconds > 0 && Vital != EVitalState::UnviableBody)
+		{
+			const double Dt = FMath::Min(DeltaSeconds, MaxStepSec);
+			Step(Dt);
+			DeltaSeconds -= Dt;
+		}
+	}
+
+	void FPatient::Step(double Dt)
+	{
+		StepTourniquets(Dt);
+		BloodMl = FMath::Max(0.0, BloodMl - GetBleedMlMin() * Dt / 60.0);
+		StepOxygen(Dt);
+
+		// A patient who arrests during this step starts with a full window.
+		const bool bWasArrested = Vital == EVitalState::Arrest;
+		StepToxin(Dt);
+		if (bWasArrested)
+		{
+			WindowRemainingSec -= Dt * (bUnderActiveTreatment ? Config->WindowTreatedFactor : 1.0);
+			if (WindowRemainingSec <= 0)
+			{
+				WindowRemainingSec = 0;
+				Vital = EVitalState::UnviableBody;
+			}
+		}
+		ArrestIfOxygenFailed();
+	}
+
+	void FPatient::StepTourniquets(double Dt)
+	{
+		for (FRegionState& Region : Regions)
+		{
+			if (!Region.bTourniquet)
+			{
+				continue;
+			}
+			Region.TourniquetSec += Dt;
+			const double HarmfulSec = FMath::Clamp(Region.TourniquetSec - Config->TourniquetDelaySec, 0.0, Dt);
+			const double Before = Region.Brute;
+			Region.Brute = FMath::Max(Before, FMath::Min(MaxChannel, Before + HarmfulSec * Config->TourniquetDamagePerSec));
+			Region.TourniquetDamage += Region.Brute - Before;
+		}
+	}
+
+	void FPatient::StepOxygen(double Dt)
+	{
+		double Net = GetOxygenBalance();
+		if (bSprinting)
+		{
+			Stamina = FMath::Max(0.0, Stamina - Config->StaminaCostPerSec * Dt);
+			bExhausted |= Stamina <= 0;
+		}
+		else if (Net > 0 && Stamina < MaxStamina && IsConscious())
+		{
+			// Up to half the surplus refills stamina; the rest heals OXY.
+			const double Spent = FMath::Min(Net * 0.5 * Dt, (MaxStamina - Stamina) / Config->StaminaPerOxy);
+			Stamina = FMath::Min(MaxStamina, Stamina + Spent * Config->StaminaPerOxy);
+			Net -= Spent / Dt;
+			if (Stamina >= RecoveredStamina)
+			{
+				bExhausted = false;
+			}
+		}
+
+		OxygenDamage = FMath::Clamp(OxygenDamage - Net * Dt, 0.0, Config->OxyArrest);
+		if (Net < 0 && BloodMl <= Config->BloodVolumeMl * Config->CriticalBloodFraction)
+		{
+			OxygenDamage = FMath::Max(OxygenDamage, Config->OxyBlackout);
+		}
+	}
+
+	void FPatient::StepToxin(double Dt)
+	{
+		const double Minutes = Dt / 60.0;
+		const double Before = Toxin;
+		const FOrganState& Liver = GetOrgan(EOrgan::Liver);
+
+		double RatePerMin = -Config->LiverFilterPerMin;
+		if (Liver.bDestroyed)
+		{
+			RatePerMin = Config->LiverDestroyedToxPerMin;
+		}
+		else if (IsOrganImpaired(EOrgan::Liver))
+		{
+			RatePerMin = 0;
+		}
+		Toxin = FMath::Clamp(Before + RatePerMin * Minutes, 0.0, MaxChannel);
+
+		if (Before > 0)
+		{
+			for (int32 i = 0; i < NumOrgans; ++i)
+			{
+				DamageOrgan(static_cast<EOrgan>(i), Config->Organs[i].ToxDamagePerMin * Minutes * Before / 100.0);
+			}
+		}
+	}
+
+	// ---- Harm ----
+
+	void FPatient::TakeHit(const FHit& Hit)
+	{
+		// Physical damage is recorded in every state: an unviable body can still be shot.
+		FRegionState& Region = Regions[static_cast<int32>(Hit.Region)];
+		(Hit.Type == EDamageType::Brute ? Region.Brute : Region.Burn) += Hit.Damage;
+
+		FWound& Wound = Wounds.AddDefaulted_GetRef();
+		Wound.Region = Hit.Region;
+		Wound.Type = Hit.Type;
+		Wound.Tier = TierForDamage(Hit.Damage);
+		Wound.Damage = Hit.Damage;
+		if (Hit.Profile)
+		{
+			Wound.FlowMlMin = Hit.Profile->FlowMlMin;
+			Wound.bNeedsPacking = Hit.Profile->bDeep;
+		}
+		else
+		{
+			Wound.FlowMlMin = Hit.Damage * Config->BleedPerDamageMlMin * (Hit.Type == EDamageType::Burn ? Config->BurnBleedFactor : 1.0);
+			Wound.bNeedsPacking = Hit.Type == EDamageType::Brute && Hit.Damage >= Config->PackingThreshold;
+		}
+
+		if (!Hit.Organ)
+		{
+			return;
+		}
+		const EOrgan Organ = *Hit.Organ;
+		const FOrganRules& OrganRules = Rules(Organ);
+		double Amount = Hit.Damage;
+		if (Hit.Profile)
+		{
+			Amount = OrganRules.ProfileHits > 0 ? OrganRules.DestroyedAt / OrganRules.ProfileHits : Hit.Profile->Internal;
+			if (Hit.Profile->bCritical && Organ == EOrgan::Brain)
+			{
+				Amount = OrganRules.DestroyedAt;
+			}
+		}
+		DamageOrgan(Organ, Amount);
+		if (Hit.Profile && Hit.Profile->bCritical && Organ == EOrgan::Heart)
+		{
+			Arrest();
+		}
+	}
+
+	void FPatient::AddToxin(double Amount)
+	{
+		if (Vital != EVitalState::UnviableBody)
+		{
+			Toxin = FMath::Clamp(Toxin + Amount, 0.0, MaxChannel);
+		}
+	}
+
+	void FPatient::AddOxygenDamage(double Amount)
+	{
+		if (Vital != EVitalState::UnviableBody)
+		{
+			OxygenDamage = FMath::Clamp(OxygenDamage + Amount, 0.0, Config->OxyArrest);
+			ArrestIfOxygenFailed();
+		}
+	}
+
+	void FPatient::DamageOrgan(EOrgan Organ, double Amount)
+	{
+		FOrganState& State = Organs[static_cast<int32>(Organ)];
+		State.Damage = FMath::Clamp(State.Damage + Amount, 0.0, MaxOrganDamage);
+		if (!State.bDestroyed && State.Damage >= Rules(Organ).DestroyedAt)
+		{
+			State.bDestroyed = true;
+			// Losing either half of the vital pair stops both (sections 2.5 and 3).
+			if (Organ == EOrgan::Brain || Organ == EOrgan::Heart)
+			{
+				Arrest();
+			}
+		}
+	}
+
+	void FPatient::Arrest()
+	{
+		if (Vital == EVitalState::Circulating)
+		{
+			Vital = EVitalState::Arrest;
+			WindowRemainingSec = Config->WindowSec;
+		}
+	}
+
+	void FPatient::ArrestIfOxygenFailed()
+	{
+		if (OxygenDamage >= Config->OxyArrest)
+		{
+			Arrest();
+		}
+	}
+
+	// ---- Care ----
+
+	bool FPatient::PackWound(int32 Index)
+	{
+		if (!Wounds.IsValidIndex(Index))
+		{
+			return false;
+		}
+		FWound& Wound = Wounds[Index];
+		if (Wound.bDressed || Wound.bPacked || !Wound.bNeedsPacking)
+		{
+			return false;
+		}
+		Wound.bPacked = true;
+		return true;
+	}
+
+	bool FPatient::DressWound(int32 Index)
+	{
+		if (!Wounds.IsValidIndex(Index))
+		{
+			return false;
+		}
+		FWound& Wound = Wounds[Index];
+		if (Wound.bDressed || (Wound.bNeedsPacking && !Wound.bPacked))
+		{
+			return false;
+		}
+		Wound.bDressed = true;
+		return true;
+	}
+
+	bool FPatient::DressWorst(TOptional<ERegion> Region)
+	{
+		int32 Worst = INDEX_NONE;
+		for (int32 i = 0; i < Wounds.Num(); ++i)
+		{
+			const FWound& Wound = Wounds[i];
+			const bool bCanDress = !Wound.bDressed && (!Wound.bNeedsPacking || Wound.bPacked);
+			if (!bCanDress || (Region && Wound.Region != *Region))
+			{
+				continue;
+			}
+			if (Worst == INDEX_NONE || Wound.FlowMlMin > Wounds[Worst].FlowMlMin)
+			{
+				Worst = i;
+			}
+		}
+		return DressWound(Worst);
+	}
+
+	void FPatient::SetTourniquet(ERegion Limb, bool bApplied)
+	{
+		FRegionState& Region = Regions[static_cast<int32>(Limb)];
+		if (IsLimb(Limb) && Region.bTourniquet != bApplied)
+		{
+			Region.bTourniquet = bApplied;
+			Region.TourniquetSec = 0;
+		}
+	}
+
+	void FPatient::Transfuse(FName BagType, double Ml)
+	{
+		if (Vital == EVitalState::UnviableBody || Ml <= 0)
+		{
+			return;
+		}
+		SetBloodMl(BloodMl + Ml);
+		const TSet<FName>* Accepted = Config->BloodCompatibility.Find(BloodType);
+		if (!Accepted || !Accepted->Contains(BagType))
+		{
+			AddToxin(Config->IncompatibleToxPer100Ml * Ml / 100.0);
+		}
+	}
+
+	bool FPatient::Revive()
+	{
+		if (Vital != EVitalState::Arrest || GetOrgan(EOrgan::Brain).bDestroyed)
+		{
+			return false;
+		}
+		DamageOrgan(EOrgan::Heart, Config->DefibHeartDamage);
+		OxygenDamage = Config->OxyAfterDefib;
+		WindowRemainingSec = 0; // the next arrest starts a full window
+		Vital = EVitalState::Circulating;
+		return true;
+	}
+
+	void FPatient::SetOrgan(EOrgan Organ, const FOrganState& NewState)
+	{
+		Organs[static_cast<int32>(Organ)] = NewState;
+		if (NewState.bDestroyed && (Organ == EOrgan::Brain || Organ == EOrgan::Heart))
+		{
+			Arrest();
+		}
+	}
+
+	void FPatient::SetBloodMl(double Ml)
+	{
+		BloodMl = FMath::Clamp(Ml, 0.0, Config->BloodVolumeMl);
+	}
+
+	// ---- Queries ----
+
+	bool FPatient::IsConscious() const
+	{
+		return Vital == EVitalState::Circulating && OxygenDamage < Config->OxyBlackout;
+	}
+
+	ECondition FPatient::GetCondition() const
+	{
+		if (Vital == EVitalState::UnviableBody) return ECondition::UnviableBody;
+		if (Vital == EVitalState::Arrest) return ECondition::Arrest;
+		if (!IsConscious()) return ECondition::Unconscious;
+		if (OxygenDamage >= Config->OxyDelirium) return ECondition::Delirious;
+
+		const bool bLimbDamage = GetLimbLoad(ERegion::ArmL) > 0 || GetLimbLoad(ERegion::ArmR) > 0
+			|| GetLimbLoad(ERegion::LegL) > 0 || GetLimbLoad(ERegion::LegR) > 0;
+		return OxygenDamage >= Config->OxyBlur || bLimbDamage ? ECondition::Impaired : ECondition::Healthy;
+	}
+
+	bool FPatient::IsOrganImpaired(EOrgan Organ) const
+	{
+		const FOrganState& State = GetOrgan(Organ);
+		return !State.bDestroyed && State.Damage >= Rules(Organ).DamagedAt;
+	}
+
+	double FPatient::GetBleedMlMin() const
+	{
+		if (Vital == EVitalState::UnviableBody)
+		{
+			return 0;
+		}
+		double Total = 0;
+		for (const FWound& Wound : Wounds)
+		{
+			if (!Wound.bDressed && !Regions[static_cast<int32>(Wound.Region)].bTourniquet)
+			{
+				Total += Wound.FlowMlMin * (Wound.bPacked ? Config->PackedFlowFraction : 1.0);
+			}
+		}
+		return Vital == EVitalState::Arrest ? Total * Config->ArrestFlowFraction : Total;
+	}
+
+	double FPatient::GetLungOutput(EOrgan Lung) const
+	{
+		if (GetOrgan(Lung).bDestroyed)
+		{
+			return 0;
+		}
+		return Config->BrainOxyPerSec * (IsOrganImpaired(Lung) ? Config->LungDamagedOutput : 1.0);
+	}
+
+	double FPatient::GetOxygenBalance() const
+	{
+		const double Demand = Config->BrainOxyPerSec * (IsOrganImpaired(EOrgan::Brain) ? Config->BrainDamagedDemandMultiplier : 1.0);
+		if (Vital != EVitalState::Circulating)
+		{
+			return -Demand;
+		}
+		if (GetOrgan(EOrgan::Heart).bDestroyed)
+		{
+			return -Config->HeartDestroyedOxyPerMin / 60.0;
+		}
+
+		double Supply = GetLungOutput(EOrgan::LungL) + GetLungOutput(EOrgan::LungR);
+		double Penalty = 0;
+		if (IsOrganImpaired(EOrgan::Heart))
+		{
+			Supply = FMath::Min(Demand, Supply);
+			Penalty = Config->HeartDamagedOxyPerMin / 60.0;
+		}
+		// Delivery falls linearly to zero at the critical blood fraction.
+		const double Loss = FMath::Clamp(1.0 - BloodMl / Config->BloodVolumeMl, 0.0, 1.0);
+		const double Delivery = FMath::Clamp(1.0 - Loss / (1.0 - Config->CriticalBloodFraction), 0.0, 1.0);
+		return Supply * Delivery + ExternalOxyPerSec - Demand - Penalty;
+	}
+
+	double FPatient::GetRegionDamage(ERegion Region) const
+	{
+		const FRegionState& State = Regions[static_cast<int32>(Region)];
+		return State.Brute + State.Burn;
+	}
+
+	double FPatient::GetLimbLoad(ERegion Region) const
+	{
+		return FMath::Clamp(GetRegionDamage(Region) / Config->LimbFailure, 0.0, 1.0);
+	}
+
+	int32 FPatient::GetFunctionalArms() const
+	{
+		return (GetLimbLoad(ERegion::ArmL) < 1 ? 1 : 0) + (GetLimbLoad(ERegion::ArmR) < 1 ? 1 : 0);
+	}
+
+	bool FPatient::IsCrawlOnly() const
+	{
+		return GetLimbLoad(ERegion::LegL) >= 1 && GetLimbLoad(ERegion::LegR) >= 1;
+	}
+
+	EWoundTier FPatient::TierForDamage(double Damage) const
+	{
+		if (Damage >= Config->WoundTierMinDamage[static_cast<int32>(EWoundTier::Critical)]) return EWoundTier::Critical;
+		if (Damage >= Config->WoundTierMinDamage[static_cast<int32>(EWoundTier::Moderate)]) return EWoundTier::Moderate;
+		return EWoundTier::Minor;
+	}
+}

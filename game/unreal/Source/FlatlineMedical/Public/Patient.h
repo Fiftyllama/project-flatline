@@ -1,0 +1,133 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MedicalTypes.h"
+
+namespace Flatline::Medical
+{
+	/** One hit makes one wound. Wounds bleed over time and never remove blood instantly. */
+	struct FWound
+	{
+		ERegion Region = ERegion::Chest;
+		EDamageType Type = EDamageType::Brute;
+		EWoundTier Tier = EWoundTier::Minor;
+		double Damage = 0;
+		double FlowMlMin = 0;
+		bool bNeedsPacking = false;
+		bool bPacked = false;
+		bool bDressed = false;
+	};
+
+	/** A swappable unit: a transplant is an assignment. */
+	struct FOrganState
+	{
+		double Damage = 0;
+		bool bDestroyed = false;
+	};
+
+	struct FHit
+	{
+		ERegion Region = ERegion::Chest;
+		double Damage = 0;
+		EDamageType Type = EDamageType::Brute;
+		/** Set only when the shot physically intersected the organ volume. */
+		TOptional<EOrgan> Organ;
+		TOptional<FImpactProfile> Profile;
+	};
+
+	/**
+	 * Server-side physiology of one body (medical-system-v1.md sections 1-4 and 11.1).
+	 * No actors, no replication, no rendering: the owning actor ticks it and replicates what others may observe.
+	 */
+	class FLATLINEMEDICAL_API FPatient
+	{
+	public:
+		explicit FPatient(TSharedRef<const FMedicalConfig> InConfig, FName InBloodType = FName(TEXT("O-")));
+
+		/** Advances the simulation. Long intervals are split so the result does not depend on frame rate. */
+		void Tick(double DeltaSeconds);
+
+		// Harm
+		void TakeHit(const FHit& Hit);
+		void AddToxin(double Amount);
+		void AddOxygenDamage(double Amount);
+		void DamageOrgan(EOrgan Organ, double Amount);
+		void Arrest();
+
+		// Care
+		bool PackWound(int32 Index);
+		bool DressWound(int32 Index);
+		/** Dresses the fastest-bleeding wound that can take a dressing, optionally in one region. */
+		bool DressWorst(TOptional<ERegion> Region = {});
+		void SetTourniquet(ERegion Limb, bool bApplied);
+		void Transfuse(FName BagType, double Ml);
+		/** Defib. Fails on an unviable body or a destroyed brain; no other organ blocks it. */
+		bool Revive();
+		void SetOrgan(EOrgan Organ, const FOrganState& NewState);
+
+		// Inputs owned by the adapter
+		bool bSprinting = false;
+		bool bUnderActiveTreatment = false;
+		double ExternalOxyPerSec = 0;
+
+		// State
+		EVitalState GetVitalState() const { return Vital; }
+		ECondition GetCondition() const;
+		bool IsCirculating() const { return Vital == EVitalState::Circulating; }
+		/** Decided only by OXY, blood and the brain. */
+		bool IsConscious() const;
+		double GetBloodMl() const { return BloodMl; }
+		void SetBloodMl(double Ml);
+		double GetToxin() const { return Toxin; }
+		double GetOxygenDamage() const { return OxygenDamage; }
+		double GetStamina() const { return Stamina; }
+		bool IsExhausted() const { return bExhausted; }
+		double GetWindowRemainingSec() const { return WindowRemainingSec; }
+		FName GetBloodType() const { return BloodType; }
+		const TArray<FWound>& GetWounds() const { return Wounds; }
+		const FOrganState& GetOrgan(EOrgan Organ) const { return Organs[static_cast<int32>(Organ)]; }
+		bool IsOrganImpaired(EOrgan Organ) const;
+
+		double GetBleedMlMin() const;
+		/** Net OXY recovery per second; negative means oxygen damage is building. */
+		double GetOxygenBalance() const;
+		double GetRegionDamage(ERegion Region) const;
+		/** Part of the region's damage caused by a tourniquet left on too long. */
+		double GetTourniquetDamage(ERegion Region) const { return Regions[static_cast<int32>(Region)].TourniquetDamage; }
+		double GetLimbLoad(ERegion Region) const;
+		int32 GetFunctionalArms() const;
+		bool IsCrawlOnly() const;
+
+	private:
+		struct FRegionState
+		{
+			double Brute = 0;
+			double Burn = 0;
+			double TourniquetDamage = 0;
+			double TourniquetSec = 0;
+			bool bTourniquet = false;
+		};
+
+		void Step(double Dt);
+		void StepTourniquets(double Dt);
+		void StepOxygen(double Dt);
+		void StepToxin(double Dt);
+		void ArrestIfOxygenFailed();
+		double GetLungOutput(EOrgan Lung) const;
+		EWoundTier TierForDamage(double Damage) const;
+		const FOrganRules& Rules(EOrgan Organ) const { return Config->Organs[static_cast<int32>(Organ)]; }
+
+		TSharedRef<const FMedicalConfig> Config;
+		FName BloodType;
+		EVitalState Vital = EVitalState::Circulating;
+		double BloodMl = 0;
+		double Toxin = 0;
+		double OxygenDamage = 0;
+		double Stamina = 100;
+		bool bExhausted = false;
+		double WindowRemainingSec = 0;
+		TArray<FWound> Wounds;
+		FRegionState Regions[NumRegions];
+		FOrganState Organs[NumOrgans];
+	};
+}
