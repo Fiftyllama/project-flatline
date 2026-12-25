@@ -82,7 +82,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **The player's session binds to the brain.** The brain is a fully persisted, addressable object: it follows a removed head, a transplant or any future container. Where the brain goes, the player goes.
 
 ## 3. Vital failure — replaces aggregate death thresholds
-- Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling. Two disabled arms prevent held-item use.
+- Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling. Two disabled arms prevent held-item use. **Two-handed weapons need two functional arms; one-handed weapons and items can be used with one** (ruling 2026-12-24).
 - The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction is a vital failure like heart failure (§2.5). Window expiry makes the BODY unviable, not the player: the brain can be removed, repaired and placed into a new body. Permanent death = the brain is unreachable (never recovered, lost).
 - Low blood increases oxygen damage; lungs and liver feed the oxygen and toxin channels independently. Remaining toxin damages organs at different rates over time. No direct toxin-total kill.
 - Brain demand X/s; healthy lungs supply 2X/s. Blood loss reduces delivery. At 60% loss, a deficit enforces blackout; enough external support can counter it. Surplus heals OXY and can refill a separate stamina pool. No refill on a deficit. Sprint drains stamina.
@@ -101,7 +101,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 ## 5. Treatment tier gating (RATIFIED)
 | Tier | Capabilities |
 |---|---|
-| **Everyone** | bandage, tourniquet, drag, splints (INEFFECTIVE — stops some effects, does not properly fix), autoinjectors |
+| **Everyone** | bandage, tourniquet, drag, hands-on check (pulse/breathing), splints (INEFFECTIVE — stops some effects, does not properly fix), autoinjectors |
 | **Corpsman (Tier 2)** | defib, splints (EFFECTIVE), using normal medicine (non-autoinjector drug use), IV & transfusion, BASIC (minor) surgery: embedded object / shrapnel removal, suturing, fracture setting, chest seal / decompression |
 | **Doctor (Tier 3)** | everything a corpsman can do incl. IV & transfusion; ADVANCED surgery |
 - Limb reattachment is surgery, not field medicine — doctor tier (ruling 2026-12-24). Corpsman minor surgery is the list above; everything involving organs, the brain, limbs, the printer or the body machine is doctor-tier advanced surgery.
@@ -159,6 +159,22 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Dismemberment from damage** (OQ-7): limbs can be lost to large enough damage to the limb (e.g. explosions). Guns in the current version do NOT dismember.
 - **Removed head with an intact brain is a viable patient** (OQ-8). Decapitation is not true death; the brain (and the player's session) persists in the head.
 - **Drugs use CM's container variance** (OQ-9): bottles, syringes drawn to a chosen dose, pill packs, autoinjectors, IV bags. Dose is a player choice, which is what makes overdose a skill issue.
+
+## 11. Medical states and readability (designer ruling 2026-12-24)
+### 11.1 State ladder
+1. **Healthy**
+2. **Impaired** — OXY 100–149 or limb damage: blur, slowed movement; still fighting.
+3. **Delirious** — OXY 150–249: severe visual restriction, crouch/prone only.
+4. **Unconscious, circulating** — OXY 250–399 or blood-loss blackout: no revival window; breathing; combat-ineffective.
+5. **Arrest (DOWNED)** — OXY 400, or heart/brain destroyed: revival window running.
+6. **Unviable body** — window expired; the brain must be extracted.
+7. **Brain only** — removed, in a severed head, or in storage: a spectating brain.
+8. **Permanently lost** — brain unreachable.
+
+### 11.2 Three layers of reading a body (Pillar 4)
+- **By eye:** conscious or not (posture, movement), visible bleeding, bandages, splints, tourniquets, limb state, missing limbs.
+- **By touch — hands-on check, everyone can do it:** pulse and breathing, slowly. This is what tells unconscious from arrest; "is he dead or just out?" is answered by getting to the body.
+- **Scanner only:** organ state, blood volume, OXY, bloodstream doses, revival window remaining.
 
 ## Open questions (designer's call — answers get folded in and ratified)
 - ~~OQ-1: Heart~~ RATIFIED (§2.3) — proposal accepted; organ transplants required as future capability.
