@@ -192,6 +192,15 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **By touch — hands-on check, everyone can do it:** pulse and breathing, slowly. This is what tells unconscious from arrest; "is he dead or just out?" is answered by getting to the body.
 - **Scanner only:** organ state, blood volume, OXY, bloodstream doses, revival window remaining.
 
+## 12. Presentation and animation (designer ruling 2026-12-24)
+- **Going down — hybrid:** a short physics-blended fall that settles into a few authored lying poses (back, front, side). The server owns the body's position (bodies are gameplay objects: treated, dragged, operated on); limp/physics detail is client-side cosmetic. No free-ragdoll bodies.
+- **Treatment animations by action type, not per item:** wrap (bandage, splint, tourniquet), inject, compressions (CPR), defib paddles, surgical tool work. First person shows your hands; third person shows a medic kneeling and working — readable to allies, and it marks the high-value target to the enemy.
+- **Moving casualties:**
+  - **Drag** — slow; the dragger can fire a one-handed weapon.
+  - **Carry** (fireman's carry) — faster; hands full, no firing.
+  - **Stretchers** — in (designer: "would be cool"); a two-person or deployable carry item. Roller beds/details to be specified.
+- **Visible wounded movement** (§11.2 "by eye" layer): limp, crawl, one-handed weapon hold, paincrit collapse pose, delirious stagger.
+
 ## Open questions (designer's call — answers get folded in and ratified)
 - ~~OQ-1: Heart~~ RATIFIED (§2.3) — proposal accepted; organ transplants required as future capability.
 - ~~OQ-2: organ damage sources~~ RATIFIED (§2 preamble) — penetrating damage reaching organ hitboxes.
