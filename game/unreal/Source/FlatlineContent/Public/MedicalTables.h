@@ -20,6 +20,35 @@ namespace Flatline::Content
 		double Pitch = 1;           // sound
 	};
 
+	struct FItemSpec
+	{
+		FString Name;
+		FIntPoint Size = FIntPoint(1, 1);
+		int32 Stack = 1;
+		FName BloodType; // blood bags only
+	};
+
+	/** Order matches the "actions" keys in care.json. */
+	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Count };
+
+	struct FCareSpec
+	{
+		FString Name;
+		FName Item;          // none if bare hands
+		bool bAnyBlood = false;
+		bool bConsumes = false;
+		int32 Tier = 1;
+		double Seconds = 0;
+		double TrainedSeconds = 0;
+	};
+
+	struct FRoleSpec
+	{
+		FString Name;
+		int32 Tier = 1;
+		TArray<TPair<FName, int32>> Kit;
+	};
+
 	struct FMedicalTables
 	{
 		Medical::FMedicalConfig Config;
@@ -29,6 +58,14 @@ namespace Flatline::Content
 		double OneArmRecoilDeg = 0;
 		double OneArmReloadMultiplier = 1;
 		double WeaponRangeCm = 0;
+
+		FIntPoint PackGrid = FIntPoint::ZeroValue;
+		TMap<FName, FItemSpec> Items;
+		FCareSpec Care[static_cast<int32>(ECareAction::Count)];
+		double CareReachCm = 0;
+		double CareMoveToleranceCm = 0;
+		double OneArmCareMultiplier = 1;
+		TArray<FRoleSpec> Roles;
 	};
 
 	/** The repo's canonical tables when running from a checkout, otherwise the staged copies. */

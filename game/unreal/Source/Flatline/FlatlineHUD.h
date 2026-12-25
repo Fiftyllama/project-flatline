@@ -4,7 +4,12 @@
 #include "GameFramework/HUD.h"
 #include "FlatlineHUD.generated.h"
 
-/** Greybox overlay: aim point, ammunition, and a development readout on F3. */
+class AFlatlineCharacter;
+
+/**
+ * Greybox overlay and menus. Menus are drawn and handled in one pass each frame, so every button works the same
+ * with a mouse and with a gamepad or arrow keys. The world keeps running behind them.
+ */
 UCLASS()
 class FLATLINE_API AFlatlineHUD : public AHUD
 {
@@ -12,4 +17,54 @@ class FLATLINE_API AFlatlineHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+
+	bool IsMenuOpen() const { return Page != EPage::None; }
+	/** Examines whoever is in front of you, or yourself. */
+	void OpenMedical();
+	void OpenPack();
+	void Close();
+
+	// Input while open
+	void Navigate(int32 X, int32 Y);
+	void Accept() { bAccept = true; }
+	void Click() { bClick = true; }
+	/** Turns a held item. */
+	void Turn();
+	/** M closes; on a gamepad the same button is D-pad down. */
+	void MedicalButton();
+	void PackButton();
+
+private:
+	enum class EPage : uint8 { None, Medical, Pack };
+
+	void OpenPage(EPage NewPage);
+	void DrawOverlay(const AFlatlineCharacter& Me);
+	void DrawPain(const AFlatlineCharacter& Me);
+	void DrawMedical(AFlatlineCharacter& Me);
+	void DrawPack(AFlatlineCharacter& Me);
+	void DrawTabs();
+
+	/** Coordinates in a centred 1280 x 720 space. Returns true when pressed this frame. */
+	bool Button(float X, float Y, float Width, float Height, const FString& Label, bool bEnabled = true, FLinearColor Fill = FLinearColor(0.045f, 0.075f, 0.09f), float TextScale = 1);
+	void Text(float X, float Y, const FString& Line, FLinearColor Color = FLinearColor(0.86f, 0.84f, 0.76f), float TextScale = 1);
+	void Panel(float X, float Y, float Width, float Height, FLinearColor Color);
+	FVector2D ToScreen(float X, float Y) const;
+
+	UPROPERTY() TObjectPtr<class UTexture2D> PainEdge;
+
+	EPage Page = EPage::None;
+	TArray<FBox2D> Rects;     // this frame's enabled buttons, for navigation
+	TArray<FBox2D> LastRects;
+	int32 Focus = 0;
+	bool bPad = false;        // last input was navigation rather than the mouse
+	bool bAccept = false;
+	bool bClick = false;
+	FVector2D Mouse = FVector2D::ZeroVector;
+	float Unit = 1;
+
+	uint8 Region = 255;       // 255: all
+	int32 FirstWound = 0;
+	int32 Held = INDEX_NONE;
+	bool bHeldTurned = false;
+	double Opened = 0;
 };

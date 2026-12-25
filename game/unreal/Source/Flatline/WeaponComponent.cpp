@@ -1,6 +1,7 @@
 #include "WeaponComponent.h"
 
 #include "Camera/CameraComponent.h"
+#include "CareComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -9,6 +10,7 @@
 #include "FlatlineAudio.h"
 #include "FlatlineCharacter.h"
 #include "GameFramework/GameStateBase.h"
+#include "HaulComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MedicalComponent.h"
 #include "Net/UnrealNetwork.h"
@@ -93,7 +95,13 @@ bool UWeaponComponent::IsReloading() const
 bool UWeaponComponent::CanUse() const
 {
 	const UMedicalComponent* Medical = GetCharacter()->GetMedical();
-	return Medical->IsConscious() && Medical->GetVitals().Arms > 0;
+	return Medical->IsConscious() && Medical->GetVitals().Arms > 0 && !Medical->GetVitals().GetPainTier().bCollapse && HandsFree();
+}
+
+bool UWeaponComponent::HandsFree() const
+{
+	const EHaul Load = GetCharacter()->GetHaul()->GetMode();
+	return !GetCharacter()->GetCare()->IsBusy() && Load != EHaul::Carry && (Load != EHaul::Drag || !GetSpec().bTwoHanded) && !GetCharacter()->GetHaul()->GetBearer();
 }
 
 bool UWeaponComponent::Consume(double Slack)
@@ -121,9 +129,10 @@ void UWeaponComponent::BeginReload()
 		return;
 	}
 	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
-	const bool bOneArm = GetCharacter()->GetMedical()->GetVitals().Arms < 2;
+	const FOwnVitals& Vitals = GetCharacter()->GetMedical()->GetVitals();
+	const bool bOneArm = Vitals.Arms < 2 || GetCharacter()->GetHaul()->IsHauling();
 	Swap(Feeds[Index].Rounds, Feeds[Index].Spare);
-	ReloadDone = Now() + GetSpec().ReloadSec * (bOneArm ? Tables.OneArmReloadMultiplier : 1.0);
+	ReloadDone = Now() + GetSpec().ReloadSec * FMath::Max(bOneArm ? Tables.OneArmReloadMultiplier : 1.0, Vitals.GetPainTier().Handling);
 }
 
 double UWeaponComponent::Now() const
@@ -410,7 +419,7 @@ void UWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 	}
 	const float ArmsLost = 2 - Character->GetMedical()->GetVitals().Arms;
 	Confirm = FMath::Max(0.f, Confirm - DeltaTime / 0.18f);
-	Focus = FMath::FInterpConstantTo(Focus, bFocus && !IsReloading() ? 1.f : 0.f, DeltaTime, 6 / (1 + ArmsLost));
+	Focus = FMath::FInterpConstantTo(Focus, bFocus && !IsReloading() ? 1.f : 0.f, DeltaTime, 6 / FMath::Max(1 + ArmsLost, static_cast<float>(Character->GetMedical()->GetVitals().GetPainTier().Handling)));
 	Kick = FMath::FInterpConstantTo(Kick, 0.f, DeltaTime, 4.3f / (1 + 0.5f * ArmsLost));
 	if (ViewParts.IsEmpty())
 	{
@@ -438,7 +447,7 @@ void UWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 		{ bLong ? FVector(12 + Barrel, 0, 4.5) : FVector(8, 0, 3.2), bLong ? FVector(1, 0.5, 5) : FVector(1, 0.5, 2) } };
 	for (int32 i = 0; i < ViewParts.Num(); ++i)
 	{
-		ViewParts[i]->SetVisibility(Character->GetMedical()->IsConscious());
+		ViewParts[i]->SetVisibility(Character->GetMedical()->IsConscious() && HandsFree());
 		ViewParts[i]->SetRelativeTransform(FTransform(Aim * Tilt, Aim.RotateVector(Place + Tilt.RotateVector(Parts[i].At)), Parts[i].Size / 100));
 	}
 }

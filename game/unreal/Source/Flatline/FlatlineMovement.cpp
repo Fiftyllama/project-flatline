@@ -2,6 +2,7 @@
 
 #include "Components/CapsuleComponent.h"
 #include "FlatlineCharacter.h"
+#include "HaulComponent.h"
 #include "MedicalComponent.h"
 
 namespace
@@ -11,6 +12,7 @@ namespace
 	constexpr float SprintSpeed = 710;
 	constexpr float OxygenSpeed[] = { 1.f, 0.72f, 0.4f, 0.f };
 	constexpr float LegPenalty = 0.48f;
+	constexpr float HaulSpeed[] = { 1.f, 0.52f, 0.72f }; // none, drag, carry
 
 	class FSavedMove_Flatline : public FSavedMove_Character
 	{
@@ -81,7 +83,7 @@ bool UFlatlineMovement::IsSprinting() const
 		return false;
 	}
 	const FOwnVitals& Vitals = GetCharacter()->GetMedical()->GetVitals();
-	return !Vitals.bExhausted && Vitals.OxygenBand == 0
+	return !Vitals.bExhausted && Vitals.OxygenBand == 0 && !GetCharacter()->GetHaul()->IsHauling()
 		&& FVector::DotProduct(Acceleration.GetSafeNormal(), CharacterOwner->GetActorForwardVector()) > 0.3;
 }
 
@@ -94,13 +96,14 @@ float UFlatlineMovement::GetMaxSpeed() const
 	const FOwnVitals& Vitals = GetCharacter()->GetMedical()->GetVitals();
 	// Worst penalty wins; they do not multiply (medical-system-v1.md 7).
 	const float Legs = Stance == EStance::Prone ? 1.f : 1.f - LegPenalty * Vitals.LegLoad / 100.f;
-	const float Scale = FMath::Min(OxygenSpeed[Vitals.OxygenBand], Legs);
+	const float Injury = FMath::Min3(OxygenSpeed[Vitals.OxygenBand], Legs, static_cast<float>(Vitals.GetPainTier().Speed));
+	const float Scale = Injury * HaulSpeed[static_cast<int32>(GetCharacter()->GetHaul()->GetMode())]; // a load is not an injury, so it adds
 	return (IsSprinting() ? SprintSpeed : Speeds[static_cast<int32>(Stance)]) * Scale;
 }
 
 bool UFlatlineMovement::CanAttemptJump() const
 {
-	return Stance == EStance::Stand && GetCharacter()->GetMedical()->GetVitals().OxygenBand < 2 && Super::CanAttemptJump();
+	return Stance == EStance::Stand && !GetCharacter()->GetHaul()->IsHauling() && GetCharacter()->GetMedical()->GetVitals().OxygenBand < 2 && Super::CanAttemptJump();
 }
 
 void UFlatlineMovement::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
@@ -111,8 +114,13 @@ void UFlatlineMovement::UpdateCharacterStateBeforeMovement(float DeltaSeconds)
 		return;
 	}
 	const FOwnVitals& Vitals = GetCharacter()->GetMedical()->GetVitals();
-	const EStance Lowest = Vitals.OxygenBand >= 3 || Vitals.bCrawlOnly ? EStance::Prone : Vitals.OxygenBand == 2 ? EStance::Crouch : EStance::Stand;
-	const EStance Target = FMath::Max(WantedStance, Lowest);
+	const EStance Injury = Vitals.OxygenBand >= 3 || Vitals.bCrawlOnly ? EStance::Prone : Vitals.OxygenBand == 2 ? EStance::Crouch : EStance::Stand;
+	const EStance Lowest = FMath::Max(Injury, static_cast<EStance>(Vitals.GetPainTier().MinStance));
+	EStance Target = FMath::Max(WantedStance, Lowest);
+	if (GetCharacter()->GetHaul()->GetMode() == EHaul::Carry && Target == EStance::Prone && Lowest != EStance::Prone)
+	{
+		Target = EStance::Crouch; // no crawling with someone on your back
+	}
 	bBlocked = false;
 	if (Target != Stance)
 	{

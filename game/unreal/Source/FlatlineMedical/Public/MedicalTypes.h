@@ -33,6 +33,19 @@ namespace Flatline::Medical
 		double ToxDamagePerMin = 0;   // organ points per minute per 100 toxin
 	};
 
+	/** Effects of one pain tier. Pain changes how a soldier feels and acts, never whether they survive. */
+	struct FPainTier
+	{
+		FString Name;
+		double At = 0;        // percent of maximum pain
+		double Speed = 1;
+		double Handling = 1;  // multiplies reload, sight and care times
+		double ShakeDeg = 0;
+		double Vignette = 0;
+		int32 MinStance = 0;
+		bool bCollapse = false;
+	};
+
 	/** Every tuning value the core uses. Filled from the canonical tables; there are no fallback values here. */
 	struct FMedicalConfig
 	{
@@ -66,13 +79,38 @@ namespace Flatline::Medical
 		double LiverFilterPerMin = 0;
 		double LiverDestroyedToxPerMin = 0;
 
+		double FractureBrute = 0;             // accumulated brute that breaks a limb
+		double FractureWalkDamagePerSec = 0;  // moving on an unsplinted broken leg
+
+		double PainPerBrute = 0;
+		double PainPerBurn = 0;
+		double PainPerToxin = 0;
+		double PainDressedFactor = 0;
+		double PainFracture = 0;
+		double PainSplintedFactor = 0;
+		double PainRisePerSec = 0;
+		double PainFallPerSec = 0;
+		TArray<FPainTier> PainTiers;          // ascending; the first starts at zero
+
+		const FPainTier& PainTierFor(double Pain) const
+		{
+			int32 i = PainTiers.Num() - 1;
+			while (i > 0 && Pain < PainTiers[i].At)
+			{
+				--i;
+			}
+			return PainTiers[i];
+		}
+
 		double WindowSec = 0;
 		double WindowTreatedFactor = 0;
+		double CprExtensionSec = 0;
 
 		double WoundTierMinDamage[NumWoundTiers] = {};
 
 		TMap<FName, TSet<FName>> BloodCompatibility; // patient type -> accepted bag types
 		double IncompatibleToxPer100Ml = 0;
+		double BloodBagMl = 0;
 	};
 
 	/** Wound data for one round type (impact_profiles.json). */

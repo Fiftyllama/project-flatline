@@ -1,0 +1,19 @@
+{
+  "_doc": "Timed care actions. tier: 1 everyone, 2 corpsman, 3 doctor. trained_seconds applies from tier 2. consumes: whether the item is used up. Durations are playtest values.",
+  "reach_cm": 220,
+  "move_tolerance_cm": 65,
+  "one_arm_multiplier": 1.5,
+  "actions": {
+    "pack":         {"name": "Pack wound",                "item": "packing",     "consumes": true,  "tier": 1, "seconds": 3.5,  "trained_seconds": 2.0},
+    "dress":        {"name": "Dress wound",               "item": "dressing",    "consumes": true,  "tier": 1, "seconds": 3.5,  "trained_seconds": 2.0},
+    "tourniquet":   {"name": "Apply tourniquet",          "item": "tourniquet",  "consumes": true,  "tier": 1, "seconds": 1.5,  "trained_seconds": 1.0},
+    "release":      {"name": "Remove tourniquet",         "item": "",            "consumes": false, "tier": 1, "seconds": 1.0,  "trained_seconds": 1.0},
+    "splint":       {"name": "Splint",                    "item": "splint",      "consumes": true,  "tier": 1, "seconds": 8.0,  "trained_seconds": 3.0},
+    "set_fracture": {"name": "Set fracture",              "item": "setting_kit", "consumes": false, "tier": 2, "seconds": 14.0, "trained_seconds": 14.0},
+    "check":        {"name": "Check pulse and breathing", "item": "",            "consumes": false, "tier": 1, "seconds": 3.0,  "trained_seconds": 1.5},
+    "scan":         {"name": "Scan",                      "item": "scanner",     "consumes": false, "tier": 2, "seconds": 1.0,  "trained_seconds": 1.0},
+    "cpr":          {"name": "CPR",                       "item": "",            "consumes": false, "tier": 1, "seconds": 6.0,  "trained_seconds": 4.0},
+    "defib":        {"name": "Defibrillate",              "item": "defib",       "consumes": true,  "tier": 2, "seconds": 5.0,  "trained_seconds": 5.0},
+    "transfuse":    {"name": "Transfuse",                 "item": "*blood",      "consumes": true,  "tier": 2, "seconds": 4.0,  "trained_seconds": 4.0}
+  }
+}

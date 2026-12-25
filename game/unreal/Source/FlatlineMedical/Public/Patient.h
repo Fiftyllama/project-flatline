@@ -60,13 +60,20 @@ namespace Flatline::Medical
 		/** Dresses the fastest-bleeding wound that can take a dressing, optionally in one region. */
 		bool DressWorst(TOptional<ERegion> Region = {});
 		void SetTourniquet(ERegion Limb, bool bApplied);
+		/** Stops fracture pain and further damage. The bone stays broken. */
+		bool Splint(ERegion Limb);
+		/** Mends the bone. Body damage to the limb remains. */
+		bool SetFracture(ERegion Limb);
 		void Transfuse(FName BagType, double Ml);
+		/** Extends the window once per arrest. Holding the window is bUnderActiveTreatment. */
+		bool Cpr();
 		/** Defib. Fails on an unviable body or a destroyed brain; no other organ blocks it. */
 		bool Revive();
 		void SetOrgan(EOrgan Organ, const FOrganState& NewState);
 
 		// Inputs owned by the adapter
 		bool bSprinting = false;
+		bool bMoving = false;
 		bool bUnderActiveTreatment = false;
 		double ExternalOxyPerSec = 0;
 
@@ -94,6 +101,10 @@ namespace Flatline::Medical
 		double GetRegionDamage(ERegion Region) const;
 		/** Part of the region's damage caused by a tourniquet left on too long. */
 		double GetTourniquetDamage(ERegion Region) const { return Regions[static_cast<int32>(Region)].TourniquetDamage; }
+		bool IsFractured(ERegion Region) const { return Regions[static_cast<int32>(Region)].bFractured; }
+		bool IsSplinted(ERegion Region) const { return Regions[static_cast<int32>(Region)].bSplinted; }
+		/** Felt pain, 0-100. */
+		double GetPain() const { return Pain; }
 		bool HasTourniquet(ERegion Region) const { return Regions[static_cast<int32>(Region)].bTourniquet; }
 		double GetLimbLoad(ERegion Region) const;
 		int32 GetFunctionalArms() const;
@@ -107,10 +118,17 @@ namespace Flatline::Medical
 			double TourniquetDamage = 0;
 			double TourniquetSec = 0;
 			bool bTourniquet = false;
+			double MendedAt = 0; // brute when the bone was last set; it takes that much again to break it
+			bool bFractured = false;
+			bool bSplinted = false;
 		};
 
 		void Step(double Dt);
 		void StepTourniquets(double Dt);
+		void StepFractures(double Dt);
+		void StepPain(double Dt);
+		void BreakIfOverloaded(ERegion Region);
+		double GetPainSource() const;
 		void StepOxygen(double Dt);
 		void StepToxin(double Dt);
 		void ArrestIfOxygenFailed();
@@ -126,6 +144,8 @@ namespace Flatline::Medical
 		double OxygenDamage = 0;
 		double Stamina = 100;
 		bool bExhausted = false;
+		double Pain = 0;
+		bool bCprUsed = false;
 		double WindowRemainingSec = 0;
 		TArray<FWound> Wounds;
 		FRegionState Regions[NumRegions];

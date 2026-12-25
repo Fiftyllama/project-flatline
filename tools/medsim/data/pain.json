@@ -1,0 +1,20 @@
+{
+  "_doc": "Pain is a percentage of the maximum (CM model, 7 tiers). It never affects consciousness or OXY. Tier effects: worst penalty wins against other sources. min_stance: 0 stand, 1 crouch, 2 prone.",
+  "per_brute": 1.0,
+  "per_burn": 1.2,
+  "per_toxin": 2.0,
+  "dressed_factor": 0.5,
+  "fracture": 25,
+  "splinted_factor": 0.3,
+  "rise_per_s": 60,
+  "fall_per_s": 4,
+  "tiers": [
+    {"name": "none",          "at": 0,  "speed": 1.0,  "handling": 1.0,  "shake_deg": 0.0,  "vignette": 0.0,  "min_stance": 0, "collapse": false},
+    {"name": "mild",          "at": 20, "speed": 0.97, "handling": 1.05, "shake_deg": 0.1,  "vignette": 0.15, "min_stance": 0, "collapse": false},
+    {"name": "discomforting", "at": 30, "speed": 0.92, "handling": 1.1,  "shake_deg": 0.2,  "vignette": 0.25, "min_stance": 0, "collapse": false},
+    {"name": "moderate",      "at": 40, "speed": 0.85, "handling": 1.2,  "shake_deg": 0.4,  "vignette": 0.4,  "min_stance": 0, "collapse": false},
+    {"name": "distressing",   "at": 60, "speed": 0.7,  "handling": 1.45, "shake_deg": 0.8,  "vignette": 0.6,  "min_stance": 0, "collapse": false},
+    {"name": "severe",        "at": 75, "speed": 0.5,  "handling": 1.8,  "shake_deg": 1.4,  "vignette": 0.8,  "min_stance": 1, "collapse": false},
+    {"name": "horrible",      "at": 85, "speed": 0.35, "handling": 2.5,  "shake_deg": 2.0,  "vignette": 1.0,  "min_stance": 2, "collapse": true}
+  ]
+}

@@ -38,6 +38,7 @@ namespace Flatline::Medical
 	void FPatient::Step(double Dt)
 	{
 		StepTourniquets(Dt);
+		StepFractures(Dt);
 		BloodMl = FMath::Max(0.0, BloodMl - GetBleedMlMin() * Dt / 60.0);
 		StepOxygen(Dt);
 
@@ -54,6 +55,52 @@ namespace Flatline::Medical
 			}
 		}
 		ArrestIfOxygenFailed();
+		StepPain(Dt);
+	}
+
+	void FPatient::StepFractures(double Dt)
+	{
+		for (const ERegion Leg : { ERegion::LegL, ERegion::LegR })
+		{
+			FRegionState& Region = Regions[static_cast<int32>(Leg)];
+			if (bMoving && IsConscious() && Region.bFractured && !Region.bSplinted)
+			{
+				Region.Brute = FMath::Max(Region.Brute, FMath::Min(MaxChannel, Region.Brute + Config->FractureWalkDamagePerSec * Dt));
+			}
+		}
+	}
+
+	double FPatient::GetPainSource() const
+	{
+		// Treated wounds hurt less: a region's pain falls with the share of its wound damage that is dressed.
+		double Total = Toxin * Config->PainPerToxin;
+		for (int32 i = 0; i < NumRegions; ++i)
+		{
+			const FRegionState& Region = Regions[i];
+			double Dressed = 0;
+			double All = 0;
+			for (const FWound& Wound : Wounds)
+			{
+				if (static_cast<int32>(Wound.Region) == i)
+				{
+					All += Wound.Damage;
+					Dressed += Wound.bDressed ? Wound.Damage : 0;
+				}
+			}
+			const double Relief = All > 0 ? FMath::Lerp(1.0, Config->PainDressedFactor, Dressed / All) : 1.0;
+			Total += (Region.Brute * Config->PainPerBrute + Region.Burn * Config->PainPerBurn) * Relief;
+			if (Region.bFractured)
+			{
+				Total += Config->PainFracture * (Region.bSplinted ? Config->PainSplintedFactor : 1.0);
+			}
+		}
+		return FMath::Min(Total, 100.0);
+	}
+
+	void FPatient::StepPain(double Dt)
+	{
+		const double Source = GetPainSource();
+		Pain = Source > Pain ? FMath::Min(Source, Pain + Config->PainRisePerSec * Dt) : FMath::Max(Source, Pain - Config->PainFallPerSec * Dt);
 	}
 
 	void FPatient::StepTourniquets(double Dt)
@@ -133,6 +180,8 @@ namespace Flatline::Medical
 		FRegionState& Region = Regions[static_cast<int32>(Hit.Region)];
 		(Hit.Type == EDamageType::Brute ? Region.Brute : Region.Burn) += Hit.Damage;
 
+		BreakIfOverloaded(Hit.Region);
+
 		FWound& Wound = Wounds.AddDefaulted_GetRef();
 		Wound.Region = Hit.Region;
 		Wound.Type = Hit.Type;
@@ -168,6 +217,17 @@ namespace Flatline::Medical
 		if (Hit.Profile && Hit.Profile->bCritical && Organ == EOrgan::Heart)
 		{
 			Arrest();
+		}
+	}
+
+	void FPatient::BreakIfOverloaded(ERegion Limb)
+	{
+		// Deterministic, so a broken bone always has a cause the player can point at.
+		FRegionState& Region = Regions[static_cast<int32>(Limb)];
+		if (IsLimb(Limb) && !Region.bFractured && Region.Brute - Region.MendedAt >= Config->FractureBrute)
+		{
+			Region.bFractured = true;
+			Region.bSplinted = false;
 		}
 	}
 
@@ -209,6 +269,7 @@ namespace Flatline::Medical
 		{
 			Vital = EVitalState::Arrest;
 			WindowRemainingSec = Config->WindowSec;
+			bCprUsed = false;
 		}
 	}
 
@@ -279,6 +340,40 @@ namespace Flatline::Medical
 			Region.bTourniquet = bApplied;
 			Region.TourniquetSec = 0;
 		}
+	}
+
+	bool FPatient::Splint(ERegion Limb)
+	{
+		FRegionState& Region = Regions[static_cast<int32>(Limb)];
+		if (!Region.bFractured || Region.bSplinted)
+		{
+			return false;
+		}
+		Region.bSplinted = true;
+		return true;
+	}
+
+	bool FPatient::SetFracture(ERegion Limb)
+	{
+		FRegionState& Region = Regions[static_cast<int32>(Limb)];
+		if (!Region.bFractured)
+		{
+			return false;
+		}
+		Region.bFractured = Region.bSplinted = false;
+		Region.MendedAt = Region.Brute;
+		return true;
+	}
+
+	bool FPatient::Cpr()
+	{
+		if (Vital != EVitalState::Arrest || bCprUsed)
+		{
+			return false;
+		}
+		bCprUsed = true;
+		WindowRemainingSec += Config->CprExtensionSec;
+		return true;
 	}
 
 	void FPatient::Transfuse(FName BagType, double Ml)

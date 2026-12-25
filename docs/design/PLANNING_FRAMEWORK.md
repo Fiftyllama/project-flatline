@@ -205,7 +205,8 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 ## 12. Immediate next actions
 1. ~~Install Visual Studio 2022.~~ Done.
 2. ~~Create the UE 5.8.4 C++ project in `game/unreal`.~~ Done.
-3. ~~Medical core module + port the physiology test assertions.~~ Done: blood, wounds, OXY, toxin, organs, revival. Not yet in the core: pain, fractures/splints, CM metabolism, surgery.
-4. U1 (in progress): movement, four greybox weapons, anatomical hits, lag compensation and wound replication run on a training range. **Awaiting a feel playtest against Salt Cut.** Not yet: SteamOS run, packaged build.
+3. ~~Medical core module + port the physiology test assertions.~~ Done: blood, wounds, OXY, toxin, organs, revival. Pain, fractures and splints added in U2. Not yet in the core: CM metabolism/painkillers, surgery.
+4. U1: movement, four greybox weapons, anatomical hits, lag compensation and wound replication run on a training range. Accepted by the designer "for now" (2026-12-26). Still open: SteamOS run, packaged build.
+5. U2 (in progress), slice 1 done: grid pack and dropped items, medical menu with three reading layers, timed and interruptible care, fractures and splints, pain tiers, CPR/defib/transfusion, drag and carry. Remaining: painkillers and chemistry, hospital surgery and organs, body machine and brain recovery, stretchers, spectating while unconscious.
 6. Draft the wound type matrix (§5.5).
-5. ~~Merge reviewed docs to `main`.~~ Done.
+7. ~~Merge reviewed docs to `main`.~~ Done.

@@ -1,25 +1,608 @@
 #include "FlatlineHUD.h"
 
+#include "CareComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/Texture2D.h"
+#include "EngineUtils.h"
 #include "FlatlineCharacter.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "HaulComponent.h"
 #include "MedicalComponent.h"
+#include "MedicalTables.h"
+#include "PackComponent.h"
 #include "WeaponComponent.h"
+
+using namespace Flatline;
+using namespace Flatline::Medical;
+
+namespace
+{
+	const FLinearColor Pale(0.86f, 0.84f, 0.76f);
+	const FLinearColor Teal(0.25f, 0.8f, 0.65f);
+	const FLinearColor Amber(0.95f, 0.65f, 0.25f);
+	const FLinearColor Red(0.35f, 0.03f, 0.025f);
+	const TCHAR* RegionNames[] = { TEXT("Head"), TEXT("Chest"), TEXT("Groin"), TEXT("Left arm"), TEXT("Right arm"), TEXT("Left leg"), TEXT("Right leg") };
+	const TCHAR* OrganNames[] = { TEXT("brain"), TEXT("heart"), TEXT("left lung"), TEXT("right lung"), TEXT("liver"), TEXT("eyes"), TEXT("ears") };
+	const Content::FItemSpec& ItemSpec(FName Item) { return Content::GetMedicalTables()->Items.FindChecked(Item); }
+}
+
+// ---- Menu input ----
+
+void AFlatlineHUD::OpenPage(EPage NewPage)
+{
+	Page = NewPage;
+	Focus = 0;
+	Held = INDEX_NONE;
+	bAccept = bClick = false;
+	APlayerController* Player = GetOwningPlayerController();
+	Player->SetShowMouseCursor(Page != EPage::None);
+	if (Page == EPage::None)
+	{
+		Player->SetInputMode(FInputModeGameOnly());
+	}
+	else
+	{
+		FInputModeGameAndUI Mode;
+		Mode.SetHideCursorDuringCapture(false);
+		Player->SetInputMode(Mode);
+	}
+}
+
+void AFlatlineHUD::OpenMedical()
+{
+	AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn());
+	if (Me && Me->GetMedical()->IsConscious())
+	{
+		AFlatlineCharacter* Patient = Me->GetCare()->FindPatient();
+		Me->GetWeapon()->SetTrigger(false);
+		Me->GetCare()->ServerExamine(Patient ? Patient : Me);
+		Region = 255;
+		FirstWound = 0;
+		Opened = GetWorld()->GetTimeSeconds();
+		OpenPage(EPage::Medical);
+	}
+}
+
+void AFlatlineHUD::OpenPack()
+{
+	AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn());
+	if (Me && Me->GetMedical()->IsConscious())
+	{
+		Me->GetWeapon()->SetTrigger(false);
+		OpenPage(EPage::Pack);
+	}
+}
+
+void AFlatlineHUD::Close()
+{
+	if (AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn()); Me && Page == EPage::Medical)
+	{
+		Me->GetCare()->ServerCancel();
+		Me->GetCare()->ServerExamine(nullptr);
+	}
+	OpenPage(EPage::None);
+}
+
+void AFlatlineHUD::MedicalButton()
+{
+	const APlayerController* Player = GetOwningPlayerController();
+	if (Player->IsInputKeyDown(EKeys::Gamepad_DPad_Down))
+	{
+		Navigate(0, 1);
+	}
+	else if (Page == EPage::Medical)
+	{
+		Close();
+	}
+	else
+	{
+		OpenMedical();
+	}
+}
+
+void AFlatlineHUD::PackButton()
+{
+	const bool bWasPack = Page == EPage::Pack;
+	Close();
+	if (!bWasPack)
+	{
+		OpenPack();
+	}
+}
+
+void AFlatlineHUD::Turn()
+{
+	if (Held != INDEX_NONE)
+	{
+		bHeldTurned = !bHeldTurned;
+	}
+}
+
+void AFlatlineHUD::Navigate(int32 X, int32 Y)
+{
+	bPad = true;
+	if (!LastRects.IsValidIndex(Focus))
+	{
+		Focus = 0;
+		return;
+	}
+	// Nearest button in that direction, preferring ones straight ahead.
+	const FVector2D From = LastRects[Focus].GetCenter();
+	const FVector2D Way(X, Y);
+	double Best = TNumericLimits<double>::Max();
+	int32 Next = Focus;
+	for (int32 i = 0; i < LastRects.Num(); ++i)
+	{
+		const FVector2D To = LastRects[i].GetCenter() - From;
+		const double Ahead = FVector2D::DotProduct(To, Way);
+		const double Aside = FMath::Abs(FVector2D::CrossProduct(To, Way));
+		if (i != Focus && Ahead > 4 && Ahead + 2.5 * Aside < Best)
+		{
+			Best = Ahead + 2.5 * Aside;
+			Next = i;
+		}
+	}
+	Focus = Next;
+}
+
+// ---- Drawing helpers ----
+
+FVector2D AFlatlineHUD::ToScreen(float X, float Y) const
+{
+	return FVector2D((Canvas->SizeX - 1280 * Unit) / 2 + X * Unit, (Canvas->SizeY - 720 * Unit) / 2 + Y * Unit);
+}
+
+void AFlatlineHUD::Panel(float X, float Y, float Width, float Height, FLinearColor Color)
+{
+	const FVector2D At = ToScreen(X, Y);
+	DrawRect(Color, At.X, At.Y, Width * Unit, Height * Unit);
+}
+
+void AFlatlineHUD::Text(float X, float Y, const FString& Line, FLinearColor Color, float TextScale)
+{
+	const FVector2D At = ToScreen(X, Y);
+	DrawText(Line, Color, At.X, At.Y, GEngine->GetMediumFont(), Unit * TextScale);
+}
+
+bool AFlatlineHUD::Button(float X, float Y, float Width, float Height, const FString& Label, bool bEnabled, FLinearColor Fill, float TextScale)
+{
+	const FVector2D At = ToScreen(X, Y);
+	const FBox2D Rect(At, At + FVector2D(Width, Height) * Unit);
+	bool bLit = false;
+	if (bEnabled)
+	{
+		const int32 Index = Rects.Add(Rect);
+		if (!bPad && Rect.IsInside(Mouse))
+		{
+			Focus = Index;
+		}
+		bLit = bPad ? Focus == Index : Rect.IsInside(Mouse);
+	}
+	if (bLit)
+	{
+		Panel(X - 2, Y - 2, Width + 4, Height + 4, Teal);
+	}
+	Panel(X, Y, Width, Height, bEnabled ? Fill : Fill * FLinearColor(0.5f, 0.5f, 0.5f, 1));
+	float TextWidth = 0, TextHeight = 0;
+	GetTextSize(Label, TextWidth, TextHeight, GEngine->GetMediumFont(), Unit * TextScale);
+	DrawText(Label, bEnabled ? Pale : Pale * 0.45f, At.X + (Width * Unit - TextWidth) / 2, At.Y + (Height * Unit - TextHeight) / 2, GEngine->GetMediumFont(), Unit * TextScale);
+	return bLit && (bAccept || (bClick && !bPad));
+}
+
+// ---- Frame ----
 
 void AFlatlineHUD::DrawHUD()
 {
 	Super::DrawHUD();
-	const AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn());
+	AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn());
 	if (!Me)
 	{
 		return;
 	}
+	Unit = FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 720.f);
+	DrawPain(*Me);
+	DrawOverlay(*Me);
+	if (Page == EPage::None)
+	{
+		return;
+	}
+	if (!Me->GetMedical()->IsConscious())
+	{
+		Close();
+		return;
+	}
+	float X = 0, Y = 0;
+	if (GetOwningPlayerController()->GetMousePosition(X, Y))
+	{
+		const FVector2D Now(X, Y);
+		bPad &= Now.Equals(Mouse, 1); // moving the mouse takes over again
+		Mouse = Now;
+	}
+	if (bClick)
+	{
+		bPad = false;
+	}
+	Rects.Reset();
+	Panel(-2000, -1000, 6000, 3000, FLinearColor(0, 0, 0, 0.45f));
+	if (Page == EPage::Medical)
+	{
+		DrawMedical(*Me);
+	}
+	else
+	{
+		DrawPack(*Me);
+	}
+	LastRects = Rects;
+	Focus = FMath::Clamp(Focus, 0, FMath::Max(0, Rects.Num() - 1));
+	bAccept = bClick = false;
+}
+
+void AFlatlineHUD::DrawPain(const AFlatlineCharacter& Me)
+{
+	// Pain's own signal: red edges that close in and pulse. Blood loss dims the whole picture instead.
+	const float Strength = Me.GetMedical()->IsConscious() ? Me.GetMedical()->GetVitals().GetPainTier().Vignette : 0;
+	if (Strength <= 0)
+	{
+		return;
+	}
+	const float Pulse = 0.8f + 0.2f * FMath::Sin(GetWorld()->GetTimeSeconds() * (3 + 4 * Strength));
+	if (!PainEdge)
+	{
+		constexpr int32 Size = 256;
+		TArray<FColor> Pixels;
+		Pixels.Reserve(Size * Size);
+		for (int32 i = 0; i < Size * Size; ++i)
+		{
+			const FVector2D At((i % Size + 0.5) / Size * 2 - 1, (i / Size + 0.5) / Size * 2 - 1);
+			const double Distance = FMath::Pow(FMath::Pow(FMath::Abs(At.X), 4) + FMath::Pow(FMath::Abs(At.Y), 4), 0.25); // a rounded rectangle
+			Pixels.Add(FColor(255, 255, 255, FMath::RoundToInt(255 * FMath::SmoothStep(0.45, 1.1, Distance))));
+		}
+		PainEdge = UTexture2D::CreateTransient(Size, Size, PF_B8G8R8A8, NAME_None, MakeArrayView(reinterpret_cast<const uint8*>(Pixels.GetData()), Pixels.Num() * sizeof(FColor)));
+		PainEdge->AddressX = PainEdge->AddressY = TA_Clamp;
+		PainEdge->UpdateResource();
+	}
+	// Mild pain draws it larger than the screen, so only the faint inner part shows; worse pain closes it in.
+	const float Grow = 0.5f * (1 - Strength * Pulse);
+	DrawTexture(PainEdge, -Grow * Canvas->SizeX / 2, -Grow * Canvas->SizeY / 2, Canvas->SizeX * (1 + Grow), Canvas->SizeY * (1 + Grow), 0, 0, 1, 1,
+		FLinearColor(0.35f, 0, 0, 0.35f + 0.6f * Strength), BLEND_Translucent);
+}
+
+void AFlatlineHUD::DrawTabs()
+{
+	Panel(120, 60, 1040, 600, FLinearColor(0.012f, 0.02f, 0.025f, 0.96f));
+	if (Button(900, 76, 110, 34, Page == EPage::Medical ? TEXT("Pack  I") : TEXT("Medical  M")))
+	{
+		const bool bToPack = Page == EPage::Medical;
+		Close();
+		bToPack ? OpenPack() : OpenMedical();
+	}
+	if (Button(1020, 76, 120, 34, TEXT("Close")))
+	{
+		Close();
+	}
+}
+
+void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
+{
+	using EAction = Content::ECareAction;
+	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+	UCareComponent& Care = *Me.GetCare();
+	const FExamReport& Exam = Care.GetExam();
+	AFlatlineCharacter* Patient = Exam.Patient;
+	DrawTabs();
+	if (Page != EPage::Medical)
+	{
+		return;
+	}
+	if (!Patient)
+	{
+		Text(150, 80, TEXT("Examining..."));
+		if (GetWorld()->GetTimeSeconds() > Opened + 1.5)
+		{
+			Close(); // the patient is out of reach
+		}
+		return;
+	}
+	const bool bSelf = Patient == &Me;
+	Text(150, 78, bSelf ? TEXT("Checking yourself") : TEXT("Examining casualty"), Pale, 1.4f);
+	const TCHAR* Pulse[] = { TEXT("pulse not checked"), TEXT("has a pulse, breathing"), TEXT("NO PULSE, not breathing") };
+	Text(150, 108, bSelf ? FString() : FString::Printf(TEXT("%s  /  %s"), Exam.bResponsive ? TEXT("Responsive") : TEXT("Unresponsive"), Pulse[FMath::Min<int32>(Exam.Pulse, 2)]), Exam.Pulse == 2 ? Amber : Teal);
+
+	// Body, seen from the front: the patient's right is on the viewer's left.
+	struct FPlace { ERegion Region; float X, Y, W, H; };
+	const FPlace Places[] = { { ERegion::Head, 236, 150, 68, 62 }, { ERegion::ArmR, 150, 218, 54, 170 }, { ERegion::Chest, 210, 218, 120, 104 }, { ERegion::ArmL, 336, 218, 54, 170 },
+		{ ERegion::Groin, 210, 328, 120, 54 }, { ERegion::LegR, 206, 388, 60, 160 }, { ERegion::LegL, 274, 388, 60, 160 } };
+	uint8 Open = 0, Treated = 0;
+	for (const FExamWound& Wound : Exam.Wounds)
+	{
+		(Wound.bDressed ? Treated : Open) |= 1 << Wound.Region;
+	}
+	Open &= ~Exam.Tourniquet;
+	for (const FPlace& Place : Places)
+	{
+		const uint8 Index = static_cast<uint8>(Place.Region);
+		const uint8 Bit = 1 << Index;
+		const FLinearColor Fill = Open & Bit ? Red : (Exam.Fractured & ~Exam.Splinted) & Bit ? FLinearColor(0.3f, 0.15f, 0.02f) : (Treated | Exam.Splinted | Exam.Tourniquet) & Bit ? FLinearColor(0.16f, 0.15f, 0.1f) : FLinearColor(0.045f, 0.075f, 0.09f);
+		if (Button(Place.X, Place.Y, Place.W, Place.H, Region == Index ? TEXT("[ ]") : FString(), true, Fill))
+		{
+			Region = Region == Index ? 255 : Index;
+			FirstWound = 0;
+		}
+	}
+	if (Button(180, 566, 180, 34, TEXT("Whole body"), Region != 255))
+	{
+		Region = 255;
+		FirstWound = 0;
+	}
+
+	const bool bBusy = Care.IsBusy();
+	auto Offer = [&](float X, float Y, float Width, EAction Action, uint8 Arg, const FString& Label, FName Item = NAME_None)
+	{
+		const Content::FCareSpec& Spec = Tables.Care[static_cast<int32>(Action)];
+		if (Item.IsNone())
+		{
+			Item = Spec.Item;
+		}
+		const int32 Stock = Item.IsNone() ? 1 : Me.GetPack()->Count(Item);
+		const FString Shown = !Item.IsNone() && Spec.bConsumes ? FString::Printf(TEXT("%s  x%d"), *Label, Stock) : Label;
+		if (Button(X, Y, Width, 32, Shown, !bBusy && Stock > 0))
+		{
+			Care.ServerStart(Patient, static_cast<uint8>(Action), Arg, Item);
+		}
+	};
+
+	// Injuries, each with the next step it needs.
+	float Y = 150;
+	Text(430, Y - 24, Region == 255 ? TEXT("Injuries") : RegionNames[Region], Teal);
+	TArray<TFunction<void(float)>> Lines;
+	for (uint8 i = 0; i < NumRegions; ++i)
+	{
+		const uint8 Bit = 1 << i;
+		if (Region != 255 && Region != i)
+		{
+			continue;
+		}
+		if (Exam.Fractured & Bit)
+		{
+			Lines.Add([&, i, Bit](float At)
+			{
+				const bool bSplinted = (Exam.Splinted & Bit) != 0;
+				Text(430, At + 7, FString::Printf(TEXT("%s: broken%s"), RegionNames[i], bSplinted ? TEXT(", splinted") : TEXT("")), bSplinted ? Pale : Amber);
+				if (!bSplinted) Offer(740, At, 170, EAction::Splint, i, TEXT("Splint"));
+				if (Me.GetPack()->GetTier() >= Tables.Care[static_cast<int32>(EAction::SetFracture)].Tier) Offer(920, At, 190, EAction::SetFracture, i, TEXT("Set bone"));
+			});
+		}
+		if (Exam.Tourniquet & Bit)
+		{
+			Lines.Add([&, i](float At)
+			{
+				Text(430, At + 7, FString::Printf(TEXT("%s: tourniquet on"), RegionNames[i]), Pale);
+				Offer(740, At, 170, EAction::Release, i, TEXT("Remove"));
+			});
+		}
+	}
+	for (int32 i = 0; i < Exam.Wounds.Num(); ++i)
+	{
+		const FExamWound& Wound = Exam.Wounds[i];
+		if (Region != 255 && Region != Wound.Region)
+		{
+			continue;
+		}
+		Lines.Add([&, i](float At)
+		{
+			const bool bPackFirst = Wound.bDeep && !Wound.bPacked;
+			const TCHAR* Kind = Wound.bBurn ? TEXT("burn") : Wound.bDeep ? TEXT("deep wound") : TEXT("wound");
+			Text(430, At + 7, FString::Printf(TEXT("%s: %s%s"), RegionNames[Wound.Region], Kind, Wound.bDressed ? TEXT(", dressed") : Wound.bPacked ? TEXT(", packed") : TEXT("")), Wound.bDressed ? Pale * 0.7f : Amber);
+			if (!Wound.bDressed)
+			{
+				Offer(740, At, 170, bPackFirst ? EAction::Pack : EAction::Dress, i, bPackFirst ? TEXT("Pack") : TEXT("Dress"));
+				const bool bLimb = Wound.Region >= static_cast<uint8>(ERegion::ArmL);
+				if (bLimb && !(Exam.Tourniquet & (1 << Wound.Region))) Offer(920, At, 190, EAction::Tourniquet, Wound.Region, TEXT("Tourniquet"));
+			}
+		});
+	}
+	constexpr int32 PerPage = 7;
+	FirstWound = Lines.IsValidIndex(FirstWound) ? FirstWound : 0;
+	for (int32 i = FirstWound; i < FMath::Min(Lines.Num(), FirstWound + PerPage); ++i, Y += 38)
+	{
+		Lines[i](Y);
+	}
+	if (Lines.IsEmpty())
+	{
+		Text(430, Y + 7, TEXT("Nothing visible"));
+	}
+	if (Lines.Num() > PerPage && Button(430, 420, 230, 30, FString::Printf(TEXT("More  (%d-%d of %d)"), FirstWound + 1, FMath::Min(Lines.Num(), FirstWound + PerPage), Lines.Num())))
+	{
+		FirstWound = FirstWound + PerPage < Lines.Num() ? FirstWound + PerPage : 0;
+	}
+
+	// Whole-patient care
+	float X = 430;
+	if (!bSelf)
+	{
+		Offer(X, 462, 130, EAction::Check, 0, TEXT("Check pulse"));
+		X += 138;
+	}
+	if (Me.GetPack()->GetTier() >= 2)
+	{
+		Offer(X, 462, 90, EAction::Scan, 0, TEXT("Scan"));
+		X += 98;
+	}
+	if (!Exam.bResponsive)
+	{
+		Offer(X, 462, 80, EAction::Cpr, 0, TEXT("CPR"));
+		X += 88;
+		if (Me.GetPack()->GetTier() >= 2)
+		{
+			Offer(X, 462, 120, EAction::Defib, 0, TEXT("Defib"));
+			X += 128;
+		}
+	}
+	if (Me.GetPack()->GetTier() >= 2)
+	{
+		for (const auto& Item : Tables.Items)
+		{
+			if (!Item.Value.BloodType.IsNone() && Me.GetPack()->Count(Item.Key) > 0)
+			{
+				Offer(X, 462, 130, EAction::Transfuse, 0, Item.Value.Name, Item.Key);
+				X += 138;
+			}
+		}
+	}
+	if (!bSelf && Patient->GetMedical()->IsHelpless())
+	{
+		if (Button(150, 612, 110, 32, TEXT("Drag  G"), !bBusy)) { Close(); Me.GetHaul()->ServerHaul(Patient, EHaul::Drag); return; }
+		if (Button(270, 612, 110, 32, TEXT("Carry  H"), !bBusy)) { Close(); Me.GetHaul()->ServerHaul(Patient, EHaul::Carry); return; }
+	}
+
+	if (Exam.bScanned)
+	{
+		FString Organs;
+		for (int32 i = 0; i < Exam.OrganDamage.Num(); ++i)
+		{
+			if (Exam.OrganDamage[i] > 0)
+			{
+				Organs += FString::Printf(TEXT("%s%s %s"), Organs.IsEmpty() ? TEXT("") : TEXT(", "), OrganNames[i], Exam.OrgansLost & (1 << i) ? TEXT("DESTROYED") : *FString::Printf(TEXT("%d%%"), Exam.OrganDamage[i]));
+			}
+		}
+		Text(430, 506, FString::Printf(TEXT("Scan:  blood %s  %d ml, losing %d ml/min   OXY %d   toxin %d%s"), *Exam.BloodType.ToString(), Exam.BloodMl, Exam.BleedMlMin, Exam.Oxygen, Exam.Toxin,
+			Exam.WindowSec ? *FString::Printf(TEXT("   window %d:%02d"), Exam.WindowSec / 60, Exam.WindowSec % 60) : TEXT("")), Teal, 0.9f);
+		Text(430, 528, TEXT("Organ damage:  ") + (Organs.IsEmpty() ? TEXT("none") : Organs), Teal, 0.9f);
+	}
+	if (bBusy)
+	{
+		Panel(430, 570, 680, 12, FLinearColor(0.05f, 0.08f, 0.09f));
+		Panel(430, 570, 680 * Care.GetProgress(), 12, Teal);
+		Text(430, 590, FString::Printf(TEXT("%s   %.1f s   -   keep still"), *Tables.Care[Care.GetJob().Action].Name, Care.GetJob().Seconds * (1 - Care.GetProgress())));
+		if (Button(980, 612, 130, 32, TEXT("Stop")))
+		{
+			Care.ServerCancel();
+		}
+	}
+	else
+	{
+		Text(430, 575, Care.GetNote(), Pale);
+	}
+}
+
+void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
+{
+	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+	UPackComponent& Pack = *Me.GetPack();
+	const TArray<FPackItem>& Items = Pack.GetItems();
+	DrawTabs();
+	if (Page != EPage::Pack)
+	{
+		return;
+	}
+	Text(150, 78, FString::Printf(TEXT("Pack - %s"), *Tables.Roles[Pack.GetRole()].Name), Pale, 1.4f);
+	constexpr float Cell = 82, Left = 150, Top = 130;
+	if (!Items.IsValidIndex(Held))
+	{
+		Held = INDEX_NONE;
+	}
+	for (int32 i = 0; i < Items.Num(); ++i)
+	{
+		const FIntRect Area = Items[i].GetArea();
+		const FLinearColor Fill = i == Held ? FLinearColor(0.1f, 0.2f, 0.17f) : FLinearColor(0.07f, 0.115f, 0.135f);
+		Panel(Left + Area.Min.X * Cell + 3, Top + Area.Min.Y * Cell + 3, Area.Width() * Cell - 6, Area.Height() * Cell - 6, Fill);
+	}
+	for (int32 Index = 0; Index < Tables.PackGrid.X * Tables.PackGrid.Y; ++Index)
+	{
+		const FIntPoint At(Index % Tables.PackGrid.X, Index / Tables.PackGrid.X);
+		const int32 Here = FPackGrid::At(Items, At);
+		FLinearColor Fill(0.03f, 0.05f, 0.06f, Here == INDEX_NONE ? 1.f : 0.f);
+		if (Held != INDEX_NONE)
+		{
+			FPackItem Moved = Items[Held];
+			Moved.X = At.X;
+			Moved.Y = At.Y;
+			Moved.bTurned = bHeldTurned;
+			if (FPackGrid::Fits(Items, Moved, Held))
+			{
+				Fill = FLinearColor(0.06f, 0.2f, 0.15f, 0.6f); // the item's top left corner can go here
+			}
+		}
+		if (Button(Left + At.X * Cell + 4, Top + At.Y * Cell + 4, Cell - 8, Cell - 8, FString(), true, Fill))
+		{
+			if (Held == INDEX_NONE)
+			{
+				Held = Here;
+				bHeldTurned = Here != INDEX_NONE && Items[Here].bTurned;
+			}
+			else
+			{
+				Pack.ServerMove(Held, At.X, At.Y, bHeldTurned);
+				Held = INDEX_NONE;
+			}
+		}
+	}
+	for (const FPackItem& Item : Items)
+	{
+		const FIntRect Area = Item.GetArea();
+		const Content::FItemSpec& Spec = ItemSpec(Item.Item);
+		Text(Left + Area.Min.X * Cell + 9, Top + Area.Min.Y * Cell + 9, Spec.Name, Pale, 0.72f);
+		if (Spec.Stack > 1)
+		{
+			Text(Left + Area.Min.X * Cell + 9, Top + Area.Max.Y * Cell - 28, FString::Printf(TEXT("x%d"), Item.Count), Teal, 0.9f);
+		}
+	}
+	if (Held != INDEX_NONE)
+	{
+		if (Button(150, 472, 150, 34, TEXT("Drop")))
+		{
+			Pack.ServerDrop(Held);
+			Held = INDEX_NONE;
+		}
+		if (Button(310, 472, 150, 34, TEXT("Turn")))
+		{
+			Turn();
+		}
+		if (Button(470, 472, 150, 34, TEXT("Put back")))
+		{
+			Held = INDEX_NONE;
+		}
+	}
+	else
+	{
+		Text(150, 480, TEXT("Select an item to move, turn or drop it"), Pale * 0.7f, 0.9f);
+	}
+
+	Text(700, 126, TEXT("On the ground"), Teal);
+	float Y = 150;
+	const TArray<AItemPickup*> Ground = Pack.GetReachablePickups();
+	for (int32 i = 0; i < FMath::Min(Ground.Num(), 7); ++i, Y += 38)
+	{
+		if (Button(700, Y, 330, 32, FString::Printf(TEXT("Take  %s  x%d"), *ItemSpec(Ground[i]->Stack.Item).Name, Ground[i]->Stack.Count)))
+		{
+			Pack.ServerPickUp(Ground[i]);
+		}
+	}
+	if (Ground.IsEmpty())
+	{
+		Text(700, Y + 6, TEXT("Nothing in reach"), Pale * 0.7f, 0.9f);
+	}
+#if !UE_BUILD_SHIPPING
+	Text(150, 548, TEXT("Training range: change role (replaces your pack)"), Pale * 0.7f, 0.9f);
+	for (int32 i = 0; i < Tables.Roles.Num(); ++i)
+	{
+		if (Button(150 + i * 170, 574, 160, 34, Tables.Roles[i].Name, i != Pack.GetRole()))
+		{
+			Pack.ServerChooseRole(i);
+		}
+	}
+#endif
+}
+
+void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
+{
+	const AFlatlineCharacter* Me = &Character;
 	const float S = Canvas->SizeY / 720.f;
 	UFont* Font = GEngine->GetMediumFont();
 	const UMedicalComponent* Medical = Me->GetMedical();
 	const UWeaponComponent* Weapon = Me->GetWeapon();
-	const FLinearColor Pale(0.86f, 0.84f, 0.76f);
 
 	if (!Medical->IsConscious())
 	{
@@ -43,6 +626,17 @@ void AFlatlineHUD::DrawHUD()
 		const FWeaponFeed& Feed = Weapon->GetFeed();
 		const TCHAR* Chamber = Weapon->IsReloading() ? TEXT("reloading") : Feed.bChambered ? TEXT("+1") : Feed.Rounds ? TEXT("EMPTY - F to chamber") : TEXT("EMPTY - R to reload");
 		DrawText(FString::Printf(TEXT("%s   %s   Mag %d / Spare %d"), *Weapon->GetSpec().Name, Chamber, Feed.Rounds, Feed.Spare), Pale, 24 * S, Canvas->SizeY - 40 * S, Font, S);
+		// Being treated is something you feel, whoever is doing it.
+		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+		{
+			if (*It != Me && It->GetCare()->GetJob().Patient == Me)
+			{
+				DrawText(FString::Printf(TEXT("Someone is treating you: %s"), *Content::GetMedicalTables()->Care[It->GetCare()->GetJob().Action].Name), Teal, 24 * S, Canvas->SizeY - 88 * S, Font, S);
+			}
+		}
+		const FString Hint = Me->GetHaul()->IsHauling() ? TEXT("G  let go") : Me->GetHaul()->GetBearer() ? TEXT("You are being moved") : !IsMenuOpen() && Me->GetCare()->FindPatient()
+			? (Me->GetCare()->FindPatient()->GetMedical()->IsHelpless() ? TEXT("M  examine     G  drag     H  carry") : TEXT("M  examine")) : TEXT("");
+		DrawText(Hint, Pale, Canvas->SizeX * 0.5f - 90 * S, Canvas->SizeY * 0.72f, Font, S);
 		if (Me->GetFlatlineMovement()->IsStandBlocked())
 		{
 			DrawText(TEXT("No room to stand"), Pale, 24 * S, Canvas->SizeY - 64 * S, Font, S);
@@ -53,8 +647,8 @@ void AFlatlineHUD::DrawHUD()
 	{
 		static const TCHAR* Conditions[] = { TEXT("healthy"), TEXT("impaired"), TEXT("delirious"), TEXT("unconscious"), TEXT("arrest"), TEXT("unviable body") };
 		const FOwnVitals& V = Medical->GetVitals();
-		DrawText(FString::Printf(TEXT("[dev] %s\nblood %d ml, losing %d ml/min\nOXY %d   stamina %d   arms %d   leg damage %d%%\nrevival window %d s\nspeed %.0f cm/s   ping %.0f ms"),
-			Conditions[FMath::Min<int32>(V.Condition, UE_ARRAY_COUNT(Conditions) - 1)], V.BloodMl, V.BleedMlMin, V.Oxygen, V.Stamina, V.Arms, V.LegLoad, V.WindowSec,
+		DrawText(FString::Printf(TEXT("[dev] %s\nblood %d ml, losing %d ml/min\nOXY %d   stamina %d   arms %d   leg damage %d%%   pain %d (%s)\nrevival window %d s\nspeed %.0f cm/s   ping %.0f ms"),
+			Conditions[FMath::Min<int32>(V.Condition, UE_ARRAY_COUNT(Conditions) - 1)], V.BloodMl, V.BleedMlMin, V.Oxygen, V.Stamina, V.Arms, V.LegLoad, V.Pain, *V.GetPainTier().Name, V.WindowSec,
 			Me->GetVelocity().Size2D(), Me->GetPlayerState() ? Me->GetPlayerState()->GetPingInMilliseconds() : 0.f), Pale, 24 * S, 24 * S, Font, S);
 	}
 }

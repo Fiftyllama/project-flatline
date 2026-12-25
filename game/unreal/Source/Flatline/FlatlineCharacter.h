@@ -8,10 +8,13 @@
 #include "FlatlineCharacter.generated.h"
 
 class UCameraComponent;
+class UCareComponent;
+class UHaulComponent;
 class UInputAction;
 class UInputMappingContext;
 class UMaterialInstanceDynamic;
 class UMedicalComponent;
+class UPackComponent;
 class UStaticMeshComponent;
 class UWeaponComponent;
 struct FInputActionValue;
@@ -33,6 +36,9 @@ public:
 	UFlatlineMovement* GetFlatlineMovement() const { return CastChecked<UFlatlineMovement>(GetCharacterMovement()); }
 	UMedicalComponent* GetMedical() const { return Medical; }
 	UWeaponComponent* GetWeapon() const { return Weapon; }
+	UPackComponent* GetPack() const { return Pack; }
+	UCareComponent* GetCare() const { return Care; }
+	UHaulComponent* GetHaul() const { return Haul; }
 
 	/** Where the eyes are for the current pose. */
 	FVector GetEyeLocation() const;
@@ -42,7 +48,8 @@ public:
 	FRotator GetViewRoll() const;
 	/** Where the weapon points: the view plus the free-aim offset. */
 	FVector GetAimDirection() const;
-	FVector2D GetAimOffset() const { return AimOffset; }
+	/** Free aim plus the tremble of pain. */
+	FVector2D GetAimOffset() const;
 
 	/** Radians, screen axes. Splits a turn between the bounded free aim and the view. */
 	void Turn(FVector2D Radians);
@@ -64,6 +71,8 @@ public:
 	UFUNCTION(Client, Reliable) void ClientStruck();
 	UFUNCTION(Server, Reliable) void ServerSetLean(int8 NewLean);
 	UFUNCTION(Server, Reliable) void ServerResetRange();
+	/** Development only: injure this soldier for tests and practice. */
+	UFUNCTION(Server, Reliable) void ServerHurt(AFlatlineCharacter* Target, uint8 Region, float Damage, bool bArrest);
 
 	void ResetSoldier();
 
@@ -79,6 +88,8 @@ private:
 	void SetLean(int8 NewLean);
 	UFUNCTION() void OnRep_Stance();
 
+	class AFlatlineHUD* GetMenu() const;
+	void Haulage(bool bCarry);
 	void OnMove(const FInputActionValue& Value);
 	void OnLook(const FInputActionValue& Value);
 	void OnLookStick(const FInputActionValue& Value);
@@ -90,6 +101,9 @@ private:
 	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY() TObjectPtr<UMedicalComponent> Medical;
 	UPROPERTY() TObjectPtr<UWeaponComponent> Weapon;
+	UPROPERTY() TObjectPtr<UPackComponent> Pack;
+	UPROPERTY() TObjectPtr<UCareComponent> Care;
+	UPROPERTY() TObjectPtr<UHaulComponent> Haul;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BodyMaterials;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> CarriedWeapon;

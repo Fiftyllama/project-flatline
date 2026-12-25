@@ -1,0 +1,9 @@
+{
+  "_doc": "Roles are chosen on joining. kit: what the role spawns with.",
+  "roles": [
+    {"name": "Rifleman",     "tier": 1, "kit": {"dressing": 4, "packing": 3, "tourniquet": 2, "splint": 1}},
+    {"name": "Corpsman",     "tier": 2, "kit": {"defib": 6, "scanner": 1, "setting_kit": 1, "splint": 4, "dressing": 12, "packing": 9, "tourniquet": 4, "blood_o_neg": 2, "blood_a_pos": 2}},
+    {"name": "Doctor",       "tier": 3, "kit": {"defib": 6, "scanner": 1, "setting_kit": 1, "splint": 2, "dressing": 8, "packing": 6, "tourniquet": 2, "blood_o_neg": 4, "blood_a_pos": 4}},
+    {"name": "Squad Leader", "tier": 1, "kit": {"dressing": 4, "packing": 3, "tourniquet": 2, "splint": 1}}
+  ]
+}

@@ -17,11 +17,13 @@ struct FVisibleBody
 	UPROPERTY() uint8 Dressed = 0;
 	UPROPERTY() uint8 Tourniquet = 0;
 	UPROPERTY() uint8 Disabled = 0;
+	UPROPERTY() uint8 Splinted = 0;
+	UPROPERTY() bool bHelpless = false; // unconscious, collapsed or unable to stand: can be moved by others
 
 	bool operator==(const FVisibleBody& O) const
 	{
 		return bConscious == O.bConscious && bFellForward == O.bFellForward && Bleeding == O.Bleeding && Dressed == O.Dressed
-			&& Tourniquet == O.Tourniquet && Disabled == O.Disabled;
+			&& Tourniquet == O.Tourniquet && Disabled == O.Disabled && Splinted == O.Splinted && bHelpless == O.bHelpless;
 	}
 };
 
@@ -42,6 +44,9 @@ struct FOwnVitals
 	UPROPERTY() uint16 BloodMl = 0;
 	UPROPERTY() uint16 BleedMlMin = 0;
 	UPROPERTY() uint16 WindowSec = 0;
+	UPROPERTY() uint8 Pain = 0;
+
+	const Flatline::Medical::FPainTier& GetPainTier() const;
 };
 
 /** Bridges the server-only physiology core to the actor: ticks it, feeds it hits, replicates only what each player may know. */
@@ -58,6 +63,9 @@ public:
 
 	/** Server only. */
 	void TakeHit(const Flatline::Medical::FHit& Hit, bool bFromBehind);
+	/** Server only: the way every treatment reaches the body. */
+	void Treat(TFunctionRef<void(Flatline::Medical::FPatient&)> Action);
+	bool IsHelpless() const { return Visible.bHelpless; }
 	/** Server only, development range: a fresh body. */
 	void ResetBody();
 	/** Server only. Null on clients: they never hold the full physiology. */

@@ -1,0 +1,350 @@
+#include "CareComponent.h"
+
+#include "EngineUtils.h"
+#include "Flatline.h"
+#include "FlatlineCharacter.h"
+#include "GameFramework/GameStateBase.h"
+#include "HaulComponent.h"
+#include "MedicalComponent.h"
+#include "Net/UnrealNetwork.h"
+#include "PackComponent.h"
+
+using namespace Flatline;
+using namespace Flatline::Medical;
+
+namespace
+{
+	constexpr double ExamInterval = 0.25;
+
+	bool IsLimb(uint8 Region)
+	{
+		return Region >= static_cast<uint8>(ERegion::ArmL) && Region <= static_cast<uint8>(ERegion::LegR);
+	}
+}
+
+UCareComponent::UCareComponent()
+{
+	PrimaryComponentTick.bCanEverTick = true;
+	SetIsReplicatedByDefault(true);
+}
+
+void UCareComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(UCareComponent, Job);
+}
+
+AFlatlineCharacter* UCareComponent::GetCharacter() const
+{
+	return CastChecked<AFlatlineCharacter>(GetOwner());
+}
+
+double UCareComponent::ServerNow() const
+{
+	const AGameStateBase* GameState = GetWorld()->GetGameState();
+	return GameState ? GameState->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+}
+
+float UCareComponent::GetProgress() const
+{
+	return IsBusy() && Job.Seconds > 0 ? FMath::Clamp((ServerNow() - Job.StartedAt) / Job.Seconds, 0.0, 1.0) : 0;
+}
+
+bool UCareComponent::CanReach(const AFlatlineCharacter* Patient) const
+{
+	const AFlatlineCharacter* Me = GetCharacter();
+	if (!IsValid(Patient))
+	{
+		return false;
+	}
+	if (Patient == Me)
+	{
+		return true;
+	}
+	const FVector Hands = Me->GetPose().Feet + FVector(0, 0, 40);
+	const FVector Body = Patient->GetPose().Feet + FVector(0, 0, 40);
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineReach), false, Me);
+	return FVector::Dist(Hands, Body) < Content::GetMedicalTables()->CareReachCm && !GetWorld()->LineTraceTestByChannel(Hands, Body, ECC_Visibility, Params);
+}
+
+AFlatlineCharacter* UCareComponent::FindPatient() const
+{
+	const AFlatlineCharacter* Me = GetCharacter();
+	const FVector Eye = Me->GetEyeLocation();
+	const FVector Look = Me->GetViewRoll().Vector();
+	AFlatlineCharacter* Best = nullptr;
+	double BestScore = 0.55; // about 55 degrees off centre
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It == Me || !CanReach(*It))
+		{
+			continue;
+		}
+		// A lying body is long, so test its head and hips.
+		const FBodyPose& Pose = It->GetPose();
+		const FVector Hips = Pose.Feet + FRotator(0, Pose.Yaw, 0).RotateVector(FVector(-80 * Pose.Lie, 0, 90 * (1 - FMath::Abs(Pose.Lie)) + 15));
+		const double Score = FMath::Max(FVector::DotProduct(Look, (Pose.Feet + FVector(0, 0, 20) - Eye).GetSafeNormal()), FVector::DotProduct(Look, (Hips - Eye).GetSafeNormal()));
+		if (Score > BestScore)
+		{
+			BestScore = Score;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+// ---- Rules (server) ----
+
+FString UCareComponent::WhyNot(const AFlatlineCharacter* Patient, EAction Action, uint8 Arg, FName Item) const
+{
+	const AFlatlineCharacter* Me = GetCharacter();
+	const Content::FCareSpec& Spec = Content::GetMedicalTables()->Care[static_cast<int32>(Action)];
+	if (!Me->GetMedical()->IsConscious() || Me->GetMedical()->GetVitals().Arms == 0) return TEXT("You can't do that right now");
+	if (!CanReach(Patient)) return TEXT("Out of reach");
+	if (Me->GetHaul()->IsHauling() || Patient->GetHaul()->GetBearer()) return TEXT("Put the casualty down first");
+	if (Me->GetPack()->GetTier() < Spec.Tier) return Spec.Tier >= 3 ? TEXT("Needs a doctor") : TEXT("Needs a corpsman");
+	if (!Item.IsNone() && Me->GetPack()->Count(Item) == 0) return TEXT("You don't have that item");
+
+	const FPatient& Body = *Patient->GetMedical()->GetPatient();
+	const bool bViable = Body.GetVitalState() != EVitalState::UnviableBody;
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+	{
+		const FCareJob& Other = It->GetCare()->GetJob();
+		if (*It != Me && Other.Patient == Patient && Other.Action == static_cast<uint8>(Action) && Other.Arg == Arg)
+		{
+			return TEXT("Someone is already doing that");
+		}
+	}
+	const ERegion Region = static_cast<ERegion>(Arg);
+	const FString NotNeeded = TEXT("Not needed");
+	switch (Action)
+	{
+	case EAction::Pack:
+	case EAction::Dress:
+	{
+		if (!Body.GetWounds().IsValidIndex(Arg)) return NotNeeded;
+		const FWound& Wound = Body.GetWounds()[Arg];
+		const bool bNeedsPacking = Wound.bNeedsPacking && !Wound.bPacked;
+		if (Wound.bDressed || (Action == EAction::Pack && !bNeedsPacking)) return NotNeeded;
+		return Action == EAction::Dress && bNeedsPacking ? TEXT("Pack the wound first") : FString();
+	}
+	case EAction::Tourniquet: return IsLimb(Arg) && !Body.HasTourniquet(Region) ? FString() : NotNeeded;
+	case EAction::Release: return IsLimb(Arg) && Body.HasTourniquet(Region) ? FString() : NotNeeded;
+	case EAction::Splint: return IsLimb(Arg) && Body.IsFractured(Region) && !Body.IsSplinted(Region) ? FString() : NotNeeded;
+	case EAction::SetFracture: return IsLimb(Arg) && Body.IsFractured(Region) ? FString() : NotNeeded;
+	case EAction::Check: return Patient != Me ? FString() : NotNeeded;
+	case EAction::Scan: return FString();
+	case EAction::Cpr:
+	case EAction::Defib: return Patient != Me && !Body.IsConscious() ? FString() : NotNeeded;
+	case EAction::Transfuse: return bViable ? FString() : NotNeeded;
+	default: return NotNeeded;
+	}
+}
+
+void UCareComponent::ServerStart_Implementation(AFlatlineCharacter* Patient, uint8 Action, uint8 Arg, FName Item)
+{
+	if (Action >= static_cast<uint8>(EAction::Count) || !Patient)
+	{
+		return;
+	}
+	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+	const Content::FCareSpec& Spec = Tables.Care[Action];
+	if (Spec.bAnyBlood)
+	{
+		const Content::FItemSpec* Bag = Tables.Items.Find(Item);
+		if (!Bag || Bag->BloodType.IsNone())
+		{
+			return;
+		}
+	}
+	else
+	{
+		Item = Spec.Item;
+	}
+	const FString Problem = IsBusy() ? TEXT("Already working") : WhyNot(Patient, static_cast<EAction>(Action), Arg, Item);
+	if (!Problem.IsEmpty())
+	{
+		ClientNote(Problem);
+		return;
+	}
+	const FOwnVitals& Vitals = GetCharacter()->GetMedical()->GetVitals();
+	// Worst penalty wins: a lost arm or pain, not both.
+	const double Slowdown = FMath::Max(Vitals.Arms < 2 ? Tables.OneArmCareMultiplier : 1.0, Vitals.GetPainTier().Handling);
+	Job.Patient = Patient;
+	Job.Action = Action;
+	Job.Arg = Arg;
+	Job.Item = Item;
+	Job.StartedAt = ServerNow();
+	Job.Seconds = (GetCharacter()->GetPack()->GetTier() >= 2 ? Spec.TrainedSeconds : Spec.Seconds) * Slowdown;
+	JobFrom = GetCharacter()->GetActorLocation();
+	JobTo = Patient->GetActorLocation();
+	ClientNote(FString());
+}
+
+void UCareComponent::ServerCancel_Implementation()
+{
+	if (IsBusy())
+	{
+		Stop(TEXT("Stopped - nothing used"));
+	}
+}
+
+void UCareComponent::Stop(const FString& Why)
+{
+	Job = FCareJob();
+	ClientNote(Why);
+}
+
+void UCareComponent::Apply()
+{
+	AFlatlineCharacter* Me = GetCharacter();
+	const FCareJob Done = Job;
+	const EAction Action = static_cast<EAction>(Done.Action);
+	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+	const Content::FCareSpec& Spec = Tables.Care[Done.Action];
+	const ERegion Region = static_cast<ERegion>(Done.Arg);
+
+	FString Result = Spec.Name + TEXT(" - done");
+	Done.Patient->GetMedical()->Treat([&](FPatient& Body)
+	{
+		switch (Action)
+		{
+		case EAction::Pack: Body.PackWound(Done.Arg); break;
+		case EAction::Dress: Body.DressWound(Done.Arg); break;
+		case EAction::Tourniquet: Body.SetTourniquet(Region, true); break;
+		case EAction::Release: Body.SetTourniquet(Region, false); break;
+		case EAction::Splint: Body.Splint(Region); break;
+		case EAction::SetFracture: Body.SetFracture(Region); break;
+		case EAction::Cpr: Result = Body.IsCirculating() ? TEXT("There is a pulse - CPR isn't helping") : Body.Cpr() ? TEXT("CPR - bought more time") : TEXT("CPR - holding, no more time gained"); break;
+		case EAction::Defib: Result = Body.IsCirculating() ? TEXT("No shock - there is a pulse") : Body.Revive() ? TEXT("Shock - pulse restored") : TEXT("Shock - no response"); break;
+		case EAction::Transfuse: Body.Transfuse(Tables.Items.FindChecked(Done.Item).BloodType, Tables.Config.BloodBagMl); break;
+		case EAction::Check: Result = Body.IsCirculating() ? TEXT("Pulse and breathing") : TEXT("No pulse, not breathing"); break;
+		default: break;
+		}
+		if (Exam.Patient == Done.Patient)
+		{
+			if (Action == EAction::Check || Action == EAction::Scan || Action == EAction::Cpr || Action == EAction::Defib)
+			{
+				Exam.Pulse = Body.IsCirculating() ? 1 : 2;
+			}
+			if (Action == EAction::Scan)
+			{
+				Exam.bScanned = true;
+				Exam.BloodMl = FMath::RoundToInt(Body.GetBloodMl());
+				Exam.BleedMlMin = FMath::RoundToInt(FMath::Min(Body.GetBleedMlMin(), 65535.0));
+				Exam.Oxygen = FMath::RoundToInt(Body.GetOxygenDamage());
+				Exam.Toxin = FMath::RoundToInt(Body.GetToxin());
+				Exam.WindowSec = FMath::CeilToInt(Body.GetWindowRemainingSec());
+				Exam.BloodType = Body.GetBloodType();
+				Exam.OrganDamage.Reset();
+				Exam.OrgansLost = 0;
+				for (int32 i = 0; i < NumOrgans; ++i)
+				{
+					const FOrganState& Organ = Body.GetOrgan(static_cast<EOrgan>(i));
+					Exam.OrganDamage.Add(FMath::RoundToInt(FMath::Min(100.0, 100 * Organ.Damage / Tables.Config.Organs[i].DestroyedAt)));
+					Exam.OrgansLost |= Organ.bDestroyed ? 1 << i : 0;
+				}
+			}
+		}
+	});
+	if (Spec.bConsumes)
+	{
+		Me->GetPack()->Take(Done.Item);
+	}
+	UE_LOG(LogFlatline, Log, TEXT("CARE medic=%s patient=%s action=%s arg=%d result=%s"), *Me->GetName(), *Done.Patient->GetName(), *Spec.Name, Done.Arg, *Result);
+	Stop(Result);
+	NextExam = 0;
+}
+
+void UCareComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (!GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	if (Job.Seconds > 0)
+	{
+		const double Tolerance = Content::GetMedicalTables()->CareMoveToleranceCm;
+		if (!IsValid(Job.Patient))
+		{
+			Stop(FString());
+		}
+		else if (FVector::Dist(GetOwner()->GetActorLocation(), JobFrom) > Tolerance || FVector::Dist(Job.Patient->GetActorLocation(), JobTo) > Tolerance)
+		{
+			Stop(TEXT("Interrupted by moving - nothing used"));
+		}
+		else
+		{
+			const FString Problem = WhyNot(Job.Patient, static_cast<EAction>(Job.Action), Job.Arg, Job.Item);
+			if (!Problem.IsEmpty())
+			{
+				Stop(Problem);
+			}
+			else if (ServerNow() >= Job.StartedAt + Job.Seconds)
+			{
+				Apply();
+			}
+		}
+	}
+	if (Exam.Patient && GetWorld()->GetTimeSeconds() >= NextExam)
+	{
+		NextExam = GetWorld()->GetTimeSeconds() + ExamInterval;
+		SendExam();
+	}
+}
+
+// ---- Examination ----
+
+void UCareComponent::ServerExamine_Implementation(AFlatlineCharacter* Patient)
+{
+	Exam = FExamReport();
+	Exam.Patient = CanReach(Patient) && GetCharacter()->GetMedical()->IsConscious() ? Patient : nullptr;
+	NextExam = 0;
+	if (!Exam.Patient && Patient)
+	{
+		ClientExam(Exam);
+	}
+}
+
+void UCareComponent::SendExam()
+{
+	if (!CanReach(Exam.Patient) || !GetCharacter()->GetMedical()->IsConscious())
+	{
+		Exam = FExamReport();
+		ClientExam(Exam);
+		return;
+	}
+	const FPatient& Body = *Exam.Patient->GetMedical()->GetPatient();
+	Exam.Wounds.Reset();
+	for (const FWound& Wound : Body.GetWounds())
+	{
+		FExamWound& Seen = Exam.Wounds.AddDefaulted_GetRef();
+		Seen.Region = static_cast<uint8>(Wound.Region);
+		Seen.bBurn = Wound.Type == EDamageType::Burn;
+		Seen.bDeep = Wound.bNeedsPacking;
+		Seen.bPacked = Wound.bPacked;
+		Seen.bDressed = Wound.bDressed;
+	}
+	Exam.Fractured = Exam.Splinted = Exam.Tourniquet = Exam.Disabled = 0;
+	for (uint8 i = 0; i < NumRegions; ++i)
+	{
+		const ERegion Region = static_cast<ERegion>(i);
+		Exam.Fractured |= Body.IsFractured(Region) ? 1 << i : 0;
+		Exam.Splinted |= Body.IsSplinted(Region) ? 1 << i : 0;
+		Exam.Tourniquet |= Body.HasTourniquet(Region) ? 1 << i : 0;
+		Exam.Disabled |= IsLimb(i) && Body.GetLimbLoad(Region) >= 1 ? 1 << i : 0;
+	}
+	Exam.bResponsive = Body.IsConscious();
+	ClientExam(Exam);
+}
+
+void UCareComponent::ClientExam_Implementation(const FExamReport& NewExam)
+{
+	Exam = NewExam;
+}
+
+void UCareComponent::ClientNote_Implementation(const FString& NewNote)
+{
+	Note = NewNote;
+}

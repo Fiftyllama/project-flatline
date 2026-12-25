@@ -1,6 +1,7 @@
 #include "FlatlineCharacter.h"
 
 #include "Camera/CameraComponent.h"
+#include "CareComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
@@ -10,6 +11,8 @@
 #include "EnhancedInputSubsystems.h"
 #include "Flatline.h"
 #include "FlatlineAudio.h"
+#include "FlatlineHUD.h"
+#include "HaulComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
 #include "InputModifiers.h"
@@ -17,6 +20,7 @@
 #include "MedicalComponent.h"
 #include "MedicalTables.h"
 #include "Net/UnrealNetwork.h"
+#include "PackComponent.h"
 #include "WeaponComponent.h"
 
 using namespace Flatline;
@@ -57,6 +61,9 @@ AFlatlineCharacter::AFlatlineCharacter(const FObjectInitializer& Init)
 
 	Medical = CreateDefaultSubobject<UMedicalComponent>(TEXT("Medical"));
 	Weapon = CreateDefaultSubobject<UWeaponComponent>(TEXT("Weapon"));
+	Pack = CreateDefaultSubobject<UPackComponent>(TEXT("Pack"));
+	Care = CreateDefaultSubobject<UCareComponent>(TEXT("Care"));
+	Haul = CreateDefaultSubobject<UHaulComponent>(TEXT("Haul"));
 }
 
 void AFlatlineCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -92,6 +99,13 @@ void AFlatlineCharacter::Tick(float DeltaSeconds)
 			AddMovementInput(SpawnTransform.GetUnitAxis(EAxis::Y), bRight ? 1 : -1);
 		}
 	}
+	if (HasAuthority())
+	{
+		Haul->CheckHaul();
+	}
+	Haul->FollowBearer();
+	// Nobody trips over a body that is down.
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, Medical->IsConscious() && !Haul->GetBearer() ? ECR_Block : ECR_Ignore);
 	UpdatePose(DeltaSeconds);
 	if (HasAuthority())
 	{
@@ -121,6 +135,10 @@ void AFlatlineCharacter::UpdatePose(float DeltaSeconds)
 	{
 		// Someone already prone stays on their front instead of rolling through standing.
 		LieTarget = Look.bFellForward || Pose.Lie > 0.5 ? 1 : -1;
+	}
+	else if (Haul->GetBearer())
+	{
+		LieTarget = Pose.Lie > 0.5 ? 1 : -1;
 	}
 	else if (Stance == EStance::Prone)
 	{
@@ -176,9 +194,17 @@ FRotator AFlatlineCharacter::GetViewRoll() const
 	return View;
 }
 
+FVector2D AFlatlineCharacter::GetAimOffset() const
+{
+	const double Shake = FMath::DegreesToRadians(Medical->GetVitals().GetPainTier().ShakeDeg);
+	const double T = GetWorld()->GetTimeSeconds();
+	return AimOffset + FVector2D(FMath::Sin(T * 5.3) + 0.5 * FMath::Sin(T * 11.7), FMath::Sin(T * 6.7 + 1) + 0.5 * FMath::Sin(T * 13.1)) * Shake / 1.5;
+}
+
 FVector AFlatlineCharacter::GetAimDirection() const
 {
-	return GetViewRoll().RotateVector(FVector(1, FMath::Tan(AimOffset.X), -FMath::Tan(AimOffset.Y)).GetSafeNormal());
+	const FVector2D Offset = GetAimOffset();
+	return GetViewRoll().RotateVector(FVector(1, FMath::Tan(Offset.X), -FMath::Tan(Offset.Y)).GetSafeNormal());
 }
 
 // ---- Aim ----
@@ -319,18 +345,22 @@ void AFlatlineCharacter::UpdateBody()
 #endif
 			continue;
 		}
+		// A body across your own shoulders would fill the view.
+		BodyParts[i]->SetVisibility(Haul->GetHauledMode() != EHaul::Carry || !Haul->GetBearer()->IsLocallyControlled());
 		BodyParts[i]->SetWorldTransform(FTransform(Place.GetRotation(), Place.GetLocation(), Size / 100));
 
 		const uint8 Bit = 1 << static_cast<int32>(*Volume.Region);
 		FLinearColor Color = *Volume.Region == ERegion::Head ? FLinearColor(0.42f, 0.27f, 0.18f) : FLinearColor(0.19f, 0.18f, 0.11f);
 		if (Look.Dressed & Bit) Color = FLinearColor(0.75f, 0.7f, 0.55f);
+		if (Look.Splinted & Bit) Color = FLinearColor(0.1f, 0.2f, 0.5f);
+		if (Look.Tourniquet & Bit) Color = FLinearColor(0.02f, 0.02f, 0.025f);
 		if (Look.Bleeding & Bit) Color = FLinearColor(0.42f, 0.012f, 0.01f);
 		if (Look.Disabled & Bit) Color *= 0.45f;
 		BodyMaterials[i]->SetVectorParameterValue(TEXT("Color"), Color);
 	}
 	if (CarriedWeapon)
 	{
-		CarriedWeapon->SetVisibility(Look.bConscious);
+		CarriedWeapon->SetVisibility(Look.bConscious && Weapon->HandsFree());
 		const FRotator Aim(GetLookRotation().Pitch, Pose.Yaw, 0);
 		const FVector Hands = GetEyeLocation() + Aim.RotateVector(FVector(45, 12, -18));
 		CarriedWeapon->SetWorldTransform(FTransform(Aim, Hands, FVector(Weapon->GetSpec().bTwoHanded ? 0.85 : 0.24, 0.05, 0.09)));
@@ -346,7 +376,13 @@ void AFlatlineCharacter::OnRep_Stance()
 
 void AFlatlineCharacter::ResetSoldier()
 {
+	Haul->Release();
+	if (Haul->GetBearer())
+	{
+		Haul->GetBearer()->GetHaul()->Release();
+	}
 	Medical->ResetBody();
+	Pack->Restock();
 	Weapon->ResetWeapons();
 	TeleportTo(SpawnTransform.GetLocation() - FVector(0, 0, StanceHalfHeights[0] - GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), SpawnTransform.Rotator(), false, true);
 }
@@ -364,14 +400,45 @@ void AFlatlineCharacter::ServerResetRange_Implementation()
 #endif
 }
 
+void AFlatlineCharacter::ServerHurt_Implementation(AFlatlineCharacter* Target, uint8 Region, float Damage, bool bArrest)
+{
+#if !UE_BUILD_SHIPPING
+	if (Target && Region < NumRegions)
+	{
+		if (Damage > 0)
+		{
+			FHit Hit;
+			Hit.Region = static_cast<ERegion>(Region);
+			Hit.Damage = Damage;
+			Target->Medical->TakeHit(Hit, false);
+		}
+		if (bArrest)
+		{
+			Target->Medical->Treat([](FPatient& Body) { Body.Arrest(); });
+		}
+	}
+#endif
+}
+
 // ---- Input ----
+
+AFlatlineHUD* AFlatlineCharacter::GetMenu() const
+{
+	const APlayerController* Player = Cast<APlayerController>(Controller);
+	return Player ? Cast<AFlatlineHUD>(Player->GetHUD()) : nullptr;
+}
+
+void AFlatlineCharacter::Haulage(bool bCarry)
+{
+	Haul->ServerHaul(Haul->IsHauling() ? nullptr : Care->FindPatient(), bCarry ? EHaul::Carry : EHaul::Drag);
+}
 
 void AFlatlineCharacter::BuildInput()
 {
 	Mapping = NewObject<UInputMappingContext>(this);
 	auto Action = [this](const TCHAR* Name, EInputActionValueType Type = EInputActionValueType::Boolean)
 	{
-		UInputAction* New = NewObject<UInputAction>(this, Name);
+		UInputAction* New = NewObject<UInputAction>(this, *FString::Printf(TEXT("IA_%s"), Name));
 		New->ValueType = Type;
 		Actions.Add(Name, New);
 		return New;
@@ -418,6 +485,10 @@ void AFlatlineCharacter::BuildInput()
 		{ TEXT("Fire"), EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger }, { TEXT("Focus"), EKeys::RightMouseButton, EKeys::Gamepad_LeftTrigger },
 		{ TEXT("Reload"), EKeys::R, EKeys::Gamepad_DPad_Left }, { TEXT("Cycle"), EKeys::F, EKeys::Gamepad_DPad_Right },
 		{ TEXT("NextWeapon"), EKeys::MouseScrollDown, EKeys::Gamepad_FaceButton_Left }, { TEXT("Details"), EKeys::F3, EKeys::Gamepad_DPad_Up },
+		{ TEXT("Medical"), EKeys::M, EKeys::Gamepad_DPad_Down }, { TEXT("Pack"), EKeys::I, EKeys::Gamepad_Special_Right },
+		{ TEXT("Drag"), EKeys::G, EKeys::Gamepad_RightThumbstick }, { TEXT("Carry"), EKeys::H, EKeys::Invalid }, { TEXT("CloseMenu"), EKeys::BackSpace, EKeys::Invalid },
+		{ TEXT("MenuUp"), EKeys::Up, EKeys::Invalid }, { TEXT("MenuDown"), EKeys::Down, EKeys::Invalid },
+		{ TEXT("MenuLeft"), EKeys::Left, EKeys::Invalid }, { TEXT("MenuRight"), EKeys::Right, EKeys::Invalid }, { TEXT("MenuAccept"), EKeys::Enter, EKeys::Invalid },
 		{ TEXT("ResetRange"), EKeys::F5, EKeys::Gamepad_Special_Left },
 		{ TEXT("Weapon1"), EKeys::One, EKeys::Invalid }, { TEXT("Weapon2"), EKeys::Two, EKeys::Invalid },
 		{ TEXT("Weapon3"), EKeys::Three, EKeys::Invalid }, { TEXT("Weapon4"), EKeys::Four, EKeys::Invalid } };
@@ -454,14 +525,28 @@ void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	auto Up = [&](const TCHAR* Name, auto&& Function) { In->BindActionValueLambda(Actions[Name], ETriggerEvent::Completed, [Function](const FInputActionValue&) { Function(); }); };
 	Down(TEXT("Sprint"), [this] { GetFlatlineMovement()->bWantsSprint = true; });
 	Up(TEXT("Sprint"), [this] { GetFlatlineMovement()->bWantsSprint = false; });
-	Down(TEXT("Fire"), [this] { Weapon->SetTrigger(true); });
+	// While a menu is open the same buttons drive the menu; walking stays free.
+	auto Or = [this](auto&& InMenu, auto&& InGame) { return [this, InMenu, InGame] { AFlatlineHUD* Menu = GetMenu(); if (Menu && Menu->IsMenuOpen()) InMenu(*Menu); else InGame(); }; };
+	auto Nav = [](int32 X, int32 Y) { return [X, Y](AFlatlineHUD& Menu) { Menu.Navigate(X, Y); }; };
+	const auto Nothing = [] {};
+	Down(TEXT("Fire"), Or([](AFlatlineHUD& Menu) { Menu.Click(); }, [this] { Weapon->SetTrigger(true); }));
 	Up(TEXT("Fire"), [this] { Weapon->SetTrigger(false); });
-	Down(TEXT("Focus"), [this] { Weapon->bFocus = true; });
+	Down(TEXT("Focus"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, [this] { Weapon->bFocus = true; }));
 	Up(TEXT("Focus"), [this] { Weapon->bFocus = false; });
-	Down(TEXT("Reload"), [this] { Weapon->Reload(); });
-	Down(TEXT("Cycle"), [this] { Weapon->Cycle(); });
-	Down(TEXT("NextWeapon"), [this] { Weapon->Select(Weapon->GetIndex() + 1); });
-	Down(TEXT("Details"), [this] { Weapon->bShowDetails = !Weapon->bShowDetails; });
+	Down(TEXT("Reload"), Or(Nav(-1, 0), [this] { Weapon->Reload(); }));
+	Down(TEXT("Cycle"), Or(Nav(1, 0), [this] { Weapon->Cycle(); }));
+	Down(TEXT("Details"), Or(Nav(0, -1), [this] { Weapon->bShowDetails = !Weapon->bShowDetails; }));
+	Down(TEXT("Medical"), Or([](AFlatlineHUD& Menu) { Menu.MedicalButton(); }, [this] { if (AFlatlineHUD* Menu = GetMenu()) Menu->OpenMedical(); }));
+	Down(TEXT("Pack"), Or([](AFlatlineHUD& Menu) { Menu.PackButton(); }, [this] { if (AFlatlineHUD* Menu = GetMenu()) Menu->OpenPack(); }));
+	Down(TEXT("NextWeapon"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, [this] { Weapon->Select(Weapon->GetIndex() + 1); }));
+	Down(TEXT("MenuUp"), Or(Nav(0, -1), Nothing));
+	Down(TEXT("MenuDown"), Or(Nav(0, 1), Nothing));
+	Down(TEXT("MenuLeft"), Or(Nav(-1, 0), Nothing));
+	Down(TEXT("MenuRight"), Or(Nav(1, 0), Nothing));
+	Down(TEXT("MenuAccept"), Or([](AFlatlineHUD& Menu) { Menu.Accept(); }, Nothing));
+	Down(TEXT("CloseMenu"), Or([](AFlatlineHUD& Menu) { Menu.Close(); }, Nothing));
+	Down(TEXT("Drag"), [this] { Haulage(false); });
+	Down(TEXT("Carry"), [this] { Haulage(true); });
 	Down(TEXT("ResetRange"), [this] { ServerResetRange(); });
 	for (int32 i = 0; i < 4; ++i)
 	{
@@ -490,6 +575,11 @@ void AFlatlineCharacter::OnMove(const FInputActionValue& Value)
 
 void AFlatlineCharacter::OnLook(const FInputActionValue& Value)
 {
+	const AFlatlineHUD* Menu = GetMenu();
+	if (Menu && Menu->IsMenuOpen())
+	{
+		return; // the mouse is a cursor now
+	}
 	const FVector2D Counts = Value.Get<FVector2D>();
 	Turn(FVector2D(Counts.X, -Counts.Y) * MouseRadians);
 }
@@ -521,6 +611,12 @@ void AFlatlineCharacter::ServerSetLean_Implementation(int8 NewLean)
 
 void AFlatlineCharacter::OnCrouch()
 {
+	// B and A on a gamepad are back and accept in a menu.
+	if (AFlatlineHUD* Menu = GetMenu(); Menu && Menu->IsMenuOpen())
+	{
+		Menu->Close();
+		return;
+	}
 	EStance& Wanted = GetFlatlineMovement()->WantedStance;
 	Wanted = Wanted == EStance::Crouch ? EStance::Stand : EStance::Crouch;
 }
@@ -533,6 +629,12 @@ void AFlatlineCharacter::OnProne()
 
 void AFlatlineCharacter::OnJumpPressed()
 {
+	// B and A on a gamepad are back and accept in a menu.
+	if (AFlatlineHUD* Menu = GetMenu(); Menu && Menu->IsMenuOpen())
+	{
+		Menu->Accept();
+		return;
+	}
 	UFlatlineMovement* Movement = GetFlatlineMovement();
 	if (Movement->WantedStance != EStance::Stand)
 	{

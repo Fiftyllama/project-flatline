@@ -22,6 +22,7 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `Tools\play.bat` — the training range in a window. `play.bat <ip>` joins a host; `play.bat /Game/Maps/Range?listen` hosts.
 - `Tools\play-two.bat` — a dedicated server and two windows on this machine.
 - `python Tools/net_test.py [--lag 100] [--no-lag-compensation]` — headless server and two clients: hit rate, wound replication, no leaked vitals.
+- `python Tools/net_test.py --medic` — two clients run every field-care action, drag, carry, drop and pick up (33 checks).
 - `Tools\make-range.bat` — regenerates the level `/Game/Maps/Range` from `make_range.py` (overwrites manual edits).
 - Open `Flatline.uproject` in UE 5.8 to use the editor. For networked testing use Play → Net Mode → **Play As Client** (runs an in-process dedicated server).
 
@@ -31,4 +32,5 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 
 ## Controls (range)
 WASD move, Shift sprint, Space jump, C crouch, Z prone, Q/E lean, mouse aim, LMB fire, RMB sights, R swap magazine, F work the action / chamber,
-1-4 or scroll weapons. Development: F3 vitals readout, F5 reset yourself and the casualties, console `flatline.ShowOrgans 1`. Gamepad is mapped too.
+1-4 or scroll weapons. M medical menu (whoever is in front of you, otherwise yourself), I pack, G drag / let go, H carry. In menus: mouse, or arrows + Enter.
+Development: change role in the pack screen, F3 vitals readout, F5 reset yourself and the casualties, console `flatline.ShowOrgans 1`. Gamepad is mapped too.

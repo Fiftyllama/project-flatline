@@ -1,0 +1,15 @@
+{
+  "_doc": "Physical items. size = grid cells [width, height]. stack = most that fit in one place; for equipment with charges, the charges.",
+  "grid": [6, 4],
+  "items": {
+    "dressing":    {"name": "Dressing",       "size": [1, 1], "stack": 4},
+    "packing":     {"name": "Wound packing",  "size": [1, 1], "stack": 3},
+    "tourniquet":  {"name": "Tourniquet",     "size": [1, 1], "stack": 2},
+    "splint":      {"name": "Splint",         "size": [1, 2], "stack": 2},
+    "scanner":     {"name": "Scanner",        "size": [2, 1], "stack": 1},
+    "setting_kit": {"name": "Bone kit",       "size": [2, 1], "stack": 1},
+    "defib":       {"name": "Defibrillator",  "size": [2, 2], "stack": 6},
+    "blood_o_neg": {"name": "Blood O-",       "size": [1, 1], "stack": 2, "blood_type": "O-"},
+    "blood_a_pos": {"name": "Blood A+",       "size": [1, 1], "stack": 2, "blood_type": "A+"}
+  }
+}

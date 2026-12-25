@@ -345,6 +345,84 @@ FLATLINE_TEST(FFlatlineLimbsTest, "Limbs")
 	return true;
 }
 
+FLATLINE_TEST(FFlatlinePainTest, "Pain")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+	const FMedicalConfig& C = *F.Config;
+	TestEqual(TEXT("seven tiers"), C.PainTiers.Num(), 7);
+	TestTrue(TEXT("tier boundaries"), C.PainTierFor(19.9).Name == TEXT("none") && C.PainTierFor(20).Name == TEXT("mild") && C.PainTierFor(100).bCollapse);
+
+	FPatient P = F.Patient();
+	P.TakeHit(Hit(ERegion::Chest, 30));
+	P.Tick(2);
+	TestEqual(TEXT("pain follows damage"), P.GetPain(), 30 * C.PainPerBrute, 0.01);
+	P.DressWound(0);
+	P.Tick(30);
+	TestEqual(TEXT("dressing the wound eases it"), P.GetPain(), 30 * C.PainPerBrute * C.PainDressedFactor, 0.01);
+
+	// Ruling: pain never knocks anyone out and never feeds OXY.
+	FPatient Agony = F.Patient();
+	Agony.TakeHit(Hit(ERegion::LegL, 300));
+	Agony.SetTourniquet(ERegion::LegL, true);
+	Agony.Tick(30);
+	TestTrue(TEXT("maximum pain collapses"), Agony.GetPain() == 100 && C.PainTierFor(Agony.GetPain()).bCollapse);
+	TestTrue(TEXT("but the patient stays awake with no OXY damage"), Agony.IsConscious() && Agony.GetOxygenDamage() == 0);
+
+	FPatient Oxy = F.Patient();
+	Oxy.AddOxygenDamage(200);
+	Oxy.Tick(1);
+	TestEqual(TEXT("OXY damage does not hurt"), Oxy.GetPain(), 0.0);
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineFractureTest, "Fractures")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+
+	FPatient P = F.Patient();
+	P.TakeHit(Hit(ERegion::LegL, 16));
+	TestFalse(TEXT("one rifle hit does not break a leg"), P.IsFractured(ERegion::LegL));
+	TestFalse(TEXT("nothing to splint yet"), P.Splint(ERegion::LegL));
+	P.TakeHit(Hit(ERegion::LegL, 16));
+	TestTrue(TEXT("two do"), P.IsFractured(ERegion::LegL));
+	P.DressWorst();
+	P.DressWorst();
+	P.Tick(60);
+	const double Broken = P.GetPain();
+	const double Before = P.GetRegionDamage(ERegion::LegL);
+	P.Tick(10);
+	TestEqual(TEXT("a broken leg at rest gets no worse"), P.GetRegionDamage(ERegion::LegL), Before);
+	P.bMoving = true;
+	P.Tick(10);
+	TestEqual(TEXT("walking on it does damage"), P.GetRegionDamage(ERegion::LegL), Before + 10 * F.Config->FractureWalkDamagePerSec, 0.01);
+	TestTrue(TEXT("splinting works once"), P.Splint(ERegion::LegL) && !P.Splint(ERegion::LegL));
+	const double Splinted = P.GetRegionDamage(ERegion::LegL);
+	P.Tick(30);
+	TestEqual(TEXT("a splint stops walking damage"), P.GetRegionDamage(ERegion::LegL), Splinted);
+	TestTrue(TEXT("and eases the pain"), P.GetPain() < Broken);
+	TestTrue(TEXT("but the bone is still broken"), P.IsFractured(ERegion::LegL));
+	TestTrue(TEXT("setting mends it"), P.SetFracture(ERegion::LegL) && !P.IsFractured(ERegion::LegL));
+	TestEqual(TEXT("without healing the limb"), P.GetRegionDamage(ERegion::LegL), Splinted);
+	P.TakeHit(Hit(ERegion::LegL, 5));
+	TestFalse(TEXT("a mended bone does not snap at the next scratch"), P.IsFractured(ERegion::LegL));
+
+	FPatient Torso = F.Patient();
+	Torso.TakeHit(Hit(ERegion::Chest, 90));
+	TestFalse(TEXT("only limbs break"), Torso.IsFractured(ERegion::Chest));
+
+	FPatient Arrested = F.Patient();
+	TestFalse(TEXT("no CPR on a beating heart"), Arrested.Cpr());
+	Arrested.Arrest();
+	TestTrue(TEXT("CPR extends the window once per arrest"), Arrested.Cpr() && !Arrested.Cpr());
+	TestEqual(TEXT("by the table value"), Arrested.GetWindowRemainingSec(), 900.0 + F.Config->CprExtensionSec);
+	Arrested.Revive();
+	Arrested.Arrest();
+	TestTrue(TEXT("and again on the next arrest"), Arrested.Cpr());
+	return true;
+}
+
 FLATLINE_TEST(FFlatlineFrameRateTest, "FrameRateIndependence")
 {
 	const FFixture F(*this);

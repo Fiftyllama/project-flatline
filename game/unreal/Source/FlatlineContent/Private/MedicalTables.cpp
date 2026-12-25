@@ -147,6 +147,9 @@ namespace Flatline::Content
 			C.LimbFailure = T.Positive(TEXT("limb_failure"));
 			C.TourniquetDelaySec = T.Number(TEXT("tourniquet_delay_s"));
 			C.TourniquetDamagePerSec = T.Number(TEXT("tourniquet_damage_s"));
+			C.FractureBrute = T.Positive(TEXT("fracture_brute"));
+			C.FractureWalkDamagePerSec = T.Number(TEXT("fracture_walk_damage_s"));
+			C.BloodBagMl = T.Positive(TEXT("iv_blood_restore_ml"));
 		}
 
 		void ReadOrgans(const FTable& Organs, const FTable& ToxRates, FMedicalConfig& C)
@@ -327,6 +330,129 @@ namespace Flatline::Content
 		}
 	}
 
+	namespace
+	{
+		void ReadPain(const FTable& T, FMedicalConfig& C)
+		{
+			C.PainPerBrute = T.Number(TEXT("per_brute"));
+			C.PainPerBurn = T.Number(TEXT("per_burn"));
+			C.PainPerToxin = T.Number(TEXT("per_toxin"));
+			C.PainDressedFactor = T.Number(TEXT("dressed_factor"));
+			C.PainFracture = T.Number(TEXT("fracture"));
+			C.PainSplintedFactor = T.Number(TEXT("splinted_factor"));
+			C.PainRisePerSec = T.Positive(TEXT("rise_per_s"));
+			C.PainFallPerSec = T.Positive(TEXT("fall_per_s"));
+			for (const FTable& Row : T.Rows(TEXT("tiers")))
+			{
+				FPainTier Tier;
+				Tier.Name = Row.String(TEXT("name"));
+				Tier.At = Row.Number(TEXT("at"));
+				Tier.Speed = Row.Positive(TEXT("speed"));
+				Tier.Handling = Row.Positive(TEXT("handling"));
+				Tier.ShakeDeg = Row.Number(TEXT("shake_deg"));
+				Tier.Vignette = Row.Number(TEXT("vignette"));
+				Tier.MinStance = static_cast<int32>(Row.Number(TEXT("min_stance")));
+				Tier.bCollapse = Row.Bool(TEXT("collapse"));
+				if (C.PainTiers.IsEmpty() ? Tier.At != 0 : Tier.At <= C.PainTiers.Last().At)
+				{
+					T.Errors.Add(Row.Path + TEXT(".at: tiers must start at 0 and ascend"));
+				}
+				C.PainTiers.Add(MoveTemp(Tier));
+			}
+		}
+
+		void ReadItems(const FTable& T, FMedicalTables& Out)
+		{
+			const TArray<TSharedPtr<FJsonValue>>* Grid = nullptr;
+			if (T.Object && (!T.Object->TryGetArrayField(TEXT("grid"), Grid) || Grid->Num() != 2 || !(*Grid)[0]->TryGetNumber(Out.PackGrid.X) || !(*Grid)[1]->TryGetNumber(Out.PackGrid.Y)))
+			{
+				T.Errors.Add(T.Path + TEXT(".grid: expected [width, height]"));
+			}
+			const FTable Items = T.Child(TEXT("items"));
+			if (!Items.Object)
+			{
+				return;
+			}
+			for (const auto& Pair : Items.Object->Values)
+			{
+				const FString Key(*Pair.Key);
+				const FTable Row = Items.Child(*Key);
+				FItemSpec& Spec = Out.Items.Add(FName(*Key));
+				Spec.Name = Row.String(TEXT("name"));
+				Spec.Stack = static_cast<int32>(Row.Positive(TEXT("stack")));
+				const TArray<TSharedPtr<FJsonValue>>* Size = nullptr;
+				if (Row.Object && (!Row.Object->TryGetArrayField(TEXT("size"), Size) || Size->Num() != 2 || !(*Size)[0]->TryGetNumber(Spec.Size.X) || !(*Size)[1]->TryGetNumber(Spec.Size.Y)))
+				{
+					T.Errors.Add(Row.Path + TEXT(".size: expected [width, height]"));
+				}
+				FString Blood;
+				if (Row.Object && Row.Object->TryGetStringField(TEXT("blood_type"), Blood))
+				{
+					Spec.BloodType = FName(*Blood);
+					if (!Out.Config.BloodCompatibility.Contains(Spec.BloodType))
+					{
+						T.Errors.Add(Row.Path + TEXT(".blood_type: unknown type"));
+					}
+				}
+			}
+		}
+
+		void ReadCare(const FTable& T, FMedicalTables& Out)
+		{
+			Out.CareReachCm = T.Positive(TEXT("reach_cm"));
+			Out.CareMoveToleranceCm = T.Positive(TEXT("move_tolerance_cm"));
+			Out.OneArmCareMultiplier = T.Positive(TEXT("one_arm_multiplier"));
+			const TCHAR* Keys[] = { TEXT("pack"), TEXT("dress"), TEXT("tourniquet"), TEXT("release"), TEXT("splint"), TEXT("set_fracture"),
+				TEXT("check"), TEXT("scan"), TEXT("cpr"), TEXT("defib"), TEXT("transfuse") };
+			static_assert(UE_ARRAY_COUNT(Keys) == static_cast<int32>(ECareAction::Count));
+			const FTable Actions = T.Child(TEXT("actions"));
+			for (int32 i = 0; i < UE_ARRAY_COUNT(Keys); ++i)
+			{
+				const FTable Row = Actions.Child(Keys[i]);
+				FCareSpec& Spec = Out.Care[i];
+				Spec.Name = Row.String(TEXT("name"));
+				Spec.bConsumes = Row.Bool(TEXT("consumes"));
+				Spec.Tier = static_cast<int32>(Row.Positive(TEXT("tier")));
+				Spec.Seconds = Row.Positive(TEXT("seconds"));
+				Spec.TrainedSeconds = Row.Positive(TEXT("trained_seconds"));
+				const FString Item = Row.String(TEXT("item"));
+				Spec.bAnyBlood = Item == TEXT("*blood");
+				if (!Item.IsEmpty() && !Spec.bAnyBlood)
+				{
+					Spec.Item = FName(*Item);
+					if (!Out.Items.Contains(Spec.Item))
+					{
+						T.Errors.Add(FString::Printf(TEXT("%s: unknown item '%s'"), *Row.Path, *Item));
+					}
+				}
+			}
+		}
+
+		void ReadRoles(const FTable& T, FMedicalTables& Out)
+		{
+			for (const FTable& Row : T.Rows(TEXT("roles")))
+			{
+				FRoleSpec& Role = Out.Roles.AddDefaulted_GetRef();
+				Role.Name = Row.String(TEXT("name"));
+				Role.Tier = static_cast<int32>(Row.Positive(TEXT("tier")));
+				const FTable Kit = Row.Child(TEXT("kit"));
+				if (!Kit.Object)
+				{
+					continue;
+				}
+				for (const auto& Pair : Kit.Object->Values)
+				{
+					const FString Key(*Pair.Key);
+					if (!Out.Items.Contains(FName(*Key)))
+					{
+						T.Errors.Add(FString::Printf(TEXT("%s: unknown item '%s'"), *Kit.Path, *Key));
+					}
+					Role.Kit.Emplace(FName(*Key), static_cast<int32>(Kit.Positive(*Key)));
+				}
+			}
+		}
+	}
+
 	FString GetMedicalDataDir()
 	{
 		const FString Canonical = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("../../tools/medsim/data"));
@@ -345,6 +471,7 @@ namespace Flatline::Content
 
 		const FTable Window = LoadTable(Dir, TEXT("revive_rules"), OutErrors).Child(TEXT("window_rules"));
 		C.WindowSec = Window.Positive(TEXT("length_min")) * 60.0;
+		C.CprExtensionSec = Window.Number(TEXT("cpr_extension_min")) * 60.0;
 		C.WindowTreatedFactor = Window.Number(TEXT("hold_factor_active_treatment"));
 
 		ReadWoundTiers(LoadTable(Dir, TEXT("wounds"), OutErrors).Child(TEXT("wound_tiers")), C);
@@ -352,6 +479,10 @@ namespace Flatline::Content
 		ReadImpactProfiles(LoadTable(Dir, TEXT("impact_profiles"), OutErrors), Out.ImpactProfiles);
 		ReadAnatomy(LoadTable(Dir, TEXT("anatomy"), OutErrors), Out.Anatomy);
 		ReadWeapons(LoadTable(Dir, TEXT("weapons"), OutErrors), Out);
+		ReadPain(LoadTable(Dir, TEXT("pain"), OutErrors), C);
+		ReadItems(LoadTable(Dir, TEXT("items"), OutErrors), Out);
+		ReadCare(LoadTable(Dir, TEXT("care"), OutErrors), Out);
+		ReadRoles(LoadTable(Dir, TEXT("roles"), OutErrors), Out);
 		return OutErrors.IsEmpty();
 	}
 
