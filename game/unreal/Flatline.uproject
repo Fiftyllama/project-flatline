@@ -1,0 +1,13 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.8",
+	"Category": "",
+	"Description": "Project Flatline",
+	"Modules": [
+		{ "Name": "Flatline", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "FlatlineMedical", "Type": "Runtime", "LoadingPhase": "Default" }
+	],
+	"Plugins": [
+		{ "Name": "ModelingToolsEditorMode", "Enabled": true, "TargetAllowList": [ "Editor" ] }
+	]
+}

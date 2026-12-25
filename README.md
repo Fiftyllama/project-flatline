@@ -6,7 +6,7 @@ Low-poly art, no real-world conflicts.
 
 ## Engine
 
-Development is moving to **Unreal Engine 5.8.4 (C++)** — see [ADR-004](docs/project/adr/ADR-004-engine-ruling-unreal.md). The Unreal project (`game/unreal`) is not created yet.
+Development is moving to **Unreal Engine 5.8.4 (C++)** — see [ADR-004](docs/project/adr/ADR-004-engine-ruling-unreal.md). The Unreal project lives in [`game/unreal`](game/unreal/README.md).
 
 ## The Godot build (frozen reference)
 

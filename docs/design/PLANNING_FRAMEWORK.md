@@ -179,7 +179,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
   /tech        ENGINE_DECISION.md (historical)
 /game
   /godot       Godot Salt Cut alpha — frozen reference build (ADR-004)
-  /unreal      UE 5.8.4 C++ project (to be created)
+  /unreal      UE 5.8.4 C++ project (U0 skeleton: game + medical-core modules, automation tests)
 /tools/medsim  canonical content tables (data/*.json) + headless medical sim
 ```
 - ADR for every irreversible decision (engine, netcode model, tick rate). Anti-scope changes are logged in §2.
