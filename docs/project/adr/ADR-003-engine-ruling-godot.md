@@ -1,5 +1,5 @@
 # ADR-003: Engine ruling — Godot 4 for PoC and development
-- **Status:** accepted
+- **Status:** superseded by ADR-004 (2026-12-24)
 - **Date:** 2026-12-14
 - **Deciders:** Aves Maximus (solo developer) + Hermes (engineering)
 - **Supersedes:** ADR-001 (UE5) — superseded on reconsideration; ADR-002 (engine-agnostic core) unchanged and now load-bearing

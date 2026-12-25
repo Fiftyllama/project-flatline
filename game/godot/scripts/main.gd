@@ -90,7 +90,9 @@ func _input(event: InputEvent) -> void:
 	if not event.is_pressed() or event.is_echo(): return
 	var key: int = event.keycode if event is InputEventKey else 0
 	var pad: int = event.button_index if event is InputEventJoypadButton else -1
-	if key == KEY_M or (not debug_visible and pad == JOY_BUTTON_START):
+	if key == KEY_F1:
+		get_tree().change_scene_to_file("res://scenes/campaign.tscn")
+	elif key == KEY_M or (not debug_visible and pad == JOY_BUTTON_START):
 		set_panel("" if panel == "Care" else "Care")
 	elif key == KEY_I or (not debug_visible and panel != "Care" and pad == JOY_BUTTON_DPAD_DOWN and panel.is_empty()):
 		set_panel("" if panel == "Pack" else "Pack")
@@ -166,7 +168,7 @@ func _refresh() -> void:
 	else:
 		var tool = $Player/Weapon
 		lines.append(tool.counter() + "    1–4/X switch    R/Left swap    F/Right cycle")
-		lines.append("M / Start  Medical    I / D-pad down  Inventory    Esc / View  Close")
+		lines.append("M / Start  Medical    I / D-pad down  Inventory    Esc / View  Close   F1 Lobby")
 		lines.append("Shift / L3  Sprint    C / B  Crouch    Z / Y  Prone    Q E / LB RB  Lean")
 		lines.append("F5 / View  Reset course    F3 / D-pad up  Lab    F4 / R3  Boxes")
 	status_label.text = "\n".join(lines)

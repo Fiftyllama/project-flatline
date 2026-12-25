@@ -24,12 +24,13 @@ func run():
 		var profile=tool.profile()
 		for slot in ["brain","lung_l","lung_r","liver","heart"]:
 			a.reset_test_subject()
-			var count:=4 if slot=="liver" else 2
+			var count:=4 if slot=="liver" else (1 if slot=="brain" and i!=0 else 2)
 			for n in count:
 				a.take_hit("chest",profile.brute,"brute",slot,profile)
-				if n==0 and slot=="brain": check("brain doubles demand",a.oxygen_balance()==0)
+				if n==0 and slot=="brain" and i==0: check("brain doubles demand",a.oxygen_balance()==0)
 				if n==0 and slot.begins_with("lung"): check("half lung",a.oxygen_balance()==a.phys.brain_oxy_s*.5)
-				if n==0 and slot=="heart":
+				if n==0 and slot=="heart" and i!=0: check("heart arrest without destruction",a.state==a.State.DOWNED and not a.truly_dead)
+				if n==0 and slot=="heart" and i==0:
 					for frame in 480: a.tick(1.0/60)
 					print("TRACE heart 8s ",a.oxy_total)
 					check("delirium within seconds",a.oxygen_band()==2)

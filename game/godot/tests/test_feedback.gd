@@ -76,11 +76,11 @@ func run():
 		var center: Vector2 = root.get_visible_rect().size * .5
 		var small := Vector2(.025,-.015)
 		var rest: Vector2 = tool.free_look(small)
-		check("small turn stays inside view",rest.is_zero_approx() and tool.view.position.x > center.x and tool.view.position.y < center.y)
+		check("small turn stays inside view",rest.x>0 and rest.x<small.x and rest.y<0 and (rest+tool.aim_offset).is_equal_approx(small) and tool.view.position.x > center.x and tool.view.position.y < center.y)
 		var spill: Vector2 = tool.free_look(Vector2(1,0))
 		check("large turn overflows and ray leaves dummy",spill.x > .75 and spill.x < 1 and tool._aimed_casualty() == null)
 		check("edge passes full turn",tool.free_look(Vector2.RIGHT).is_equal_approx(Vector2.RIGHT))
-		tool.free_look(spill - Vector2.RIGHT - small)
+		tool.free_look(Vector2(-tool.AIM_LIMIT.x*PI/(2*.8),-small.y))
 		check("reversal restores ray and marker",tool.view.position.is_equal_approx(center) and tool._aimed_casualty() == dummy)
 	player.take_hit("arm_l",player.ph.phys.limb_failure)
 	check("arm injury reduces handling", player.ph.arm_load() > 0 and player.can_move())
