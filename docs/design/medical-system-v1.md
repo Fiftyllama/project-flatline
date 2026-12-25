@@ -126,7 +126,17 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Bleeding out blacks you out slowly** — a gradual fade driven by blood loss/OXY, distinct from the pain vignette, so the player can tell "I'm hurting" from "I'm fading".
 - Splints reduce fracture pain (§5).
 - **Effects** (ruling 2026-12-24): pain vignette, slower movement, aim shake, slower handling, forced crouch at high pain, collapse at paincrit — scaled by tier.
-- **Tiers:** CM reference (pain as % of max): none · mild (20) · discomforting (30) · moderate (40) · distressing (60) · severe/softcrit (75) · horrible/paincrit (85). In CM, toxin causes the most pain, burns second, oxygen damage none; overdosing a painkiller doubles its effect. **All 7 tiers adopted** (ruling 2026-12-24); players feel a gradient, not tier names. *(Pending: how pain and the OXY system coexist without stepping on each other — see design review.)*
+- **Tiers:** CM reference (pain as % of max): none · mild (20) · discomforting (30) · moderate (40) · distressing (60) · severe/softcrit (75) · horrible/paincrit (85). In CM, toxin causes the most pain, burns second, oxygen damage none; overdosing a painkiller doubles its effect. **All 7 tiers adopted** (ruling 2026-12-24); players feel a gradient, not tier names. 
+- **Pain and OXY never share a switch** (ruling 2026-12-24):
+  - **Consciousness is decided only by OXY, blood and the brain.** Pain never knocks you out and never feeds OXY (deliberate departure from CM). Paincrit is a **collapse**: awake, but unable to fight or move properly.
+  - Painkillers therefore change how you feel and act, never whether you survive.
+- **One visual language per source**, so the player can read what is wrong from *how* the screen is wrong:
+  - pain → edge vignette that closes in and pulses
+  - blood loss / OXY → slow whole-screen dim and desaturation, ending in blackout
+  - delirium (OXY 150–249) → distortion / warping
+  - eyes → blur → tunnel → blind
+  - brain damage → control effects (input delay, mirroring), no visual layer
+- **Stacking penalties: worst wins.** For each effect type (movement speed, handling speed, aim stability) the single worst source applies; sources do not add up. Hard limits stay absolute (delirium = crouch/prone only; disabled legs = crawl). First try — revisit after playtest.
 - **Anaesthesia:** surgery on a conscious patient causes pain; surgery requires anaesthesia (CM model). Lung damage rules out gas anaesthetic — use other drugs.
 - **Self-check:** opening the medical menu with no target examines yourself; the menu *is* the act of checking (yourself or someone else). Checking yourself tells you whether and where you're hit. *(Deferred: having to discover wounds rather than seeing them on a check.)*
 - **Painkillers mask, they don't heal** (ruling 2026-12-24): a heavily medicated soldier can be shot several times and not "feel it" — no pain vignette, no pain slowdown — while bleeding, OXY and organ damage carry on underneath. The slow blood-loss blackout is then the only internal warning. Teammates can still see the bleeding (§11.2); the scanner shows the doses (Pillar 4).
