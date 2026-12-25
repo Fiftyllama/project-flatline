@@ -1,0 +1,73 @@
+"""Network combat test: a dedicated server and two headless clients on this machine.
+One client strafes, the other aims at its chest and fires through the normal input path.
+
+    python Tools/net_test.py [--lag 100] [--no-lag-compensation] [--seconds 40] [--min-hits 0.9]
+
+--lag is milliseconds added in each direction. Fails if the hit rate is below --min-hits, or if wounds do not reach
+the victim, or if the shooter's machine learns the victim's private vitals.
+"""
+import argparse
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+EDITOR = r"C:\Users\pragos\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe"
+ROOT = Path(__file__).resolve().parent.parent
+LOGS = ROOT / "Saved" / "NetTest"
+COMMON = "-unattended -nullrhi -nosound -nosplash -stdout -FullStdOutLogOutput -FORCELOGFLUSH".split()
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--lag", type=int, default=100)
+    p.add_argument("--no-lag-compensation", action="store_true")
+    p.add_argument("--seconds", type=int, default=40)
+    p.add_argument("--min-hits", type=float, default=0.9)
+    p.add_argument("--port", type=int, default=7787)
+    a = p.parse_args()
+    LOGS.mkdir(parents=True, exist_ok=True)
+    running = []
+
+    def log(name):
+        return (LOGS / f"{name}.log").read_text(errors="replace")
+
+    def start(name, *args):
+        out = open(LOGS / f"{name}.log", "w")
+        running.append(subprocess.Popen([EDITOR, str(ROOT / "Flatline.uproject"), *args, f"-PktLag={a.lag}", *COMMON], stdout=out, stderr=subprocess.STDOUT))
+
+    def wait(name, text, count=1, seconds=120):
+        end = time.time() + seconds
+        while log(name).count(text) < count:
+            if time.time() > end:
+                sys.exit(f"FAIL: '{text}' never appeared in {name}.log")
+            time.sleep(0.5)
+
+    try:
+        start("server", "/Game/Maps/Range", "-server", f"-port={a.port}", f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
+        wait("server", f"listening on port {a.port}")
+        start("shooter", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=shoot")
+        start("target", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=strafe")
+        wait("server", "Join succeeded", 2)
+        time.sleep(a.seconds)
+    finally:
+        for process in reversed(running):
+            process.kill()
+
+    shots = re.findall(r"SHOT shooter=\S+ victim=(\S+) .*rewind_ms=(\d+)", log("server"))
+    hits = sum(victim != "none" for victim, _ in shots)
+    rewinds = [int(ms) for _, ms in shots] or [0]
+    pings = [int(x) for x in re.findall(r"ping=(\d+)", log("shooter"))][-1:]
+    wounded = any(int(x) > 0 for x in re.findall(r"bleed=(\d+)", log("target")))
+    seen = any(int(x) > 0 for x in re.findall(r"other_bleeding=(-?\d+)", log("shooter")))
+    leaked = any(int(x) > 0 for x in re.findall(r"other_blood_known=(-?\d+)", log("shooter")))
+    print(f"shots {len(shots)}  hits {hits}  rewind {min(rewinds)}-{max(rewinds)} ms  ping {pings} ms")
+    print(f"victim feels wounds: {wounded}  shooter sees bleeding: {seen}  private vitals leaked: {leaked}")
+    ok = bool(shots) and hits / len(shots) >= a.min_hits and (not hits or (wounded and seen)) and not leaked
+    print("PASS" if ok else "FAIL")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

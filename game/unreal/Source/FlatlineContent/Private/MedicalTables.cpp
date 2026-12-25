@@ -40,6 +40,50 @@ namespace Flatline::Content
 				return Value;
 			}
 
+			FString String(const TCHAR* Key) const
+			{
+				FString Value;
+				if (Object && !Object->TryGetStringField(Key, Value))
+				{
+					Errors.Add(FString::Printf(TEXT("%s.%s: missing or not a string"), *Path, Key));
+				}
+				return Value;
+			}
+
+			FVector Vector(const TCHAR* Key) const
+			{
+				FVector Value = FVector::ZeroVector;
+				const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+				if (Object && (!Object->TryGetArrayField(Key, Items) || Items->Num() != 3 || !(*Items)[0]->TryGetNumber(Value.X)
+					|| !(*Items)[1]->TryGetNumber(Value.Y) || !(*Items)[2]->TryGetNumber(Value.Z)))
+				{
+					Errors.Add(FString::Printf(TEXT("%s.%s: expected [x, y, z]"), *Path, Key));
+				}
+				return Value;
+			}
+
+			TArray<FTable> Rows(const TCHAR* Key) const
+			{
+				TArray<FTable> Out;
+				const TArray<TSharedPtr<FJsonValue>>* Items = nullptr;
+				if (Object && (!Object->TryGetArrayField(Key, Items) || Items->IsEmpty()))
+				{
+					Errors.Add(FString::Printf(TEXT("%s.%s: missing or empty array"), *Path, Key));
+				}
+				for (int32 i = 0; Items && i < Items->Num(); ++i)
+				{
+					const TSharedPtr<FJsonObject>* Row = nullptr;
+					const FString RowPath = FString::Printf(TEXT("%s.%s[%d]"), *Path, Key, i);
+					if (!(*Items)[i]->TryGetObject(Row))
+					{
+						Errors.Add(RowPath + TEXT(": not an object"));
+						continue;
+					}
+					Out.Add({ *Row, RowPath, Errors });
+				}
+				return Out;
+			}
+
 			bool Bool(const TCHAR* Key) const
 			{
 				bool bValue = false;
@@ -218,6 +262,71 @@ namespace Flatline::Content
 		}
 	}
 
+	namespace
+	{
+		void ReadAnatomy(const FTable& T, FAnatomy& Out)
+		{
+			static const TMap<FString, ERegion> RegionNames = {
+				{ TEXT("head"), ERegion::Head }, { TEXT("chest"), ERegion::Chest }, { TEXT("groin"), ERegion::Groin },
+				{ TEXT("arm_l"), ERegion::ArmL }, { TEXT("arm_r"), ERegion::ArmR }, { TEXT("leg_l"), ERegion::LegL }, { TEXT("leg_r"), ERegion::LegR } };
+			static const TMap<FString, EOrgan> OrganNames = {
+				{ TEXT("brain"), EOrgan::Brain }, { TEXT("heart"), EOrgan::Heart }, { TEXT("lung_l"), EOrgan::LungL },
+				{ TEXT("lung_r"), EOrgan::LungR }, { TEXT("liver"), EOrgan::Liver }, { TEXT("eyes"), EOrgan::Eyes }, { TEXT("ears"), EOrgan::Ears } };
+
+			Out.Stature = T.Positive(TEXT("stature_cm"));
+			for (const FTable& Row : T.Rows(TEXT("volumes")))
+			{
+				FBodyVolume& Volume = Out.Volumes.AddDefaulted_GetRef();
+				Volume.Center = Row.Vector(TEXT("center"));
+				Volume.Size = Row.Vector(TEXT("size"));
+				const bool bOrgan = Row.Object->HasField(TEXT("organ"));
+				const FString Name = Row.String(bOrgan ? TEXT("organ") : TEXT("region"));
+				if (const EOrgan* Organ = bOrgan ? OrganNames.Find(Name) : nullptr)
+				{
+					Volume.Organ = *Organ;
+				}
+				else if (const ERegion* Region = bOrgan ? nullptr : RegionNames.Find(Name))
+				{
+					Volume.Region = *Region;
+				}
+				else
+				{
+					T.Errors.Add(FString::Printf(TEXT("%s: unknown body part '%s'"), *Row.Path, *Name));
+				}
+			}
+		}
+
+		void ReadWeapons(const FTable& T, FMedicalTables& Out)
+		{
+			Out.OneArmRecoilDeg = T.Number(TEXT("one_arm_recoil_deg"));
+			Out.OneArmReloadMultiplier = T.Positive(TEXT("one_arm_reload_multiplier"));
+			Out.WeaponRangeCm = T.Positive(TEXT("range_cm"));
+			for (const FTable& Row : T.Rows(TEXT("weapons")))
+			{
+				FWeaponSpec& Spec = Out.Weapons.AddDefaulted_GetRef();
+				Spec.Name = Row.String(TEXT("name"));
+				Spec.Magazine = static_cast<int32>(Row.Positive(TEXT("magazine")));
+				Spec.IntervalSec = Row.Positive(TEXT("interval_s"));
+				Spec.ReloadSec = Row.Positive(TEXT("reload_s"));
+				Spec.bAutomatic = Row.Bool(TEXT("automatic"));
+				Spec.bManualAction = Row.Bool(TEXT("manual_action"));
+				Spec.bTwoHanded = Row.Bool(TEXT("two_handed"));
+				Spec.Kick = Row.Number(TEXT("kick"));
+				Spec.Pitch = Row.Positive(TEXT("pitch"));
+				const FString Round = Row.String(TEXT("round"));
+				if (const FImpactProfile* Impact = Out.ImpactProfiles.Find(FName(*Round)))
+				{
+					Spec.Impact = *Impact;
+					Spec.Impact.bCritical = Row.Bool(TEXT("critical"));
+				}
+				else
+				{
+					T.Errors.Add(FString::Printf(TEXT("%s: unknown round '%s'"), *Row.Path, *Round));
+				}
+			}
+		}
+	}
+
 	FString GetMedicalDataDir()
 	{
 		const FString Canonical = FPaths::ConvertRelativePathToFull(FPaths::ProjectDir() / TEXT("../../tools/medsim/data"));
@@ -241,6 +350,23 @@ namespace Flatline::Content
 		ReadWoundTiers(LoadTable(Dir, TEXT("wounds"), OutErrors).Child(TEXT("wound_tiers")), C);
 		ReadBlood(LoadTable(Dir, TEXT("blood_types"), OutErrors), C);
 		ReadImpactProfiles(LoadTable(Dir, TEXT("impact_profiles"), OutErrors), Out.ImpactProfiles);
+		ReadAnatomy(LoadTable(Dir, TEXT("anatomy"), OutErrors), Out.Anatomy);
+		ReadWeapons(LoadTable(Dir, TEXT("weapons"), OutErrors), Out);
 		return OutErrors.IsEmpty();
+	}
+
+	TSharedRef<const FMedicalTables> GetMedicalTables()
+	{
+		static const TSharedRef<const FMedicalTables> Tables = []
+		{
+			TSharedRef<FMedicalTables> Loaded = MakeShared<FMedicalTables>();
+			TArray<FString> Errors;
+			if (!LoadMedicalTables(GetMedicalDataDir(), *Loaded, Errors))
+			{
+				UE_LOG(LogTemp, Fatal, TEXT("Medical tables are invalid:\n%s"), *FString::Join(Errors, TEXT("\n")));
+			}
+			return Loaded;
+		}();
+		return Tables;
 	}
 }

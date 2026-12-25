@@ -3,7 +3,10 @@
 See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the architecture.
 
 ## Modules
-- `Flatline` — game module: actors, game mode, replication (UE gameplay framework).
+- `Flatline` — game module: soldier, predicted movement, weapon, medical bridge, HUD, range game mode.
+  - The server owns physiology and every hit. Clients get what they could see on a body, plus their own vitals.
+  - Shots are traced against the boxes in `tools/medsim/data/anatomy.json`, posed for stance, lean and lying. The greybox body is drawn from the same boxes.
+  - Lag compensation rewinds each target to the server time the shooter was seeing (up to 350 ms).
 - `FlatlineMedical` — engine-agnostic medical core: plain C++, depends on `Core` only, no UObjects, no file access. `FPatient` is the server-side physiology of one body: wounds, blood, OXY, toxin, organs, tourniquets, arrest, revival.
 - `FlatlineContent` — reads the canonical tables in `tools/medsim/data` into the core's config. A missing or invalid value fails the load. Physiology tests live in its `Private/Tests/`. The build copies the tables to `Content/MedicalData/` (git-ignored) for packaged builds; edit the originals.
 
@@ -16,8 +19,16 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `Tools\build-editor.bat` — compiles the editor target (Visual Studio 2022, MSVC 14.44.35230+).
 - `Tools\build-linux.bat` — cross-compiles the Linux/SteamOS game client (UE Linux toolchain v26_clang-20.1.8 in `C:\UnrealToolchains`).
 - `Tools\run-tests.bat [Filter]` — runs automation tests headless (default filter `Flatline`). Exits non-zero if any test fails or none run.
+- `Tools\play.bat` — the training range in a window. `play.bat <ip>` joins a host; `play.bat /Game/Maps/Range?listen` hosts.
+- `Tools\play-two.bat` — a dedicated server and two windows on this machine.
+- `python Tools/net_test.py [--lag 100] [--no-lag-compensation]` — headless server and two clients: hit rate, wound replication, no leaked vitals.
+- `Tools\make-range.bat` — regenerates the level `/Game/Maps/Range` from `make_range.py` (overwrites manual edits).
 - Open `Flatline.uproject` in UE 5.8 to use the editor. For networked testing use Play → Net Mode → **Play As Client** (runs an in-process dedicated server).
 
 ## Repo notes
 - Binary assets (`.uasset`, `.umap`, meshes, textures, audio) go through Git LFS (`.gitattributes`).
 - `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/` are ignored.
+
+## Controls (range)
+WASD move, Shift sprint, Space jump, C crouch, Z prone, Q/E lean, mouse aim, LMB fire, RMB sights, R swap magazine, F work the action / chamber,
+1-4 or scroll weapons. Development: F3 vitals readout, F5 reset yourself and the casualties, console `flatline.ShowOrgans 1`. Gamepad is mapped too.

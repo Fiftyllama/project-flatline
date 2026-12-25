@@ -94,6 +94,7 @@ namespace Flatline::Medical
 		double GetRegionDamage(ERegion Region) const;
 		/** Part of the region's damage caused by a tourniquet left on too long. */
 		double GetTourniquetDamage(ERegion Region) const { return Regions[static_cast<int32>(Region)].TourniquetDamage; }
+		bool HasTourniquet(ERegion Region) const { return Regions[static_cast<int32>(Region)].bTourniquet; }
 		double GetLimbLoad(ERegion Region) const;
 		int32 GetFunctionalArms() const;
 		bool IsCrawlOnly() const;

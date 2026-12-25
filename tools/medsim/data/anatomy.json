@@ -1,0 +1,21 @@
+{
+  "_doc": "Hit volumes of a standing 180 cm body, in cm. x forward, y right, z up from the feet. Bullets test against exactly these boxes, and the greybox body is drawn from them.",
+  "stature_cm": 180,
+  "volumes": [
+    {"region": "head", "center": [0, 0, 172], "size": [32, 32, 32]},
+    {"region": "chest", "center": [0, 0, 130], "size": [30, 55, 70]},
+    {"region": "groin", "center": [0, 0, 88], "size": [30, 50, 20]},
+    {"region": "arm_l", "center": [0, -38, 130], "size": [15, 15, 60]},
+    {"region": "arm_r", "center": [0, 38, 130], "size": [15, 15, 60]},
+    {"region": "leg_l", "center": [0, -14, 44], "size": [18, 18, 70]},
+    {"region": "leg_r", "center": [0, 14, 44], "size": [18, 18, 70]},
+    {"organ": "brain", "center": [0, 0, 172], "size": [22.8, 19, 17.1]},
+    {"organ": "heart", "center": [0, 0, 140.5], "size": [13.3, 13.3, 15.2]},
+    {"organ": "lung_l", "center": [0, -12, 135], "size": [14.25, 15.2, 28.5]},
+    {"organ": "lung_r", "center": [0, 12, 135], "size": [14.25, 15.2, 28.5]},
+    {"organ": "liver", "center": [0, 12, 105], "size": [14.25, 19, 19]},
+    {"organ": "eyes", "center": [13, 0, 176], "size": [7.6, 15.2, 5.7]},
+    {"organ": "ears", "center": [0, -14.2, 172], "size": [9.5, 4.75, 7.6]},
+    {"organ": "ears", "center": [0, 14.2, 172], "size": [9.5, 4.75, 7.6]}
+  ]
+}

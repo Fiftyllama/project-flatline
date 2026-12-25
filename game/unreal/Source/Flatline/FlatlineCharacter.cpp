@@ -1,0 +1,545 @@
+#include "FlatlineCharacter.h"
+
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/StaticMesh.h"
+#include "EngineUtils.h"
+#include "EnhancedInputComponent.h"
+#include "EnhancedInputSubsystems.h"
+#include "Flatline.h"
+#include "FlatlineAudio.h"
+#include "InputAction.h"
+#include "InputMappingContext.h"
+#include "InputModifiers.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "MedicalComponent.h"
+#include "MedicalTables.h"
+#include "Net/UnrealNetwork.h"
+#include "WeaponComponent.h"
+
+using namespace Flatline;
+using namespace Flatline::Medical;
+
+namespace
+{
+	constexpr float Statures[] = { 180, 122, 180 };
+	constexpr float EyeHeights[] = { 162, 105, 38 };
+	constexpr float DownEyeHeight = 30;
+	constexpr float EyeSpeed = 550;
+	constexpr float LeanSpeed = 6.25f;      // full lean in 0.16 s
+	constexpr float LieSpeed = 3.2f;
+	constexpr double HistorySec = 0.6;
+	constexpr double MouseRadians = 0.0025; // per count
+	constexpr double StickRadiansPerSec = 3.1;
+	const FVector2D AimLimit(0.112, 0.076); // free-aim bounds in radians
+
+#if !UE_BUILD_SHIPPING
+	TAutoConsoleVariable<int32> CVarShowOrgans(TEXT("flatline.ShowOrgans"), 0, TEXT("Draw organ volumes on every body."));
+#endif
+}
+
+AFlatlineCharacter::AFlatlineCharacter(const FObjectInitializer& Init)
+	: Super(Init.SetDefaultSubobjectClass<UFlatlineMovement>(ACharacter::CharacterMovementComponentName))
+{
+	PrimaryActorTick.bCanEverTick = true;
+	SetNetUpdateFrequency(60);
+	SetMinNetUpdateFrequency(30);
+	bUseControllerRotationYaw = true;
+	GetCapsuleComponent()->InitCapsuleSize(40, StanceHalfHeights[0]);
+
+	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+	Camera->SetupAttachment(GetCapsuleComponent());
+	Camera->SetUsingAbsoluteLocation(true);
+	Camera->SetUsingAbsoluteRotation(true);
+	Camera->SetFieldOfView(105);
+
+	Medical = CreateDefaultSubobject<UMedicalComponent>(TEXT("Medical"));
+	Weapon = CreateDefaultSubobject<UWeaponComponent>(TEXT("Weapon"));
+}
+
+void AFlatlineCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(AFlatlineCharacter, RemoteStance, COND_SimulatedOnly);
+	DOREPLIFETIME_CONDITION(AFlatlineCharacter, Lean, COND_SkipOwner);
+}
+
+void AFlatlineCharacter::BeginPlay()
+{
+	Super::BeginPlay();
+	SpawnTransform = GetActorTransform();
+	Pose.Stature = Statures[0];
+	Pose.Feet = GetActorLocation() - FVector(0, 0, StanceHalfHeights[0]);
+	Pose.Yaw = GetActorRotation().Yaw;
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		BuildBody();
+		Weapon->BuildViewModel(Camera);
+	}
+}
+
+void AFlatlineCharacter::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (HasAuthority())
+	{
+		RemoteStance = GetFlatlineMovement()->GetStance();
+		if (bPatrol && !Controller)
+		{
+			const bool bRight = FMath::Fmod(GetWorld()->GetTimeSeconds(), 5.0) < 2.5;
+			AddMovementInput(SpawnTransform.GetUnitAxis(EAxis::Y), bRight ? 1 : -1);
+		}
+	}
+	UpdatePose(DeltaSeconds);
+	if (HasAuthority())
+	{
+		const double Now = GetWorld()->GetTimeSeconds();
+		History.Add({ Now, Pose });
+		while (History.Num() > 2 && History[1].Time < Now - HistorySec)
+		{
+			History.RemoveAt(0, EAllowShrinking::No);
+		}
+	}
+	UpdateView(DeltaSeconds);
+	UpdateBody();
+}
+
+// ---- Pose ----
+
+void AFlatlineCharacter::UpdatePose(float DeltaSeconds)
+{
+	const EStance Stance = GetFlatlineMovement()->GetStance();
+	const FVisibleBody& Look = Medical->GetVisible();
+	const int32 Index = static_cast<int32>(Stance);
+
+	Pose.Feet = GetActorLocation() - FVector(0, 0, StanceHalfHeights[Index]);
+	Pose.Yaw = GetActorRotation().Yaw;
+	double LieTarget = 0;
+	if (!Look.bConscious)
+	{
+		// Someone already prone stays on their front instead of rolling through standing.
+		LieTarget = Look.bFellForward || Pose.Lie > 0.5 ? 1 : -1;
+	}
+	else if (Stance == EStance::Prone)
+	{
+		LieTarget = Pose.Lie < -0.5 ? -1 : 1;
+	}
+	Pose.Lie = FMath::FInterpConstantTo(Pose.Lie, LieTarget, DeltaSeconds, LieSpeed);
+	Pose.Stature = FMath::FInterpConstantTo(Pose.Stature, static_cast<double>(Statures[Index]), DeltaSeconds, EyeSpeed);
+	Pose.Lean = FMath::FInterpConstantTo(Pose.Lean, Look.bConscious && Stance != EStance::Prone ? static_cast<double>(Lean) : 0.0, DeltaSeconds, LeanSpeed);
+	EyeHeight = FMath::FInterpConstantTo(EyeHeight, Look.bConscious ? EyeHeights[Index] : DownEyeHeight, DeltaSeconds, EyeSpeed);
+}
+
+FBodyPose AFlatlineCharacter::GetPoseAt(double ServerTime) const
+{
+	for (int32 i = History.Num() - 1; i > 0; --i)
+	{
+		const FPoseSample& Before = History[i - 1];
+		const FPoseSample& After = History[i];
+		if (ServerTime >= Before.Time)
+		{
+			const double Span = After.Time - Before.Time;
+			return BlendPose(Before.Pose, After.Pose, Span > 0 ? FMath::Clamp((ServerTime - Before.Time) / Span, 0.0, 1.0) : 1.0);
+		}
+	}
+	return History.IsEmpty() ? Pose : History[0].Pose;
+}
+
+void AFlatlineCharacter::OnRep_ReplicatedMovement()
+{
+	Super::OnRep_ReplicatedMovement();
+	const double Stamp = GetReplicatedServerLastTransformUpdateTimeStamp();
+	if (Stamp != ShownStamp)
+	{
+		ShownStamp = Stamp;
+		ShownSince = GetWorld()->GetTimeSeconds();
+	}
+}
+
+double AFlatlineCharacter::GetShownServerTime() const
+{
+	// Between updates the engine carries the body on at its last velocity, so the shown time advances too.
+	return ShownStamp + GetWorld()->GetTimeSeconds() - ShownSince;
+}
+
+FVector AFlatlineCharacter::GetEyeLocation() const
+{
+	return Pose.Feet + FRotator(0, Pose.Yaw, 0).RotateVector(FVector(0, Pose.Lean * LeanReachCm, EyeHeight));
+}
+
+FRotator AFlatlineCharacter::GetViewRoll() const
+{
+	FRotator View = GetLookRotation();
+	View.Roll = Pose.Lean * 8.8;
+	return View;
+}
+
+FVector AFlatlineCharacter::GetAimDirection() const
+{
+	return GetViewRoll().RotateVector(FVector(1, FMath::Tan(AimOffset.X), -FMath::Tan(AimOffset.Y)).GetSafeNormal());
+}
+
+// ---- Aim ----
+
+void AFlatlineCharacter::Turn(FVector2D Radians)
+{
+	FVector2D Rest = Radians;
+	if (Medical->IsConscious())
+	{
+		// Most of a small turn moves the weapon; the view takes over smoothly towards the bound, with no dead zone or jump.
+		for (int32 Axis = 0; Axis < 2; ++Axis)
+		{
+			const double Bound = AimLimit[Axis];
+			const double Old = AimOffset[Axis];
+			const double Angle = FMath::Asin(FMath::Clamp(Old / Bound, -1.0, 1.0)) + 0.8 * Radians[Axis] / Bound;
+			AimOffset[Axis] = Bound * FMath::Sin(FMath::Clamp(Angle, -UE_DOUBLE_HALF_PI, UE_DOUBLE_HALF_PI));
+			Rest[Axis] -= AimOffset[Axis] - Old;
+		}
+	}
+	if (Controller)
+	{
+		FRotator View = Controller->GetControlRotation();
+		View.Yaw += FMath::RadiansToDegrees(Rest.X);
+		View.Pitch = FMath::Clamp(FRotator::NormalizeAxis(View.Pitch) - FMath::RadiansToDegrees(Rest.Y), -80.0, 80.0);
+		Controller->SetControlRotation(View);
+	}
+}
+
+void AFlatlineCharacter::KickAim(FVector2D Degrees)
+{
+	if (Controller)
+	{
+		FRotator View = Controller->GetControlRotation();
+		View.Yaw += Degrees.X;
+		View.Pitch = FMath::Clamp(FRotator::NormalizeAxis(View.Pitch) + Degrees.Y, -80.0, 80.0);
+		Controller->SetControlRotation(View);
+	}
+}
+
+void AFlatlineCharacter::UpdateView(float DeltaSeconds)
+{
+	if (!IsLocallyControlled())
+	{
+		return;
+	}
+	if (!Medical->IsConscious())
+	{
+		AimOffset = FVector2D::ZeroVector;
+	}
+	Suppression = FMath::Max(0.f, Suppression - DeltaSeconds * 1.6f);
+	Camera->SetWorldLocationAndRotation(GetEyeLocation(), GetViewRoll());
+
+	// One visual language per source (medical-system-v1.md 7): blood loss and OXY dim and drain colour; near misses shade the edges.
+	const FOwnVitals& Vitals = Medical->GetVitals();
+	const FMedicalConfig& Config = Content::GetMedicalTables()->Config;
+	const float Oxygen = FMath::Clamp(Vitals.Oxygen / Config.OxyBlackout, 0.0, 1.0);
+	const float BloodLost = Vitals.BloodMl ? FMath::Clamp((1 - Vitals.BloodMl / Config.BloodVolumeMl) / (1 - Config.CriticalBloodFraction), 0.0, 1.0) : 0.f;
+	const float Fade = Medical->IsConscious() ? FMath::Max(Oxygen, BloodLost) : 1.f;
+	FPostProcessSettings& Post = Camera->PostProcessSettings;
+	Post.bOverride_ColorSaturation = Post.bOverride_ColorGain = Post.bOverride_VignetteIntensity = true;
+	Post.ColorSaturation = FVector4(1, 1, 1, 1 - 0.9f * Fade);
+	Post.ColorGain = FVector4(1, 1, 1, Medical->IsConscious() ? 1 - 0.75f * Fade : 0.03f);
+	Post.VignetteIntensity = 0.2f + 1.3f * Suppression;
+
+	const float Speed = GetCharacterMovement()->IsMovingOnGround() ? GetVelocity().Size2D() : 0;
+	StepDistance = Speed < 20 ? 0 : StepDistance + Speed * DeltaSeconds;
+	if (StepDistance > FMath::Clamp(Speed * 0.29f, 65.f, 165.f))
+	{
+		StepDistance = 0;
+		Sounds::Play(GetWorld(), Sounds::ECue::Step, FMath::FRandRange(0.92f, 1.06f));
+	}
+}
+
+void AFlatlineCharacter::Suppress()
+{
+	Suppression = 1;
+	Sounds::Play(GetWorld(), Sounds::ECue::Pass, FMath::FRandRange(0.9f, 1.1f));
+}
+
+void AFlatlineCharacter::ClientStruck_Implementation()
+{
+	Sounds::Play(GetWorld(), Sounds::ECue::Struck);
+	Weapon->Jolt();
+}
+
+// ---- Body ----
+
+void AFlatlineCharacter::BuildBody()
+{
+	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
+	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+	auto MakeCube = [&]()
+	{
+		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+		Part->SetStaticMesh(Cube);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetUsingAbsoluteLocation(true);
+		Part->SetUsingAbsoluteRotation(true);
+		Part->SetUsingAbsoluteScale(true);
+		Part->SetOwnerNoSee(true);
+		Part->SetupAttachment(GetCapsuleComponent());
+		Part->RegisterComponent();
+		return Part;
+	};
+	for (const FBodyVolume& Volume : Content::GetMedicalTables()->Anatomy.Volumes)
+	{
+		UStaticMeshComponent* Part = Volume.Region ? MakeCube() : nullptr;
+		BodyParts.Add(Part);
+		UMaterialInstanceDynamic* Material = Part ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
+		BodyMaterials.Add(Material);
+		if (Part)
+		{
+			Part->SetMaterial(0, Material);
+		}
+	}
+	CarriedWeapon = MakeCube();
+	UMaterialInstanceDynamic* Iron = UMaterialInstanceDynamic::Create(Base, this);
+	Iron->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.03f, 0.03f));
+	CarriedWeapon->SetMaterial(0, Iron);
+}
+
+void AFlatlineCharacter::UpdateBody()
+{
+	const FAnatomy& Anatomy = Content::GetMedicalTables()->Anatomy;
+	const FVisibleBody& Look = Medical->GetVisible();
+	for (int32 i = 0; i < BodyParts.Num(); ++i)
+	{
+		const FBodyVolume& Volume = Anatomy.Volumes[i];
+		FVector Size;
+		const FTransform Place = PlaceVolume(Anatomy, Volume, Pose, Size);
+		if (!BodyParts[i])
+		{
+#if !UE_BUILD_SHIPPING
+			if (CVarShowOrgans.GetValueOnGameThread() && !IsLocallyControlled())
+			{
+				DrawDebugBox(GetWorld(), Place.GetLocation(), Size / 2, Place.GetRotation(), FColor::Cyan, false, -1, SDPG_Foreground, 0.4f);
+			}
+#endif
+			continue;
+		}
+		BodyParts[i]->SetWorldTransform(FTransform(Place.GetRotation(), Place.GetLocation(), Size / 100));
+
+		const uint8 Bit = 1 << static_cast<int32>(*Volume.Region);
+		FLinearColor Color = *Volume.Region == ERegion::Head ? FLinearColor(0.42f, 0.27f, 0.18f) : FLinearColor(0.19f, 0.18f, 0.11f);
+		if (Look.Dressed & Bit) Color = FLinearColor(0.75f, 0.7f, 0.55f);
+		if (Look.Bleeding & Bit) Color = FLinearColor(0.42f, 0.012f, 0.01f);
+		if (Look.Disabled & Bit) Color *= 0.45f;
+		BodyMaterials[i]->SetVectorParameterValue(TEXT("Color"), Color);
+	}
+	if (CarriedWeapon)
+	{
+		CarriedWeapon->SetVisibility(Look.bConscious);
+		const FRotator Aim(GetLookRotation().Pitch, Pose.Yaw, 0);
+		const FVector Hands = GetEyeLocation() + Aim.RotateVector(FVector(45, 12, -18));
+		CarriedWeapon->SetWorldTransform(FTransform(Aim, Hands, FVector(Weapon->GetSpec().bTwoHanded ? 0.85 : 0.24, 0.05, 0.09)));
+	}
+}
+
+void AFlatlineCharacter::OnRep_Stance()
+{
+	GetFlatlineMovement()->ApplyRemoteStance(RemoteStance);
+}
+
+// ---- Range reset (development) ----
+
+void AFlatlineCharacter::ResetSoldier()
+{
+	Medical->ResetBody();
+	Weapon->ResetWeapons();
+	TeleportTo(SpawnTransform.GetLocation() - FVector(0, 0, StanceHalfHeights[0] - GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), SpawnTransform.Rotator(), false, true);
+}
+
+void AFlatlineCharacter::ServerResetRange_Implementation()
+{
+#if !UE_BUILD_SHIPPING
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It == this || !It->GetController())
+		{
+			It->ResetSoldier();
+		}
+	}
+#endif
+}
+
+// ---- Input ----
+
+void AFlatlineCharacter::BuildInput()
+{
+	Mapping = NewObject<UInputMappingContext>(this);
+	auto Action = [this](const TCHAR* Name, EInputActionValueType Type = EInputActionValueType::Boolean)
+	{
+		UInputAction* New = NewObject<UInputAction>(this, Name);
+		New->ValueType = Type;
+		Actions.Add(Name, New);
+		return New;
+	};
+	auto Bind = [this](UInputAction* To, FKey Key, bool bNegate = false, bool bVertical = false)
+	{
+		FEnhancedActionKeyMapping& Map = Mapping->MapKey(To, Key);
+		if (bVertical)
+		{
+			Map.Modifiers.Add(NewObject<UInputModifierSwizzleAxis>(Mapping)); // X becomes Y
+		}
+		if (bNegate)
+		{
+			Map.Modifiers.Add(NewObject<UInputModifierNegate>(Mapping));
+		}
+		return &Map;
+	};
+	auto DeadZone = [this](FEnhancedActionKeyMapping* Map)
+	{
+		UInputModifierDeadZone* Zone = NewObject<UInputModifierDeadZone>(Mapping);
+		Zone->LowerThreshold = 0.16f;
+		Zone->UpperThreshold = 1;
+		Map->Modifiers.Add(Zone);
+	};
+
+	UInputAction* Move = Action(TEXT("Move"), EInputActionValueType::Axis2D);
+	Bind(Move, EKeys::W, false, true);
+	Bind(Move, EKeys::S, true, true);
+	Bind(Move, EKeys::D);
+	Bind(Move, EKeys::A, true);
+	DeadZone(Bind(Move, EKeys::Gamepad_Left2D));
+	Bind(Action(TEXT("Look"), EInputActionValueType::Axis2D), EKeys::Mouse2D);
+	DeadZone(Bind(Action(TEXT("LookStick"), EInputActionValueType::Axis2D), EKeys::Gamepad_Right2D));
+	UInputAction* LeanAction = Action(TEXT("Lean"), EInputActionValueType::Axis1D);
+	Bind(LeanAction, EKeys::E);
+	Bind(LeanAction, EKeys::Q, true);
+	Bind(LeanAction, EKeys::Gamepad_RightShoulder);
+	Bind(LeanAction, EKeys::Gamepad_LeftShoulder, true);
+
+	struct FButton { const TCHAR* Name; FKey Key; FKey Pad; };
+	const FButton Buttons[] = {
+		{ TEXT("Sprint"), EKeys::LeftShift, EKeys::Gamepad_LeftThumbstick }, { TEXT("Jump"), EKeys::SpaceBar, EKeys::Gamepad_FaceButton_Bottom },
+		{ TEXT("Crouch"), EKeys::C, EKeys::Gamepad_FaceButton_Right }, { TEXT("Prone"), EKeys::Z, EKeys::Gamepad_FaceButton_Top },
+		{ TEXT("Fire"), EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger }, { TEXT("Focus"), EKeys::RightMouseButton, EKeys::Gamepad_LeftTrigger },
+		{ TEXT("Reload"), EKeys::R, EKeys::Gamepad_DPad_Left }, { TEXT("Cycle"), EKeys::F, EKeys::Gamepad_DPad_Right },
+		{ TEXT("NextWeapon"), EKeys::MouseScrollDown, EKeys::Gamepad_FaceButton_Left }, { TEXT("Details"), EKeys::F3, EKeys::Gamepad_DPad_Up },
+		{ TEXT("ResetRange"), EKeys::F5, EKeys::Gamepad_Special_Left },
+		{ TEXT("Weapon1"), EKeys::One, EKeys::Invalid }, { TEXT("Weapon2"), EKeys::Two, EKeys::Invalid },
+		{ TEXT("Weapon3"), EKeys::Three, EKeys::Invalid }, { TEXT("Weapon4"), EKeys::Four, EKeys::Invalid } };
+	for (const FButton& Button : Buttons)
+	{
+		UInputAction* New = Action(Button.Name);
+		Bind(New, Button.Key);
+		if (Button.Pad.IsValid())
+		{
+			Bind(New, Button.Pad);
+		}
+	}
+}
+
+void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
+{
+	Super::SetupPlayerInputComponent(Input);
+	if (!Mapping)
+	{
+		BuildInput();
+	}
+	UEnhancedInputComponent* In = CastChecked<UEnhancedInputComponent>(Input);
+	In->BindAction(Actions[TEXT("Move")], ETriggerEvent::Triggered, this, &AFlatlineCharacter::OnMove);
+	In->BindAction(Actions[TEXT("Look")], ETriggerEvent::Triggered, this, &AFlatlineCharacter::OnLook);
+	In->BindAction(Actions[TEXT("LookStick")], ETriggerEvent::Triggered, this, &AFlatlineCharacter::OnLookStick);
+	In->BindAction(Actions[TEXT("Lean")], ETriggerEvent::Triggered, this, &AFlatlineCharacter::OnLean);
+	In->BindAction(Actions[TEXT("Lean")], ETriggerEvent::Completed, this, &AFlatlineCharacter::OnLean);
+	In->BindAction(Actions[TEXT("Jump")], ETriggerEvent::Started, this, &AFlatlineCharacter::OnJumpPressed);
+	In->BindAction(Actions[TEXT("Jump")], ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+	In->BindAction(Actions[TEXT("Crouch")], ETriggerEvent::Started, this, &AFlatlineCharacter::OnCrouch);
+	In->BindAction(Actions[TEXT("Prone")], ETriggerEvent::Started, this, &AFlatlineCharacter::OnProne);
+
+	auto Down = [&](const TCHAR* Name, auto&& Function) { In->BindActionValueLambda(Actions[Name], ETriggerEvent::Started, [Function](const FInputActionValue&) { Function(); }); };
+	auto Up = [&](const TCHAR* Name, auto&& Function) { In->BindActionValueLambda(Actions[Name], ETriggerEvent::Completed, [Function](const FInputActionValue&) { Function(); }); };
+	Down(TEXT("Sprint"), [this] { GetFlatlineMovement()->bWantsSprint = true; });
+	Up(TEXT("Sprint"), [this] { GetFlatlineMovement()->bWantsSprint = false; });
+	Down(TEXT("Fire"), [this] { Weapon->SetTrigger(true); });
+	Up(TEXT("Fire"), [this] { Weapon->SetTrigger(false); });
+	Down(TEXT("Focus"), [this] { Weapon->bFocus = true; });
+	Up(TEXT("Focus"), [this] { Weapon->bFocus = false; });
+	Down(TEXT("Reload"), [this] { Weapon->Reload(); });
+	Down(TEXT("Cycle"), [this] { Weapon->Cycle(); });
+	Down(TEXT("NextWeapon"), [this] { Weapon->Select(Weapon->GetIndex() + 1); });
+	Down(TEXT("Details"), [this] { Weapon->bShowDetails = !Weapon->bShowDetails; });
+	Down(TEXT("ResetRange"), [this] { ServerResetRange(); });
+	for (int32 i = 0; i < 4; ++i)
+	{
+		Down(*FString::Printf(TEXT("Weapon%d"), i + 1), [this, i] { Weapon->Select(i); });
+	}
+}
+
+void AFlatlineCharacter::PawnClientRestart()
+{
+	Super::PawnClientRestart();
+	const APlayerController* Player = Cast<APlayerController>(Controller);
+	UEnhancedInputLocalPlayerSubsystem* Input = Player ? ULocalPlayer::GetSubsystem<UEnhancedInputLocalPlayerSubsystem>(Player->GetLocalPlayer()) : nullptr;
+	if (Input && Mapping)
+	{
+		Input->ClearAllMappings();
+		Input->AddMappingContext(Mapping, 0);
+	}
+}
+
+void AFlatlineCharacter::OnMove(const FInputActionValue& Value)
+{
+	const FVector2D Stick = Value.Get<FVector2D>().GetClampedToMaxSize(1);
+	const FRotator Heading(0, GetControlRotation().Yaw, 0);
+	AddMovementInput(Heading.RotateVector(FVector(Stick.Y, Stick.X, 0)));
+}
+
+void AFlatlineCharacter::OnLook(const FInputActionValue& Value)
+{
+	const FVector2D Counts = Value.Get<FVector2D>();
+	Turn(FVector2D(Counts.X, -Counts.Y) * MouseRadians);
+}
+
+void AFlatlineCharacter::OnLookStick(const FInputActionValue& Value)
+{
+	const FVector2D Stick = Value.Get<FVector2D>();
+	Turn(FVector2D(Stick.X, -Stick.Y) * Stick.Size() * StickRadiansPerSec * GetWorld()->GetDeltaSeconds());
+}
+
+void AFlatlineCharacter::OnLean(const FInputActionValue& Value)
+{
+	SetLean(static_cast<int8>(FMath::Sign(Value.Get<float>())));
+}
+
+void AFlatlineCharacter::SetLean(int8 NewLean)
+{
+	if (NewLean != Lean)
+	{
+		Lean = NewLean;
+		ServerSetLean(NewLean);
+	}
+}
+
+void AFlatlineCharacter::ServerSetLean_Implementation(int8 NewLean)
+{
+	Lean = FMath::Clamp<int8>(NewLean, -1, 1);
+}
+
+void AFlatlineCharacter::OnCrouch()
+{
+	EStance& Wanted = GetFlatlineMovement()->WantedStance;
+	Wanted = Wanted == EStance::Crouch ? EStance::Stand : EStance::Crouch;
+}
+
+void AFlatlineCharacter::OnProne()
+{
+	EStance& Wanted = GetFlatlineMovement()->WantedStance;
+	Wanted = Wanted == EStance::Prone ? EStance::Stand : EStance::Prone;
+}
+
+void AFlatlineCharacter::OnJumpPressed()
+{
+	UFlatlineMovement* Movement = GetFlatlineMovement();
+	if (Movement->WantedStance != EStance::Stand)
+	{
+		Movement->WantedStance = EStance::Stand;
+	}
+	else
+	{
+		Jump();
+	}
+}

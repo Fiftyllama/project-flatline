@@ -206,5 +206,6 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 1. ~~Install Visual Studio 2022.~~ Done.
 2. ~~Create the UE 5.8.4 C++ project in `game/unreal`.~~ Done.
 3. ~~Medical core module + port the physiology test assertions.~~ Done: blood, wounds, OXY, toxin, organs, revival. Not yet in the core: pain, fractures/splints, CM metabolism, surgery.
-4. Draft the wound type matrix (§5.5).
+4. U1 (in progress): movement, four greybox weapons, anatomical hits, lag compensation and wound replication run on a training range. **Awaiting a feel playtest against Salt Cut.** Not yet: SteamOS run, packaged build.
+6. Draft the wound type matrix (§5.5).
 5. ~~Merge reviewed docs to `main`.~~ Done.

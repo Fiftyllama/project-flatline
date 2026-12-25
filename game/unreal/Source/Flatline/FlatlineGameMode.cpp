@@ -1,1 +1,27 @@
 #include "FlatlineGameMode.h"
+
+#include "Engine/TargetPoint.h"
+#include "EngineUtils.h"
+#include "FlatlineCharacter.h"
+#include "FlatlineHUD.h"
+
+AFlatlineGameMode::AFlatlineGameMode()
+{
+	DefaultPawnClass = AFlatlineCharacter::StaticClass();
+	HUDClass = AFlatlineHUD::StaticClass();
+}
+
+void AFlatlineGameMode::BeginPlay()
+{
+	Super::BeginPlay();
+	for (TActorIterator<ATargetPoint> It(GetWorld()); It; ++It)
+	{
+		if (It->ActorHasTag(TEXT("Casualty")))
+		{
+			FActorSpawnParameters Params;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			AFlatlineCharacter* Casualty = GetWorld()->SpawnActor<AFlatlineCharacter>(It->GetActorLocation(), It->GetActorRotation(), Params);
+			Casualty->bPatrol = It->ActorHasTag(TEXT("Patrol"));
+		}
+	}
+}

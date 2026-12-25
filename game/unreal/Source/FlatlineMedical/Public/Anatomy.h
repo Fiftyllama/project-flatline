@@ -1,0 +1,51 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "MedicalTypes.h"
+
+namespace Flatline::Medical
+{
+	/** A box on the standing body, in cm. Exactly one of Region / Organ is set. */
+	struct FBodyVolume
+	{
+		TOptional<ERegion> Region;
+		TOptional<EOrgan> Organ;
+		FVector Center = FVector::ZeroVector;
+		FVector Size = FVector::ZeroVector;
+	};
+
+	struct FAnatomy
+	{
+		double Stature = 0;
+		TArray<FBodyVolume> Volumes;
+	};
+
+	/** Everything needed to place the volumes. Small enough to keep a history of for lag compensation. */
+	struct FBodyPose
+	{
+		FVector Feet = FVector::ZeroVector;
+		double Yaw = 0;
+		double Stature = 0;  // cm; lower when crouched
+		double Lie = 0;      // 0 upright, +1 lying on the front, -1 on the back
+		double Lean = 0;     // -1 left, +1 right
+	};
+
+	struct FBodyHit
+	{
+		ERegion Region = ERegion::Chest;
+		/** Set only when the ray passes through an organ volume. */
+		TOptional<EOrgan> Organ;
+		double Time = 1;     // 0..1 along the segment
+	};
+
+	/** How far the head and eyes move sideways at full lean. */
+	inline constexpr double LeanReachCm = 32;
+
+	/** Rotation and position of a volume in the world. OutSize is its size in that pose. */
+	FLATLINEMEDICAL_API FTransform PlaceVolume(const FAnatomy& Anatomy, const FBodyVolume& Volume, const FBodyPose& Pose, FVector& OutSize);
+
+	/** First region the segment enters and the first organ it passes through, if any. */
+	FLATLINEMEDICAL_API TOptional<FBodyHit> TraceBody(const FAnatomy& Anatomy, const FBodyPose& Pose, const FVector& Start, const FVector& End);
+
+	FLATLINEMEDICAL_API FBodyPose BlendPose(const FBodyPose& A, const FBodyPose& B, double Alpha);
+}

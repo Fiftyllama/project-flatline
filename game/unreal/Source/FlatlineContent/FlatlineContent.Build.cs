@@ -13,7 +13,7 @@ public class FlatlineContent : ModuleRules
 
 		// Copies for packaged builds. Generated and git-ignored: edit the originals.
 		string Canonical = Path.GetFullPath(Path.Combine(ModuleDirectory, "../../../../tools/medsim/data"));
-		foreach (string Table in new string[] { "physiology", "organs", "revive_rules", "wounds", "blood_types", "impact_profiles" })
+		foreach (string Table in new string[] { "physiology", "organs", "revive_rules", "wounds", "blood_types", "impact_profiles", "anatomy", "weapons" })
 		{
 			string Source = Path.Combine(Canonical, Table + ".json");
 			ExternalDependencies.Add(Source);

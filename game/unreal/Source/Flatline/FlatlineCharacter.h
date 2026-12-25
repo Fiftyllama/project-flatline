@@ -1,0 +1,112 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Anatomy.h"
+#include "FlatlineMovement.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/Controller.h"
+#include "FlatlineCharacter.generated.h"
+
+class UCameraComponent;
+class UInputAction;
+class UInputMappingContext;
+class UMaterialInstanceDynamic;
+class UMedicalComponent;
+class UStaticMeshComponent;
+class UWeaponComponent;
+struct FInputActionValue;
+
+/** A soldier: player, or uncontrolled training casualty. The body it shows is the body bullets are tested against. */
+UCLASS()
+class FLATLINE_API AFlatlineCharacter : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	explicit AFlatlineCharacter(const FObjectInitializer& Init);
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+	virtual void PawnClientRestart() override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	UFlatlineMovement* GetFlatlineMovement() const { return CastChecked<UFlatlineMovement>(GetCharacterMovement()); }
+	UMedicalComponent* GetMedical() const { return Medical; }
+	UWeaponComponent* GetWeapon() const { return Weapon; }
+
+	/** Where the eyes are for the current pose. */
+	FVector GetEyeLocation() const;
+	/** Look direction. Not GetBaseAimRotation: with a controller that reads the camera, which follows this. */
+	FRotator GetLookRotation() const { return Controller ? Controller->GetControlRotation() : GetBaseAimRotation(); }
+	/** View rotation including the lean's roll. */
+	FRotator GetViewRoll() const;
+	/** Where the weapon points: the view plus the free-aim offset. */
+	FVector GetAimDirection() const;
+	FVector2D GetAimOffset() const { return AimOffset; }
+
+	/** Radians, screen axes. Splits a turn between the bounded free aim and the view. */
+	void Turn(FVector2D Radians);
+	/** A real displacement of the aim, for one-armed fire. */
+	void KickAim(FVector2D Degrees);
+
+	const Flatline::Medical::FBodyPose& GetPose() const { return Pose; }
+	/** Server only: the pose at an earlier server time, for lag compensation. */
+	Flatline::Medical::FBodyPose GetPoseAt(double ServerTime) const;
+
+	/** On another player's machine: the server time of the position currently shown. */
+	double GetShownServerTime() const;
+	virtual void OnRep_ReplicatedMovement() override;
+
+	/** Near miss: brief sound and peripheral shading, never a wound or an aim shift. */
+	void Suppress();
+	float GetSuppression() const { return Suppression; }
+
+	UFUNCTION(Client, Reliable) void ClientStruck();
+	UFUNCTION(Server, Reliable) void ServerSetLean(int8 NewLean);
+	UFUNCTION(Server, Reliable) void ServerResetRange();
+
+	void ResetSoldier();
+
+	/** Training casualty that walks side to side. Server only. */
+	bool bPatrol = false;
+
+private:
+	void UpdatePose(float DeltaSeconds);
+	void UpdateView(float DeltaSeconds);
+	void UpdateBody();
+	void BuildBody();
+	void BuildInput();
+	void SetLean(int8 NewLean);
+	UFUNCTION() void OnRep_Stance();
+
+	void OnMove(const FInputActionValue& Value);
+	void OnLook(const FInputActionValue& Value);
+	void OnLookStick(const FInputActionValue& Value);
+	void OnLean(const FInputActionValue& Value);
+	void OnCrouch();
+	void OnProne();
+	void OnJumpPressed();
+
+	UPROPERTY() TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY() TObjectPtr<UMedicalComponent> Medical;
+	UPROPERTY() TObjectPtr<UWeaponComponent> Weapon;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BodyMaterials;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> CarriedWeapon;
+	UPROPERTY() TObjectPtr<UInputMappingContext> Mapping;
+	UPROPERTY() TMap<FName, TObjectPtr<UInputAction>> Actions;
+
+	UPROPERTY(ReplicatedUsing = OnRep_Stance) EStance RemoteStance = EStance::Stand;
+	UPROPERTY(Replicated) int8 Lean = 0;
+
+	struct FPoseSample { double Time; Flatline::Medical::FBodyPose Pose; };
+	TArray<FPoseSample> History;
+	Flatline::Medical::FBodyPose Pose;
+	float EyeHeight = 162;
+	FVector2D AimOffset = FVector2D::ZeroVector;
+	float Suppression = 0;
+	float StepDistance = 0;
+	FTransform SpawnTransform;
+	double ShownStamp = 0;
+	double ShownSince = 0;
+};
