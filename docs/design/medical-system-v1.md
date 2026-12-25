@@ -82,7 +82,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **The player's session binds to the brain.** The brain is a fully persisted, addressable object: it follows a removed head, a transplant or any future container. Where the brain goes, the player goes.
 
 ## 3. Vital failure — replaces aggregate death thresholds
-- Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling. Two disabled arms prevent held-item use. **Two-handed weapons need two functional arms; one-handed weapons and items can be used with one** (ruling 2026-12-24).
+- Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling. Two disabled arms prevent held-item use. **Limbs (ruling 2026-12-24):** body regions stay arm/leg (no separate hands or feet in MVP). Two-handed weapons fired with one functional arm suffer severe recoil and handling penalties (playtest-tuned); one-handed weapons and items work normally with one arm. Reloading with one arm takes longer. A missing leg has no stopgap — crawl until surgery replaces it; broken legs are handled with splints.
 - The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction is a vital failure like heart failure (§2.5). Window expiry makes the BODY unviable, not the player: the brain can be removed, repaired and placed into a new body. Permanent death = the brain is unreachable (never recovered, lost).
 - Low blood increases oxygen damage; lungs and liver feed the oxygen and toxin channels independently. Remaining toxin damages organs at different rates over time. No direct toxin-total kill.
 - Brain demand X/s; healthy lungs supply 2X/s. Blood loss reduces delivery. At 60% loss, a deficit enforces blackout; enough external support can counter it. Surplus heals OXY and can refill a separate stamina pool. No refill on a deficit. Sprint drains stamina.
@@ -101,13 +101,12 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 ## 5. Treatment tier gating (RATIFIED)
 | Tier | Capabilities |
 |---|---|
-| **Everyone** | bandage, tourniquet, drag, hands-on check (pulse/breathing), splints (INEFFECTIVE — stops some effects, does not properly fix), autoinjectors |
-| **Corpsman (Tier 2)** | defib, splints (EFFECTIVE), using normal medicine (non-autoinjector drug use), IV & transfusion, BASIC (minor) surgery: embedded object / shrapnel removal, suturing, fracture setting, chest seal / decompression |
+| **Everyone** | bandage, tourniquet, drag, hands-on check (pulse/breathing), splints (slow to apply), autoinjectors |
+| **Corpsman (Tier 2)** | defib, splints (fast to apply), using normal medicine (non-autoinjector drug use), IV & transfusion, BASIC (minor) surgery: embedded object / shrapnel removal, suturing, fracture setting, chest seal / decompression |
 | **Doctor (Tier 3)** | everything a corpsman can do incl. IV & transfusion; ADVANCED surgery |
 - Limb reattachment is surgery, not field medicine — doctor tier (ruling 2026-12-24). Corpsman minor surgery is the list above; everything involving organs, the brain, limbs, the printer or the body machine is doctor-tier advanced surgery.
 - Durations are per procedure and playtest-tuned; surgery is generally longer than front-line medicine.
-- Note the two splint grades: an untrained splint is a clumsy stopgap; a corpsman splint is
-  the real fix. Skill-graded effectiveness of the same action, CM-lineage.
+- **Splints (revised 2026-12-24):** the same splint has the same effect whoever applies it — only the application time differs (everyone slow, corpsman fast). A splint reduces fracture pain and prevents further damage from moving on the broken bone. Fixing the fracture itself is corpsman fracture setting or surgery. (Supersedes the earlier "untrained splint is ineffective" grading.)
 
 ## 6. Drug roster (RATIFIED)
 - **Borrow whole-cloth from CM to start with.** Rename to fictional brands as an art pass
@@ -121,10 +120,11 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - No pharmacy mixing in v1 (deferred; anti-scope). Drawing doses from bottles is not crafting.
 - Canonical drug table: to be transcribed from CM when chemistry is scheduled; no research pass scheduled now.
 
-## 7. Pain system (RATIFIED in principle)
-- A pain system WILL exist (designer: "we're gonna need a pain system at some point").
-  Borrow CM's model (graded pain tiers with slowdown/vision/speech effects, painkiller
-  ladder with OD) when scheduled; not part of the first physiology pass.
+## 7. Pain system (IN SCOPE — designer ruling 2026-12-24)
+- Pain mechanics are in. CM's model as the base: graded pain tiers with slowdown/vision effects, painkiller ladder with OD.
+- **Screen vignette comes mainly from pain**, not from damage in general.
+- **Bleeding out blacks you out slowly** — a gradual fade driven by blood loss/OXY, distinct from the pain vignette, so the player can tell "I'm hurting" from "I'm fading".
+- Splints reduce fracture pain (§5). Detailed rules: see open questions in the design review.
 
 ## 8. Wound layer (physiology built; wound-type depth is the next refinement pass)
 - **Distinct wound classes are required** (ruling 2026-12-24) — revive difficulty emerges from the wound picture plus organ and blood state, so the wound classes carry that weight:
@@ -132,7 +132,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   - deep wounds — need packing before dressing (exists)
   - suture-required wounds — bleed until sutured (corpsman minor surgery)
   - embedded objects / shrapnel — must be removed before the wound can close (corpsman minor surgery)
-  - fractures — untrained splint vs corpsman setting (§5)
+  - fractures — splint (anyone; corpsman faster) stops pain/further damage; corpsman setting or surgery fixes (§5)
   - burns, chest wounds needing a seal/decompression — to be specified in the wound type matrix
 - Each class is a data entry with its own treatment chain (Pillar 0), not special-case code.
 
