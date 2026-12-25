@@ -45,6 +45,7 @@ Single source of truth for what is out — deferrals ruled in other docs are col
 - No movable/buildable surgery tables and no table quality tiers in MVP — surgery happens in the main-base operating theatre
 - No gun dismemberment in the current version — limb loss needs large damage such as explosions (medical-system-v1.md §10)
 - *(Moved IN 2026-12-24: donor harvesting, destroyed-brain repair, surgical removal of limbs/heads/organs, organ printer — see medical-system-v1.md §10)*
+- No wound discovery mechanic yet — a self-check shows your wounds directly
 - No explosive / flash / concussive damage to eyes and ears yet — penetrating hits only
 
 **Networking & infrastructure**
