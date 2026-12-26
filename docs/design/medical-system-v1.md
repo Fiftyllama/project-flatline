@@ -123,6 +123,8 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   - Brute / burn healers (Bicaridine / Kelotane lineage) **repair body damage** on regions/limbs and **speed up healing of wounds**. They do **not** repair organs.
   - **Organ damage is treated, never fixed, by drugs** — Peridaxon-style symptom suppression only. Fixing an organ is surgery (§10).
   - Channel healers map directly: Dexalin lineage → OXY, Dylovene lineage → toxin, epinephrine lineage → revival support.
+- **Chemistry is deferred; medicines are bought ready-made** (ruling 2026-12-26). They come from the supply machine for points (U3); until then from role kits and a free cabinet on the range. **Overdoses stay for now, to be revisited.**
+- **First medicines in the game** (`drugs.json` → `medicines`): Pain-Stop (mild, anyone), Toradol-S (medium) and Oxikodon (strong) for corpsmen, Somnalin (anaesthetic, doctor), Dyloven (antitoxin, corpsman). Only the strongest painkiller counts. Overdose limits follow CM; rates are playtest values. An overdose poisons, a critical one also stops the breathing.
 - No pharmacy mixing in v1 (deferred; anti-scope). Drawing doses from bottles is not crafting.
 - Canonical drug table: to be transcribed from CM when chemistry is scheduled; no research pass scheduled now.
 
@@ -134,7 +136,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Effects** (ruling 2026-12-24): pain vignette, slower movement, aim shake, slower handling, forced crouch at high pain, collapse at paincrit — scaled by tier.
 - **Tiers:** CM reference (pain as % of max): none · mild (20) · discomforting (30) · moderate (40) · distressing (60) · severe/softcrit (75) · horrible/paincrit (85). In CM, toxin causes the most pain, burns second, oxygen damage none; overdosing a painkiller doubles its effect. **All 7 tiers adopted** (ruling 2026-12-24); players feel a gradient, not tier names. 
 - **Pain and OXY never share a switch** (ruling 2026-12-24):
-  - **Consciousness is decided only by OXY, blood and the brain.** Pain never knocks you out and never feeds OXY (deliberate departure from CM). Paincrit is a **collapse**: awake, but unable to fight or move properly.
+  - **Consciousness is decided only by OXY, blood, the brain and anaesthetic.** Pain never knocks you out and never feeds OXY (deliberate departure from CM). Paincrit is a **collapse**: awake, but unable to fight or move properly.
   - Painkillers therefore change how you feel and act, never whether you survive.
 - **One visual language per source**, so the player can read what is wrong from *how* the screen is wrong:
   - pain → edge vignette that closes in and pulses
@@ -143,7 +145,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   - eyes → blur → tunnel → blind
   - brain damage → control effects (input delay, mirroring), no visual layer
 - **Stacking penalties: worst wins.** For each effect type (movement speed, handling speed, aim stability) the single worst source applies; sources do not add up. Hard limits stay absolute (delirium = crouch/prone only; disabled legs = crawl). First try — revisit after playtest.
-- **Anaesthesia:** surgery on a conscious patient causes pain; surgery requires anaesthesia (CM model). Lung damage rules out gas anaesthetic — use other drugs.
+- **Anaesthesia (ruling 2026-12-26, option B):** surgery is painless if the patient has a strong enough painkiller while awake, or is put fully under by a separate anaesthetic. Operating without either is possible: it hurts badly and each step can fail because the patient flinches. The risk falls with the relief given and is shown to the surgeon. Anaesthetic is the one drug that decides consciousness. Lung damage rules out gas anaesthetic — use other drugs.
 - **Self-check:** opening the medical menu with no target examines yourself; the menu *is* the act of checking (yourself or someone else). Checking yourself tells you whether and where you're hit. *(Deferred: having to discover wounds rather than seeing them on a check.)*
 - **Painkillers mask, they don't heal** (ruling 2026-12-24): a heavily medicated soldier can be shot several times and not "feel it" — no pain vignette, no pain slowdown — while bleeding, OXY and organ damage carry on underneath. The slow blood-loss blackout is then the only internal warning. Teammates can still see the bleeding (§11.2); the scanner shows the doses (Pillar 4).
 - **Being hit is a cue, not a guarantee** (ruling 2026-12-24): a hit still produces its impact (thud, physical reaction), so a hit out of nowhere normally tells you something happened. But pain is the main "I'm hit" warning; with pain suppressed, in a loud, chaotic fight, a soldier can mistake the thud for something else. "I'm hit" is deliberately not 100% unambiguous. Pillar 4 is satisfied after the fact (bleeding, scanner, dose history), not by a guaranteed in-the-moment signal.
@@ -172,6 +174,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Limbs, heads and organs are removable through surgery.**
 - **Replacing an organ or limb is faster than repairing it.** Replacement costs a part; repair costs surgical time. That is the doctor's trade-off.
 - **Body machine** (separate from the organ printer): produces new bodies ("puppets") for a recovered brain, and consumes resources. Placeholder name; resource cost and production time are a deliverable.
+- **First surgery in the game** (2026-12-26): doctor opens the head or chest on a table, repairs organs one by one with nanopaste, and closes. Destroyed organs take longer. An open incision bleeds. Several repairs share one incision. Removal, replacement, limbs and the body machine are not built yet.
 - **Surgery needs a table.** MVP: an operating theatre at each main base; one table quality (no CM-style surface tiers). Movable/buildable surgery tables are deferred.
 - **Organ printer:** available, and consumes resources to produce replacement parts — every organ except the brain.
 - **The brain cannot be generated by any machine.** A new brain only enters the round when a player joins (framework §3.2); with no body available it waits in base storage. Brains can be repaired, removed, stored and transplanted, never printed. Resource type and print time are a design deliverable, not yet set; the printer should hook into the §3.1 supply economy.

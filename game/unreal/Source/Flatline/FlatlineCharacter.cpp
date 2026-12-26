@@ -106,7 +106,7 @@ void AFlatlineCharacter::Tick(float DeltaSeconds)
 	}
 	Haul->FollowBearer();
 	// Nobody trips over a body that is down.
-	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, Medical->IsConscious() && !Haul->GetBearer() ? ECR_Block : ECR_Ignore);
+	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, Medical->IsConscious() && !Haul->IsHeld() ? ECR_Block : ECR_Ignore);
 	UpdatePose(DeltaSeconds);
 	if (HasAuthority())
 	{
@@ -132,7 +132,11 @@ void AFlatlineCharacter::UpdatePose(float DeltaSeconds)
 	Pose.Feet = GetActorLocation() - FVector(0, 0, StanceHalfHeights[Index]);
 	Pose.Yaw = GetActorRotation().Yaw;
 	double LieTarget = 0;
-	if (!Look.bConscious)
+	if (Haul->GetTable())
+	{
+		LieTarget = -1; // on the back
+	}
+	else if (!Look.bConscious)
 	{
 		// Someone already prone stays on their front instead of rolling through standing.
 		LieTarget = Look.bFellForward || Pose.Lie > 0.5 ? 1 : -1;
@@ -148,7 +152,7 @@ void AFlatlineCharacter::UpdatePose(float DeltaSeconds)
 	Pose.Lie = FMath::FInterpConstantTo(Pose.Lie, LieTarget, DeltaSeconds, LieSpeed);
 	Pose.Stature = FMath::FInterpConstantTo(Pose.Stature, static_cast<double>(Statures[Index]), DeltaSeconds, EyeSpeed);
 	Pose.Lean = FMath::FInterpConstantTo(Pose.Lean, Look.bConscious && Stance != EStance::Prone ? static_cast<double>(Lean) : 0.0, DeltaSeconds, LeanSpeed);
-	EyeHeight = FMath::FInterpConstantTo(EyeHeight, Look.bConscious && !Haul->GetBearer() ? EyeHeights[Index] : DownEyeHeight, DeltaSeconds, EyeSpeed);
+	EyeHeight = FMath::FInterpConstantTo(EyeHeight, Look.bConscious && !Haul->IsHeld() ? EyeHeights[Index] : DownEyeHeight, DeltaSeconds, EyeSpeed);
 }
 
 FBodyPose AFlatlineCharacter::GetPoseAt(double ServerTime) const
@@ -393,6 +397,7 @@ void AFlatlineCharacter::ResetSoldier()
 	{
 		Haul->GetBearer()->GetHaul()->Release();
 	}
+	Haul->LeaveTable();
 	Medical->ResetBody();
 	Pack->Restock();
 	Weapon->ResetWeapons();
@@ -425,6 +430,10 @@ void AFlatlineCharacter::ServerHurt_Implementation(AFlatlineCharacter* Target, u
 			Hit.bBone = (Flags & EHurt::Bone) != 0;
 			Hit.bArtery = (Flags & EHurt::Artery) != 0;
 			Target->Medical->TakeHit(Hit, false);
+		}
+		if (Flags & (EHurt::Lung | EHurt::Brain))
+		{
+			Target->Medical->Treat([&](FPatient& Body) { Body.DamageOrgan(Flags & EHurt::Lung ? EOrgan::LungL : EOrgan::Brain, 100); });
 		}
 		if (Flags & EHurt::Arrest)
 		{
@@ -473,7 +482,16 @@ AFlatlineHUD* AFlatlineCharacter::GetMenu() const
 
 void AFlatlineCharacter::Haulage(bool bCarry)
 {
-	Haul->ServerHaul(Haul->IsHauling() ? nullptr : Care->FindPatient(), bCarry ? EHaul::Carry : EHaul::Drag);
+	AFlatlineCharacter* Patient = Haul->IsHauling() ? nullptr : Care->FindPatient();
+	if (!Haul->IsHauling() && !Patient)
+	{
+		if (!bCarry && !Haul->IsHeld())
+		{
+			Haul->ServerLieDown();
+		}
+		return;
+	}
+	Haul->ServerHaul(Patient, bCarry ? EHaul::Carry : EHaul::Drag);
 }
 
 void AFlatlineCharacter::BuildInput()

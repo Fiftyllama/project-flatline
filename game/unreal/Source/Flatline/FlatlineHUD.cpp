@@ -357,6 +357,36 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 	float Y = 150;
 	Text(430, Y - 24, Region == 255 ? TEXT("Injuries") : RegionNames[Region], Teal);
 	TArray<TFunction<void(float)>> Lines;
+	const bool bSurgeon = !bSelf && Me.GetPack()->GetTier() >= Tables.Care[static_cast<int32>(EAction::Open)].Tier;
+	if (Exam.bOnTable)
+	{
+		Text(620, Y - 24, Exam.FlinchPercent ? FString::Printf(TEXT("On the table - would feel surgery, %d%% risk per step"), Exam.FlinchPercent) : FString(TEXT("On the table - won't feel surgery")), Exam.FlinchPercent ? Amber : Teal, 0.9f);
+	}
+	for (const ERegion Site : { ERegion::Head, ERegion::Chest })
+	{
+		const uint8 i = static_cast<uint8>(Site);
+		const bool bOpen = (Exam.Opened & (1 << i)) != 0;
+		if ((Region != 255 && Region != i) || (!bOpen && !(bSurgeon && Exam.bOnTable)))
+		{
+			continue;
+		}
+		Lines.Add([&, i, bOpen](float At)
+		{
+			Text(430, At + 7, FString::Printf(TEXT("%s: %s"), RegionNames[i], bOpen ? TEXT("OPEN for surgery") : TEXT("surgery")), bOpen ? Amber : Pale);
+			if (bSurgeon) Offer(740, At, 170, bOpen ? EAction::Close : EAction::Open, i, bOpen ? TEXT("Close up") : TEXT("Open"));
+		});
+		for (int32 Organ = 0; bOpen && Organ < Exam.OrganDamage.Num(); ++Organ)
+		{
+			if (FPatient::RegionOf(static_cast<EOrgan>(Organ)) == Site && Exam.OrganDamage[Organ] > 0)
+			{
+				Lines.Add([&, Organ](float At)
+				{
+					Text(450, At + 7, FString::Printf(TEXT("%s: %s"), OrganNames[Organ], Exam.OrgansLost & (1 << Organ) ? TEXT("DESTROYED") : *FString::Printf(TEXT("%d%% damaged"), Exam.OrganDamage[Organ])), Amber);
+					if (bSurgeon) Offer(740, At, 170, EAction::RepairOrgan, Organ, TEXT("Repair"));
+				});
+			}
+		}
+	}
 	for (uint8 i = 0; i < NumRegions; ++i)
 	{
 		const uint8 Bit = 1 << i;
@@ -414,7 +444,7 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 			}
 		});
 	}
-	constexpr int32 PerPage = 7;
+	constexpr int32 PerPage = 6;
 	FirstWound = Lines.IsValidIndex(FirstWound) ? FirstWound : 0;
 	for (int32 i = FirstWound; i < FMath::Min(Lines.Num(), FirstWound + PerPage); ++i, Y += 38)
 	{
@@ -424,9 +454,20 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 	{
 		Text(430, Y + 7, TEXT("Nothing visible"));
 	}
-	if (Lines.Num() > PerPage && Button(430, 420, 230, 30, FString::Printf(TEXT("More  (%d-%d of %d)"), FirstWound + 1, FMath::Min(Lines.Num(), FirstWound + PerPage), Lines.Num())))
+	if (Lines.Num() > PerPage && Button(430, 382, 230, 30, FString::Printf(TEXT("More  (%d-%d of %d)"), FirstWound + 1, FMath::Min(Lines.Num(), FirstWound + PerPage), Lines.Num())))
 	{
 		FirstWound = FirstWound + PerPage < Lines.Num() ? FirstWound + PerPage : 0;
+	}
+
+	// Medicines this role may give
+	float DrugX = 430;
+	for (const auto& Item : Tables.Items)
+	{
+		if (!Item.Value.Drug.IsNone() && Me.GetPack()->Count(Item.Key) > 0 && Me.GetPack()->GetTier() >= Tables.Config.Drugs[Item.Value.Drug].Tier)
+		{
+			Offer(DrugX, 422, 138, EAction::Medicate, 0, Item.Value.Name, Item.Key);
+			DrugX += 144;
+		}
 	}
 
 	// Whole-patient care
@@ -481,6 +522,16 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 		Text(430, 506, FString::Printf(TEXT("Scan:  blood %s  %d ml, losing %d ml/min   OXY %d   toxin %d%s"), *Exam.BloodType.ToString(), Exam.BloodMl, Exam.BleedMlMin, Exam.Oxygen, Exam.Toxin,
 			Exam.WindowSec ? *FString::Printf(TEXT("   window %d:%02d"), Exam.WindowSec / 60, Exam.WindowSec % 60) : TEXT("")), Teal, 0.9f);
 		Text(430, 528, TEXT("Organ damage:  ") + (Organs.IsEmpty() ? TEXT("none") : Organs), Teal, 0.9f);
+		FString Drugs;
+		bool bOverdose = false;
+		for (const FExamDrug& Seen : Exam.Drugs)
+		{
+			const FDrugRules* Drug = Tables.Config.Drugs.Find(Seen.Drug);
+			const TCHAR* Dose[] = { TEXT(""), TEXT(" OVERDOSE"), TEXT(" CRITICAL OVERDOSE") };
+			Drugs += FString::Printf(TEXT("%s%s %du (limit %.0f)%s"), Drugs.IsEmpty() ? TEXT("") : TEXT(", "), Drug ? *Drug->Name : TEXT("?"), Seen.Units, Drug ? Drug->OverdoseAt : 0.0, Dose[FMath::Min<int32>(Seen.Dose, 2)]);
+			bOverdose |= Seen.Dose > 0;
+		}
+		Text(430, 548, TEXT("Medicines:  ") + (Drugs.IsEmpty() ? TEXT("none") : Drugs), bOverdose ? Amber : Teal, 0.9f);
 	}
 	if (bBusy)
 	{
@@ -584,7 +635,8 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	Text(700, 126, TEXT("On the ground"), Teal);
 	float Y = 150;
 	const TArray<AItemPickup*> Ground = Pack.GetReachablePickups();
-	for (int32 i = 0; i < FMath::Min(Ground.Num(), 7); ++i, Y += 38)
+	const bool bCabinet = Pack.IsAtCabinet();
+	for (int32 i = 0; i < FMath::Min(Ground.Num(), bCabinet ? 3 : 7); ++i, Y += 38)
 	{
 		if (Button(700, Y, 330, 32, FString::Printf(TEXT("Take  %s  x%d"), *ItemSpec(Ground[i]->Stack.Item).Name, Ground[i]->Stack.Count)))
 		{
@@ -594,6 +646,19 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	if (Ground.IsEmpty())
 	{
 		Text(700, Y + 6, TEXT("Nothing in reach"), Pale * 0.7f, 0.9f);
+	}
+	if (bCabinet)
+	{
+		Text(700, 272, TEXT("Supply cabinet (free on the range)"), Teal);
+		int32 i = 0;
+		for (const auto& Item : Tables.Items)
+		{
+			if (Button(700 + (i % 2) * 222, 298 + (i / 2) * 29, 214, 25, Item.Value.Stack > 1 ? FString::Printf(TEXT("%s x%d"), *Item.Value.Name, Item.Value.Stack) : Item.Value.Name, true, FLinearColor(0.045f, 0.075f, 0.09f), 0.8f))
+			{
+				Pack.ServerTakeSupply(Item.Key);
+			}
+			++i;
+		}
 	}
 #if !UE_BUILD_SHIPPING
 	Text(150, 548, TEXT("Training range: change role (replaces your pack)"), Pale * 0.7f, 0.9f);
@@ -617,7 +682,7 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 
 	if (!Medical->IsConscious())
 	{
-		DrawText(TEXT("You are unconscious."), Pale, Canvas->SizeX * 0.5f - 90 * S, Canvas->SizeY * 0.5f, Font, S);
+		DrawText(Medical->GetVitals().bSedated ? TEXT("You are under anaesthetic.") : TEXT("You are unconscious."), Pale, Canvas->SizeX * 0.5f - 90 * S, Canvas->SizeY * 0.5f, Font, S);
 	}
 	else
 	{
@@ -645,8 +710,8 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 				DrawText(FString::Printf(TEXT("Someone is treating you: %s"), *Content::GetMedicalTables()->Care[It->GetCare()->GetJob().Action].Name), Teal, 24 * S, Canvas->SizeY - 88 * S, Font, S);
 			}
 		}
-		const FString Hint = Me->GetHaul()->IsHauling() ? TEXT("G  let go") : Me->GetHaul()->GetBearer() ? (Me->GetMedical()->IsConscious() ? TEXT("You are being moved - act to get free") : TEXT("")) : !IsMenuOpen() && Me->GetCare()->FindPatient()
-			? TEXT("M  examine     G  drag     H  carry") : TEXT("");
+		const FString Hint = Me->GetHaul()->IsHauling() ? (Me->GetHaul()->FindFreeTable() ? TEXT("G  lay on the table") : TEXT("G  let go")) : Me->GetHaul()->GetTable() ? TEXT("On the operating table - act to get up") : Me->GetHaul()->GetBearer() ? (Me->GetMedical()->IsConscious() ? TEXT("You are being moved - act to get free") : TEXT("")) : !IsMenuOpen() && Me->GetCare()->FindPatient()
+			? TEXT("M  examine     G  drag     H  carry") : !IsMenuOpen() && Me->GetPack()->IsAtCabinet() ? TEXT("I  take supplies") : !IsMenuOpen() && Me->GetHaul()->FindFreeTable() ? TEXT("G  lie down on the table") : TEXT("");
 		DrawText(Hint, Pale, Canvas->SizeX * 0.5f - 90 * S, Canvas->SizeY * 0.72f, Font, S);
 		if (Me->GetFlatlineMovement()->IsStandBlocked())
 		{

@@ -1,4 +1,12 @@
 {
+  "medicines": {
+    "painstop":   {"name": "Pain-Stop", "tier": 1, "wears_off_per_min": 3, "overdose_at": 60, "critical_at": 100, "pain_relief": 20, "sedates_at": 0, "tox_per_min": 0,   "overdose_tox_per_min": 20, "overdose_oxy_per_s": 0,  "critical_tox_per_min": 60, "critical_oxy_per_s": 12},
+    "toradol":    {"name": "Toradol-S", "tier": 2, "wears_off_per_min": 2, "overdose_at": 30, "critical_at": 50,  "pain_relief": 40, "sedates_at": 0, "tox_per_min": 0,   "overdose_tox_per_min": 20, "overdose_oxy_per_s": 0,  "critical_tox_per_min": 60, "critical_oxy_per_s": 12},
+    "oxikodon":   {"name": "Oxikodon",  "tier": 2, "wears_off_per_min": 3, "overdose_at": 20, "critical_at": 30,  "pain_relief": 80, "sedates_at": 0, "tox_per_min": 0,   "overdose_tox_per_min": 30, "overdose_oxy_per_s": 0,  "critical_tox_per_min": 60, "critical_oxy_per_s": 12},
+    "somnalin":   {"name": "Somnalin",  "tier": 3, "wears_off_per_min": 4, "overdose_at": 20, "critical_at": 30,  "pain_relief": 0,  "sedates_at": 1, "tox_per_min": 0,   "overdose_tox_per_min": 0,  "overdose_oxy_per_s": 10, "critical_tox_per_min": 0,  "critical_oxy_per_s": 14},
+    "dyloven":    {"name": "Dyloven",   "tier": 2, "wears_off_per_min": 6, "overdose_at": 30, "critical_at": 50,  "pain_relief": 0,  "sedates_at": 0, "tox_per_min": -40, "overdose_tox_per_min": 0,  "overdose_oxy_per_s": 6,  "critical_tox_per_min": 0,  "critical_oxy_per_s": 12}
+  },
+  "_medicines_doc": "Used by the game. Amounts are units in the blood. Overdose limits and the wearing-off order follow CM's paracetamol, tramadol, oxycodone and dylovene; rates are sped up for real-time play and Somnalin is ours. The body recovers 8 OXY per second when healthy. 'drugs' below is the older simulation sandbox.",
   "drugs": {
     "painstop":     {"name": "Pain-Stop autoinjector",        "tier": 1, "od_threshold": 3, "od_condition": "toxin_od"},
     "firstaid_mix": {"name": "First-Aid autoinjector",         "tier": 1, "od_threshold": 3, "od_condition": "toxin_od"},

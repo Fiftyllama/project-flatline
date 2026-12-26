@@ -11,7 +11,7 @@
    - Test for every design decision: "if we wanted to add X later, would this decision fight us?" If yes, pick the more permissive option.
 1. **One life; medicine is the respawn.** Going down starts a recovery problem, not a wait. No injury is inherently unfixable — permanent death happens only when the brain is unreachable, never by rule (§5.1).
 2. **Gunplay and medicine are equals.** Both get full depth: grounded, responsive RO2/RS2-style infantry combat and CM-depth medicine. Neither is simplified to serve the other.
-3. **A ladder of skill and knowledge, chosen per round.** Everyone does first aid; medics do life support; doctors do surgery and chemistry. Roles are chosen when joining the round (CM-style job selection), not learned or unlocked across rounds.
+3. **A ladder of skill and knowledge, chosen per round.** Everyone does first aid; medics do life support; doctors do surgery (chemistry is deferred, 2026-12-26). Roles are chosen when joining the round (CM-style job selection), not learned or unlocked across rounds.
 4. **Every loss has a readable cause.** When something bad happens to a player — a hit, a wound, an overdose, permanent death — the cause is discoverable in-world after the fact, through equipment and observable cues, never a hidden number or a god-HUD. Applies to gunplay (confirmed-hit cues, suppression distinguishable from a wound, strict anatomical hits) and medicine (scanner dose history, organ state) alike. Every permanent loss must let the player point at a reason: body unrecovered, supplies out, medics overwhelmed, triaged out.
 5. **Long rounds, people not tickets.** 1–3 hour operations. Lives and casualty-care throughput are the only counters. (Front model is decided in §3, not here.)
 6. **Original fiction.** Two invented factions, an original low-poly setting, no real-world uniforms, flags or conflicts. Art never gates mechanics.
@@ -127,7 +127,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - Every procedure has its own duration, tuned in playtest (data, not a global compression factor). Surgery is generally longer than front-line medicine. (Supersedes Salt Cut's flat 3-seconds-per-table-minute theatre scale.)
 - Treat-in-place (fast, exposed) vs. drag/evac to cover (slow, safe) is the core field tension; timed actions are interruptible.
 
-### 5.4 Chemistry & overdose — full depth (reviewed in design-review section 4)
+### 5.4 Medicines & overdose (chemistry deferred 2026-12-26: medicines are bought ready-made)
 - CM roster whole-cloth to start, fictional names later; CM metabolism (bloodstream amounts, OD and critical-OD thresholds per drug). Dose history is visible on the scanner. Drugs are physical items in CM's container variety.
 - Body-damage healers repair body damage and speed wound healing; drugs only treat organ symptoms — organs are fixed by surgery. Full rules: medical v1 §6.
 
@@ -189,7 +189,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 ## 10. Milestones — Unreal (PROPOSED, not ratified; entry/exit criteria to be agreed)
 - **U0 — Toolchain & skeleton:** Visual Studio, UE 5.8.4 C++ project, medical core as a pure C++ module, content tables importing, Godot test assertions ported to UE automation tests. *Exit:* core tests pass headless; Play-as-Client (in-editor dedicated server) boots.
 - **U1 — FPS floor + replicated casualty:** RO2/RS2 movement, one weapon with server-authoritative hits and lag compensation, anatomical hit volumes incl. organs, confirmed-hit/suppression feedback. *Exit:* two clients shoot each other; wounds replicate; feel matches or beats Salt Cut.
-- **U2 — Medical loop parity:** wound classes, field care, scanner, grid pack, everything-is-an-item, drag, defib, transfusion, CM chemistry/metabolism, main-base theatre, brain removal/storage/re-bodying. *Exit:* Salt Cut's evac → surgery → return loop playable in UE.
+- **U2 — Medical loop parity:** wound classes, field care, scanner, grid pack, everything-is-an-item, drag, defib, transfusion, medicines with CM metabolism (chemistry deferred), main-base theatre, brain removal/storage/re-bodying. *Exit:* Salt Cut's evac → surgery → return loop playable in UE.
 - **U3 — Operational layer:** resource points, shared point pool, supply machine, organ printer, body machine, SL map, player-controlled defensive structures, mid-round join, inert disconnect + rejoin. *Exit:* a full round ends by base capture or force collapse, no time cap.
 - **U4 — Scale:** source-built engine, standalone dedicated server, 15–30 per side with bot backfill, SteamOS client (native Linux preferred, Proton fallback). *Exit:* a ~2h session on a dedicated server.
 - **U5 — Playtest with strangers** → feedback loop.
@@ -206,8 +206,8 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 ## 12. Immediate next actions
 1. ~~Install Visual Studio 2022.~~ Done.
 2. ~~Create the UE 5.8.4 C++ project in `game/unreal`.~~ Done.
-3. ~~Medical core module + port the physiology test assertions.~~ Done: blood, wounds, OXY, toxin, organs, revival. Pain, fractures and splints added in U2. Not yet in the core: CM metabolism/painkillers, surgery.
+3. ~~Medical core module + port the physiology test assertions.~~ Done: blood, wounds, OXY, toxin, organs, revival. Pain, fractures and splints added in U2. Medicines and organ surgery too.
 4. U1: movement, four greybox weapons, anatomical hits, lag compensation and wound replication run on a training range. Accepted by the designer "for now" (2026-12-26). Still open: SteamOS run, packaged build.
-5. U2 (in progress), slice 1 done: grid pack and dropped items, medical menu with three reading layers, timed and interruptible care, bone and artery hit volumes, fractures and splints, pain tiers, live table reload, CPR/defib/transfusion, drag and carry. Remaining: painkillers and chemistry, hospital surgery and organs, body machine and brain recovery, stretchers, spectating while unconscious.
+5. U2 (in progress), slice 1 done: grid pack and dropped items, medical menu with three reading layers, timed and interruptible care, bone and artery hit volumes, fractures and splints, pain tiers, live table reload, CPR/defib/transfusion, drag and carry. Slice 2 done: painkillers, anaesthetic, antitoxin, overdoses, operating table, organ repair. Remaining: organ and limb removal/replacement, body machine and brain recovery, stretchers, spectating while unconscious.
 6. Draft the wound type matrix (§5.5).
 7. ~~Merge reviewed docs to `main`.~~ Done.

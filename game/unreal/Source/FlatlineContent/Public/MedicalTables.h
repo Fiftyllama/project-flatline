@@ -26,16 +26,19 @@ namespace Flatline::Content
 		FIntPoint Size = FIntPoint(1, 1);
 		int32 Stack = 1;
 		FName BloodType; // blood bags only
+		FName Drug;      // medicines only
+		double Dose = 0; // units per use
 	};
 
 	/** Order matches the "actions" keys in care.json. */
-	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Suture, Count };
+	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Suture, Medicate, Open, RepairOrgan, Close, Count };
 
 	struct FCareSpec
 	{
 		FString Name;
 		FName Item;          // none if bare hands
 		bool bAnyBlood = false;
+		bool bAnyDrug = false;
 		bool bConsumes = false;
 		int32 Tier = 1;
 		double Seconds = 0;
@@ -65,6 +68,8 @@ namespace Flatline::Content
 		double CareReachCm = 0;
 		double CareMoveToleranceCm = 0;
 		double OneArmCareMultiplier = 1;
+		double DestroyedOrganTime = 1; // repair time multiplier
+		double FlinchDamage = 0;       // wound from a failed surgical step
 		double DragSpeed = 1;
 		double CarrySpeed = 1;
 		TArray<FRoleSpec> Roles;

@@ -65,6 +65,7 @@ public:
 	int32 GetRole() const { return Role; }
 	int32 GetTier() const;
 	TArray<AItemPickup*> GetReachablePickups() const;
+	bool IsAtCabinet() const;
 
 	/** Server only. */
 	bool Take(FName Item) { return FPackGrid::Take(Items, Item); }
@@ -73,6 +74,8 @@ public:
 	UFUNCTION(Server, Reliable) void ServerMove(uint8 Index, int8 X, int8 Y, bool bTurned);
 	UFUNCTION(Server, Reliable) void ServerDrop(uint8 Index);
 	UFUNCTION(Server, Reliable) void ServerPickUp(AItemPickup* Pickup);
+	/** One stack from a supply cabinet in reach. */
+	UFUNCTION(Server, Reliable) void ServerTakeSupply(FName Item);
 	/** Training range only: change role and get that role's kit. */
 	UFUNCTION(Server, Reliable) void ServerChooseRole(uint8 NewRole);
 

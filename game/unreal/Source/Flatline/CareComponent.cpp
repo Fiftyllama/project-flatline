@@ -61,7 +61,7 @@ bool UCareComponent::CanReach(const AFlatlineCharacter* Patient) const
 	{
 		return true;
 	}
-	const FVector Hands = Me->GetPose().Feet + FVector(0, 0, 40);
+	const FVector Hands = Me->GetPose().Feet + FVector(0, 0, Patient->GetHaul()->GetTable() ? 125 : 40);
 	const FVector Body = Patient->GetPose().Feet + FVector(0, 0, 40);
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineReach), false, Me);
 	return FVector::Dist(Hands, Body) < Content::GetMedicalTables()->CareReachCm && !GetWorld()->LineTraceTestByChannel(Hands, Body, ECC_Visibility, Params);
@@ -138,6 +138,20 @@ FString UCareComponent::WhyNot(const AFlatlineCharacter* Patient, EAction Action
 	case EAction::Scan: return FString();
 	case EAction::Cpr:
 	case EAction::Defib: return Patient != Me && !Body.IsConscious() ? FString() : NotNeeded;
+	case EAction::Medicate:
+	{
+		const Content::FItemSpec& Medicine = Content::GetMedicalTables()->Items.FindChecked(Item);
+		if (Me->GetPack()->GetTier() < Content::GetMedicalTables()->Config.Drugs.FindChecked(Medicine.Drug).Tier) return TEXT("You aren't trained to give that");
+		return bViable ? FString() : NotNeeded;
+	}
+	case EAction::Open:
+		if (Patient == Me) return TEXT("You can't operate on yourself");
+		if (!Patient->GetHaul()->GetTable()) return TEXT("Needs an operating table");
+		return Arg < NumRegions && FPatient::CanOpen(Region) && !Body.IsOpen(Region) ? FString() : NotNeeded;
+	case EAction::RepairOrgan:
+		if (!Patient->GetHaul()->GetTable()) return TEXT("Needs an operating table");
+		return Arg < NumOrgans && Body.IsOpen(FPatient::RegionOf(static_cast<EOrgan>(Arg))) && Body.GetOrgan(static_cast<EOrgan>(Arg)).Damage > 0 ? FString() : NotNeeded;
+	case EAction::Close: return Patient != Me && Arg < NumRegions && Body.IsOpen(Region) ? FString() : NotNeeded;
 	case EAction::Transfuse: return bViable ? FString() : NotNeeded;
 	default: return NotNeeded;
 	}
@@ -152,10 +166,10 @@ void UCareComponent::ServerStart_Implementation(AFlatlineCharacter* Patient, uin
 	GetCharacter()->GetHaul()->BreakFree();
 	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
 	const Content::FCareSpec& Spec = Tables.Care[Action];
-	if (Spec.bAnyBlood)
+	if (Spec.bAnyBlood || Spec.bAnyDrug)
 	{
-		const Content::FItemSpec* Bag = Tables.Items.Find(Item);
-		if (!Bag || Bag->BloodType.IsNone())
+		const Content::FItemSpec* Chosen = Tables.Items.Find(Item);
+		if (!Chosen || (Spec.bAnyBlood ? Chosen->BloodType : Chosen->Drug).IsNone())
 		{
 			return;
 		}
@@ -179,6 +193,10 @@ void UCareComponent::ServerStart_Implementation(AFlatlineCharacter* Patient, uin
 	Job.Item = Item;
 	Job.StartedAt = ServerNow();
 	Job.Seconds = (GetCharacter()->GetPack()->GetTier() >= 2 ? Spec.TrainedSeconds : Spec.Seconds) * Slowdown;
+	if (Action == static_cast<uint8>(EAction::RepairOrgan) && Patient->GetMedical()->GetPatient()->GetOrgan(static_cast<EOrgan>(Arg)).bDestroyed)
+	{
+		Job.Seconds *= Tables.DestroyedOrganTime;
+	}
 	JobFrom = GetCharacter()->GetActorLocation();
 	JobTo = Patient->GetActorLocation();
 	ClientNote(FString());
@@ -208,6 +226,18 @@ void UCareComponent::Apply()
 	const ERegion Region = static_cast<ERegion>(Done.Arg);
 
 	FString Result = Spec.Name + TEXT(" - done");
+	if (IsCutting(Done.Action) && FMath::FRand() < Done.Patient->GetMedical()->GetPatient()->GetFlinchChance())
+	{
+		// The cause is stated, and it is always the same one: the patient felt it.
+		FHit Slip;
+		Slip.Region = Action == EAction::Open ? Region : FPatient::RegionOf(static_cast<EOrgan>(Done.Arg));
+		Slip.Damage = Tables.FlinchDamage;
+		Done.Patient->GetMedical()->TakeHit(Slip, false);
+		UE_LOG(LogFlatline, Log, TEXT("CARE medic=%s patient=%s action=%s flinched"), *Me->GetName(), *Done.Patient->GetName(), *Spec.Name);
+		Stop(TEXT("The patient felt it and flinched - failed. Give a stronger painkiller or anaesthetic"));
+		NextExam = 0;
+		return;
+	}
 	Done.Patient->GetMedical()->Treat([&](FPatient& Body)
 	{
 		switch (Action)
@@ -221,6 +251,16 @@ void UCareComponent::Apply()
 		case EAction::SetFracture: Body.SetFracture(Region); break;
 		case EAction::Cpr: Result = Body.IsCirculating() ? TEXT("There is a pulse - CPR isn't helping") : Body.Cpr() ? TEXT("CPR - bought more time") : TEXT("CPR - holding, no more time gained"); break;
 		case EAction::Defib: Result = Body.IsCirculating() ? TEXT("No shock - there is a pulse") : Body.Revive() ? TEXT("Shock - pulse restored") : TEXT("Shock - no response"); break;
+		case EAction::Medicate:
+		{
+			const Content::FItemSpec& Medicine = Tables.Items.FindChecked(Done.Item);
+			Body.GiveDrug(Medicine.Drug, Medicine.Dose);
+			Result = FString::Printf(TEXT("Gave %s, %.0f units"), *Medicine.Name, Medicine.Dose);
+			break;
+		}
+		case EAction::Open: Body.Open(Region); break;
+		case EAction::RepairOrgan: Body.RepairOrgan(static_cast<EOrgan>(Done.Arg)); break;
+		case EAction::Close: Body.Close(Region); break;
 		case EAction::Transfuse: Body.Transfuse(Tables.Items.FindChecked(Done.Item).BloodType, Tables.Config.BloodBagMl); break;
 		case EAction::Check: Result = Body.IsCirculating() ? TEXT("Pulse and breathing") : TEXT("No pulse, not breathing"); break;
 		default: break;
@@ -240,13 +280,17 @@ void UCareComponent::Apply()
 				Exam.Toxin = FMath::RoundToInt(Body.GetToxin());
 				Exam.WindowSec = FMath::CeilToInt(Body.GetWindowRemainingSec());
 				Exam.BloodType = Body.GetBloodType();
-				Exam.OrganDamage.Reset();
-				Exam.OrgansLost = 0;
 				for (int32 i = 0; i < NumOrgans; ++i)
 				{
-					const FOrganState& Organ = Body.GetOrgan(static_cast<EOrgan>(i));
-					Exam.OrganDamage.Add(FMath::RoundToInt(FMath::Min(100.0, 100 * Organ.Damage / Tables.Config.Organs[i].DestroyedAt)));
-					Exam.OrgansLost |= Organ.bDestroyed ? 1 << i : 0;
+					SeeOrgan(Body, i);
+				}
+				Exam.Drugs.Reset();
+				for (const auto& Entry : Body.GetDrugs())
+				{
+					FExamDrug& Seen = Exam.Drugs.AddDefaulted_GetRef();
+					Seen.Drug = Entry.Key;
+					Seen.Units = FMath::Clamp(FMath::CeilToInt(Entry.Value), 0, 255);
+					Seen.Dose = static_cast<uint8>(Body.GetDose(Entry.Key));
 				}
 			}
 		}
@@ -311,6 +355,14 @@ void UCareComponent::ServerExamine_Implementation(AFlatlineCharacter* Patient)
 	}
 }
 
+void UCareComponent::SeeOrgan(const FPatient& Body, int32 i)
+{
+	const FOrganState& Organ = Body.GetOrgan(static_cast<EOrgan>(i));
+	Exam.OrganDamage.SetNumZeroed(NumOrgans);
+	Exam.OrganDamage[i] = FMath::CeilToInt(FMath::Min(100.0, 100 * Organ.Damage / Content::GetMedicalTables()->Config.Organs[i].DestroyedAt));
+	Exam.OrgansLost = Organ.bDestroyed ? Exam.OrgansLost | 1 << i : Exam.OrgansLost & ~(1 << i);
+}
+
 void UCareComponent::SendExam()
 {
 	if (!CanReach(Exam.Patient) || !GetCharacter()->GetMedical()->IsConscious())
@@ -341,6 +393,20 @@ void UCareComponent::SendExam()
 		Exam.Disabled |= IsLimb(i) && Body.GetLimbLoad(Region) >= 1 ? 1 << i : 0;
 	}
 	Exam.bResponsive = Body.IsConscious();
+	Exam.Opened = 0;
+	for (int32 i = 0; i < NumRegions; ++i)
+	{
+		Exam.Opened |= Body.IsOpen(static_cast<ERegion>(i)) ? 1 << i : 0;
+	}
+	for (int32 i = 0; i < NumOrgans; ++i)
+	{
+		if (Exam.Opened & (1 << static_cast<int32>(FPatient::RegionOf(static_cast<EOrgan>(i)))))
+		{
+			SeeOrgan(Body, i);
+		}
+	}
+	Exam.bOnTable = Exam.Patient->GetHaul()->GetTable() != nullptr;
+	Exam.FlinchPercent = Exam.bOnTable ? FMath::CeilToInt(100 * Body.GetFlinchChance()) : 0;
 	ClientExam(Exam);
 }
 

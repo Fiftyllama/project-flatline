@@ -5,7 +5,10 @@
 #include "Flatline.h"
 #include "FlatlineCharacter.h"
 #include "MedicalComponent.h"
+#include "EngineUtils.h"
+#include "MedicalTables.h"
 #include "Net/UnrealNetwork.h"
+#include "Theatre.h"
 
 namespace
 {
@@ -24,6 +27,7 @@ void UHaulComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	DOREPLIFETIME(UHaulComponent, Load);
 	DOREPLIFETIME(UHaulComponent, Mode);
 	DOREPLIFETIME(UHaulComponent, Bearer);
+	DOREPLIFETIME(UHaulComponent, Table);
 }
 
 AFlatlineCharacter* UHaulComponent::GetCharacter() const
@@ -41,17 +45,19 @@ void UHaulComponent::ServerHaul_Implementation(AFlatlineCharacter* Casualty, EHa
 	AFlatlineCharacter* Me = GetCharacter();
 	if (Load)
 	{
-		Release();
+		AOperatingTable* Free = FindFreeTable();
+		Release(Free);
 		return;
 	}
 	const FOwnVitals& Vitals = Me->GetMedical()->GetVitals();
-	const bool bAble = Me->GetMedical()->IsConscious() && !Vitals.GetPainTier().bCollapse && !Vitals.bCrawlOnly && !Bearer
+	const bool bAble = Me->GetMedical()->IsConscious() && !Vitals.GetPainTier().bCollapse && !Vitals.bCrawlOnly && !IsHeld()
 		&& Vitals.Arms >= (NewMode == EHaul::Carry ? 2 : 1);
 	const bool bMovable = Casualty && Casualty != Me && Casualty->GetVelocity().SizeSquared() < FMath::Square(50.0);
 	if (NewMode == EHaul::None || !bAble || !bMovable || Casualty->GetHaul()->Bearer || Casualty->GetHaul()->Load || !Me->GetCare()->CanReach(Casualty))
 	{
 		return;
 	}
+	Casualty->GetHaul()->Table = nullptr;
 	Load = Casualty;
 	Mode = NewMode;
 	Casualty->GetHaul()->Bearer = Me;
@@ -59,7 +65,7 @@ void UHaulComponent::ServerHaul_Implementation(AFlatlineCharacter* Casualty, EHa
 	UE_LOG(LogFlatline, Log, TEXT("HAUL %s takes %s mode=%d"), *Me->GetName(), *Casualty->GetName(), static_cast<int32>(Mode));
 }
 
-void UHaulComponent::Release()
+void UHaulComponent::Release(AOperatingTable* Onto)
 {
 	if (AFlatlineCharacter* Casualty = Load)
 	{
@@ -69,12 +75,16 @@ void UHaulComponent::Release()
 		Mode = EHaul::None;
 		if (IsValid(Casualty))
 		{
-			if (bCarried)
+			if (bCarried && !Onto)
 			{
 				Casualty->SetActorLocation(FindPutDownSpot(*Casualty), false, nullptr, ETeleportType::TeleportPhysics);
 			}
 			Casualty->GetHaul()->Bearer = nullptr;
-			Casualty->GetHaul()->OnRep_Bearer();
+			Casualty->GetHaul()->LieOn(Onto);
+			if (!Onto)
+			{
+				Casualty->GetHaul()->ClientPutDown(Casualty->GetActorLocation());
+			}
 		}
 	}
 }
@@ -101,9 +111,78 @@ FVector UHaulComponent::FindPutDownSpot(const AFlatlineCharacter& Body) const
 	return Here; // boxed in: where the bearer stands is at least known to fit one person
 }
 
+AOperatingTable* UHaulComponent::FindFreeTable() const
+{
+	for (TActorIterator<AOperatingTable> It(GetWorld()); It; ++It)
+	{
+		if (!It->GetOccupant() && FVector::Dist2D(It->GetActorLocation(), GetCharacter()->GetPose().Feet) < Flatline::Content::GetMedicalTables()->CareReachCm)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void UHaulComponent::ServerLieDown_Implementation()
+{
+	AOperatingTable* Free = FindFreeTable();
+	if (Free && !IsHeld() && !Load && GetCharacter()->GetMedical()->IsConscious())
+	{
+		LieOn(Free);
+	}
+}
+
+void UHaulComponent::LieOn(AOperatingTable* NewTable)
+{
+	Table = NewTable;
+	OnRep_Bearer();
+}
+
+void UHaulComponent::LeaveTable()
+{
+	if (!Table)
+	{
+		return;
+	}
+	AFlatlineCharacter* Me = GetCharacter();
+	const UCapsuleComponent* Capsule = Me->GetCapsuleComponent();
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight());
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineLeaveTable), false, Me);
+	// Up on the side they are looking towards.
+	const double Near = FVector::DotProduct(Table->GetActorRightVector(), Me->GetLookRotation().Vector()) >= 0 ? 100 : -100;
+	for (const FVector& Side : { FVector(0, Near, 0), FVector(0, -Near, 0), FVector(160, 0, 0), FVector(-160, 0, 0), FVector(0, 0, 85) }) // last: on top of it
+	{
+		const FVector To = Table->GetActorLocation() + Table->GetActorRotation().RotateVector(Side) + FVector(0, 0, Capsule->GetScaledCapsuleHalfHeight() + 3);
+		if (Side.Z > 0 || !GetWorld()->OverlapBlockingTestByChannel(To, FQuat::Identity, ECC_Pawn, Shape, Params))
+		{
+			Me->SetActorLocation(To, false, nullptr, ETeleportType::TeleportPhysics);
+			break;
+		}
+	}
+	Table = nullptr;
+	OnRep_Bearer();
+	ClientPutDown(Me->GetActorLocation());
+}
+
+void UHaulComponent::ClientPutDown_Implementation(FVector Location)
+{
+	if (GetOwner()->HasAuthority())
+	{
+		return;
+	}
+	Bearer = nullptr;
+	Table = nullptr;
+	SetHeld(false);
+	GetOwner()->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
+	// Moves made while held must not be replayed on top of this.
+	FNetworkPredictionData_Client_Character* Moves = GetCharacter()->GetCharacterMovement()->GetPredictionData_Client_Character();
+	Moves->SavedMoves.Reset();
+	Moves->PendingMove = nullptr;
+}
+
 void UHaulComponent::Struggle()
 {
-	if (Bearer && GetCharacter()->GetMedical()->IsConscious())
+	if (IsHeld() && GetCharacter()->GetMedical()->IsConscious())
 	{
 		ServerBreakFree();
 	}
@@ -111,14 +190,15 @@ void UHaulComponent::Struggle()
 
 void UHaulComponent::ServerBreakFree_Implementation()
 {
+	UE_LOG(LogFlatline, Verbose, TEXT("BREAKFREE %s held=%d"), *GetCharacter()->GetName(), IsHeld());
 	BreakFree();
 }
 
 void UHaulComponent::BreakFree()
 {
-	if (Bearer && GetCharacter()->GetMedical()->IsConscious())
+	if (IsHeld() && GetCharacter()->GetMedical()->IsConscious())
 	{
-		Bearer->GetHaul()->Release();
+		Bearer ? Bearer->GetHaul()->Release() : LeaveTable();
 	}
 }
 
@@ -145,7 +225,7 @@ void UHaulComponent::CheckHaul()
 
 void UHaulComponent::OnRep_Bearer()
 {
-	SetHeld(Bearer != nullptr);
+	SetHeld(IsHeld());
 }
 
 void UHaulComponent::SetHeld(bool bHeld)
@@ -176,6 +256,12 @@ void UHaulComponent::SetHeld(bool bHeld)
 
 void UHaulComponent::FollowBearer()
 {
+	if (Table && !Bearer)
+	{
+		AFlatlineCharacter* Patient = GetCharacter();
+		Patient->SetActorLocationAndRotation(Table->GetHeadSpot() + FVector(0, 0, Patient->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()), FRotator(0, Table->GetActorRotation().Yaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
+		return;
+	}
 	if (!Bearer)
 	{
 		return;

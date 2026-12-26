@@ -20,7 +20,7 @@ class UWeaponComponent;
 struct FInputActionValue;
 
 /** Flags for ServerHurt. */
-namespace EHurt { inline constexpr uint8 Bone = 1, Artery = 2, Arrest = 4; }
+namespace EHurt { inline constexpr uint8 Bone = 1, Artery = 2, Arrest = 4, Lung = 8, Brain = 16; }
 
 /** A soldier: player, or uncontrolled training casualty. The body it shows is the body bullets are tested against. */
 UCLASS()

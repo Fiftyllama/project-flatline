@@ -46,6 +46,25 @@ namespace Flatline::Medical
 		bool bCollapse = false;
 	};
 
+	/** One medicine. It sits in the blood as an amount in units and wears off at a steady rate (CM metabolism). */
+	struct FDrugRules
+	{
+		FString Name;
+		int32 Tier = 1;               // who may give it
+		double WearsOffPerMin = 0;
+		double OverdoseAt = 0;
+		double CriticalAt = 0;
+		double PainRelief = 0;        // points of pain hidden; only the strongest drug counts
+		double SedatesAt = 0;         // units that put a patient under; 0 = never
+		double ToxPerMin = 0;         // negative clears toxin
+		double OverdoseToxPerMin = 0;
+		double OverdoseOxyPerSec = 0;
+		double CriticalToxPerMin = 0; // replaces the overdose rate
+		double CriticalOxyPerSec = 0;
+	};
+
+	enum class EDose : uint8 { Safe, Overdose, Critical };
+
 	/** Every tuning value the core uses. Filled from the canonical tables; there are no fallback values here. */
 	struct FMedicalConfig
 	{
@@ -103,6 +122,14 @@ namespace Flatline::Medical
 			}
 			return PainTiers[i];
 		}
+
+		TMap<FName, FDrugRules> Drugs;
+
+		double SurgeryReliefNeeded = 0;   // pain relief that makes surgery painless while awake
+		double SurgeryPain = 0;           // while someone cuts
+		double IncisionPain = 0;          // while a region lies open
+		double IncisionFlowMlMin = 0;
+		double SurgeryFlinchChance = 0;   // chance that a step fails on a patient with no relief at all
 
 		double WindowSec = 0;
 		double WindowTreatedFactor = 0;

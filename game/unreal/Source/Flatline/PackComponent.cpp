@@ -9,6 +9,7 @@
 #include "MedicalComponent.h"
 #include "MedicalTables.h"
 #include "Net/UnrealNetwork.h"
+#include "Theatre.h"
 
 using namespace Flatline;
 
@@ -213,6 +214,28 @@ TArray<AItemPickup*> UPackComponent::GetReachablePickups() const
 		}
 	}
 	return Found;
+}
+
+bool UPackComponent::IsAtCabinet() const
+{
+	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	for (TActorIterator<ASupplyCabinet> It(GetWorld()); It; ++It)
+	{
+		if (FVector::Dist2D(It->GetActorLocation(), Me->GetPose().Feet) < Content::GetMedicalTables()->CareReachCm)
+		{
+			return true;
+		}
+	}
+	return false;
+}
+
+void UPackComponent::ServerTakeSupply_Implementation(FName Item)
+{
+	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
+	if (CanHandleItems() && IsAtCabinet() && Content::GetMedicalTables()->Items.Contains(Item))
+	{
+		FPackGrid::Add(Items, Item, SpecOf(Item).Stack);
+	}
 }
 
 void UPackComponent::ServerMove_Implementation(uint8 Index, int8 X, int8 Y, bool bTurned)

@@ -363,6 +363,36 @@ namespace Flatline::Content
 			}
 		}
 
+		void ReadDrugs(const FTable& T, FMedicalConfig& C)
+		{
+			if (!T.Object)
+			{
+				return;
+			}
+			for (const auto& Pair : T.Object->Values)
+			{
+				const FString Key(*Pair.Key);
+				const FTable Row = T.Child(*Key);
+				FDrugRules& Drug = C.Drugs.Add(FName(*Key));
+				Drug.Name = Row.String(TEXT("name"));
+				Drug.Tier = static_cast<int32>(Row.Positive(TEXT("tier")));
+				Drug.WearsOffPerMin = Row.Positive(TEXT("wears_off_per_min"));
+				Drug.OverdoseAt = Row.Positive(TEXT("overdose_at"));
+				Drug.CriticalAt = Row.Positive(TEXT("critical_at"));
+				Drug.PainRelief = Row.Number(TEXT("pain_relief"));
+				Drug.SedatesAt = Row.Number(TEXT("sedates_at"));
+				Drug.ToxPerMin = Row.Number(TEXT("tox_per_min"));
+				Drug.OverdoseToxPerMin = Row.Number(TEXT("overdose_tox_per_min"));
+				Drug.OverdoseOxyPerSec = Row.Number(TEXT("overdose_oxy_per_s"));
+				Drug.CriticalToxPerMin = Row.Number(TEXT("critical_tox_per_min"));
+				Drug.CriticalOxyPerSec = Row.Number(TEXT("critical_oxy_per_s"));
+				if (Drug.CriticalAt < Drug.OverdoseAt)
+				{
+					T.Errors.Add(Row.Path + TEXT(".critical_at: must not be below overdose_at"));
+				}
+			}
+		}
+
 		void ReadItems(const FTable& T, FMedicalTables& Out)
 		{
 			const TArray<TSharedPtr<FJsonValue>>* Grid = nullptr;
@@ -387,6 +417,16 @@ namespace Flatline::Content
 				{
 					T.Errors.Add(Row.Path + TEXT(".size: expected [width, height]"));
 				}
+				FString Drug;
+				if (Row.Object && Row.Object->TryGetStringField(TEXT("drug"), Drug))
+				{
+					Spec.Drug = FName(*Drug);
+					Spec.Dose = Row.Positive(TEXT("dose"));
+					if (!Out.Config.Drugs.Contains(Spec.Drug))
+					{
+						T.Errors.Add(Row.Path + TEXT(".drug: unknown medicine"));
+					}
+				}
 				FString Blood;
 				if (Row.Object && Row.Object->TryGetStringField(TEXT("blood_type"), Blood))
 				{
@@ -403,11 +443,20 @@ namespace Flatline::Content
 		{
 			Out.CareReachCm = T.Positive(TEXT("reach_cm"));
 			Out.CareMoveToleranceCm = T.Positive(TEXT("move_tolerance_cm"));
+			const FTable Surgery = T.Child(TEXT("surgery"));
+			Out.Config.SurgeryReliefNeeded = Surgery.Positive(TEXT("relief_needed"));
+			Out.Config.SurgeryPain = Surgery.Number(TEXT("cutting_pain"));
+			Out.Config.IncisionPain = Surgery.Number(TEXT("incision_pain"));
+			Out.Config.IncisionFlowMlMin = Surgery.Number(TEXT("incision_flow_ml_min"));
+			Out.Config.SurgeryFlinchChance = Surgery.Number(TEXT("flinch_chance"));
+			Out.FlinchDamage = Surgery.Number(TEXT("flinch_damage"));
+			Out.DestroyedOrganTime = Surgery.Positive(TEXT("destroyed_organ_time"));
 			Out.DragSpeed = T.Positive(TEXT("drag_speed"));
 			Out.CarrySpeed = T.Positive(TEXT("carry_speed"));
 			Out.OneArmCareMultiplier = T.Positive(TEXT("one_arm_multiplier"));
 			const TCHAR* Keys[] = { TEXT("pack"), TEXT("dress"), TEXT("tourniquet"), TEXT("release"), TEXT("splint"), TEXT("set_fracture"),
-				TEXT("check"), TEXT("scan"), TEXT("cpr"), TEXT("defib"), TEXT("transfuse"), TEXT("suture") };
+				TEXT("check"), TEXT("scan"), TEXT("cpr"), TEXT("defib"), TEXT("transfuse"), TEXT("suture"),
+				TEXT("medicate"), TEXT("open"), TEXT("repair_organ"), TEXT("close") };
 			static_assert(UE_ARRAY_COUNT(Keys) == static_cast<int32>(ECareAction::Count));
 			const FTable Actions = T.Child(TEXT("actions"));
 			for (int32 i = 0; i < UE_ARRAY_COUNT(Keys); ++i)
@@ -421,7 +470,8 @@ namespace Flatline::Content
 				Spec.TrainedSeconds = Row.Positive(TEXT("trained_seconds"));
 				const FString Item = Row.String(TEXT("item"));
 				Spec.bAnyBlood = Item == TEXT("*blood");
-				if (!Item.IsEmpty() && !Spec.bAnyBlood)
+				Spec.bAnyDrug = Item == TEXT("*drug");
+				if (!Item.IsEmpty() && !Spec.bAnyBlood && !Spec.bAnyDrug)
 				{
 					Spec.Item = FName(*Item);
 					if (!Out.Items.Contains(Spec.Item))
@@ -487,6 +537,7 @@ namespace Flatline::Content
 		ReadAnatomy(LoadTable(Dir, TEXT("anatomy"), OutErrors), Out.Anatomy);
 		ReadWeapons(LoadTable(Dir, TEXT("weapons"), OutErrors), Out);
 		ReadPain(LoadTable(Dir, TEXT("pain"), OutErrors), C);
+		ReadDrugs(LoadTable(Dir, TEXT("drugs"), OutErrors).Child(TEXT("medicines")), C);
 		ReadItems(LoadTable(Dir, TEXT("items"), OutErrors), Out);
 		ReadCare(LoadTable(Dir, TEXT("care"), OutErrors), Out);
 		ReadRoles(LoadTable(Dir, TEXT("roles"), OutErrors), Out);

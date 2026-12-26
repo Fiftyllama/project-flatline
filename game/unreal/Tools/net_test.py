@@ -26,6 +26,7 @@ def main():
     p.add_argument("--seconds", type=int, default=40)
     p.add_argument("--min-hits", type=float, default=0.9)
     p.add_argument("--medic", action="store_true", help="field care scenario instead of combat")
+    p.add_argument("--surgery", action="store_true", help="medicines, operating table and surgery")
     p.add_argument("--port", type=int, default=7787)
     a = p.parse_args()
     LOGS.mkdir(parents=True, exist_ok=True)
@@ -48,21 +49,22 @@ def main():
     try:
         start("server", "/Game/Maps/Range", "-server", f"-port={a.port}", f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
         wait("server", f"listening on port {a.port}")
-        if a.medic:
-            start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=medic")
-            start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=idle")
-            wait("medic", "MEDIC done", seconds=240)
+        if a.medic or a.surgery:
+            start("medic", f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={'surgeon' if a.surgery else 'medic'}")
+            start("patient", f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={'still' if a.surgery else 'idle'}")
+            wait("medic", "MEDIC done", seconds=300)
             time.sleep(2)
             lines = re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))
             print("\n".join(lines))
-            spot = [re.findall(r"PILOT idle pos=V\(X=([-\d.]+), Y=([-\d.]+)", log("patient"))[-1], re.findall(r"other_pos=V\(X=([-\d.]+), Y=([-\d.]+)", log("medic"))[-1]]
+            spot = [re.findall(r"PILOT (?:idle|still) pos=V\(X=([-\d.]+), Y=([-\d.]+)", log("patient"))[-1], re.findall(r"other_pos=V\(X=([-\d.]+), Y=([-\d.]+)", log("medic"))[-1]]
             apart = sum((float(x) - float(y)) ** 2 for x, y in zip(*spot)) ** 0.5
             print(f"patient's own position and the medic's view of it differ by {apart:.0f} cm")
             stale = log("server").count("TimeStamp expired")
             print(f"moves rejected as stale: {stale}")
             reloaded = [n for n in ("server", "medic", "patient") if "RELOAD Data tables reloaded" in log(n)]
-            print(f"tables reloaded on: {reloaded}")
-            ok = "failures=0" in log("medic") and apart < 15 and stale < 5 and len(reloaded) == 3
+            if a.medic:
+                print(f"tables reloaded on: {reloaded}")
+            ok = "failures=0" in log("medic") and apart < 15 and stale < 5 and (a.surgery or len(reloaded) == 3)
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         start("shooter", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=shoot")

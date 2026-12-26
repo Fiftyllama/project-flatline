@@ -101,7 +101,7 @@ bool UWeaponComponent::CanUse() const
 bool UWeaponComponent::HandsFree() const
 {
 	const EHaul Load = GetCharacter()->GetHaul()->GetMode();
-	return !GetCharacter()->GetCare()->IsBusy() && Load != EHaul::Carry && (Load != EHaul::Drag || !GetSpec().bTwoHanded) && !GetCharacter()->GetHaul()->GetBearer();
+	return !GetCharacter()->GetCare()->IsBusy() && Load != EHaul::Carry && (Load != EHaul::Drag || !GetSpec().bTwoHanded) && !GetCharacter()->GetHaul()->IsHeld();
 }
 
 bool UWeaponComponent::Consume(double Slack)

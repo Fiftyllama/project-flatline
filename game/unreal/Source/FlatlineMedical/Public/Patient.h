@@ -77,6 +77,12 @@ namespace Flatline::Medical
 		bool Revive();
 		void SetOrgan(EOrgan Organ, const FOrganState& NewState);
 
+		void GiveDrug(FName Drug, double Units);
+		/** Surgery. Organs can only be repaired through an open incision in their region. */
+		bool Open(ERegion Region);
+		bool Close(ERegion Region);
+		bool RepairOrgan(EOrgan Organ);
+
 		/** Live tuning: continue under new rules. */
 		void SetConfig(TSharedRef<const FMedicalConfig> NewConfig) { Config = MoveTemp(NewConfig); }
 
@@ -84,13 +90,14 @@ namespace Flatline::Medical
 		bool bSprinting = false;
 		bool bMoving = false;
 		bool bUnderActiveTreatment = false;
+		bool bUnderKnife = false;
 		double ExternalOxyPerSec = 0;
 
 		// State
 		EVitalState GetVitalState() const { return Vital; }
 		ECondition GetCondition() const;
 		bool IsCirculating() const { return Vital == EVitalState::Circulating; }
-		/** Decided only by OXY, blood and the brain. */
+		/** Decided only by OXY, blood, the brain and anaesthetic. Never by pain. */
 		bool IsConscious() const;
 		double GetBloodMl() const { return BloodMl; }
 		void SetBloodMl(double Ml);
@@ -112,6 +119,16 @@ namespace Flatline::Medical
 		double GetTourniquetDamage(ERegion Region) const { return Regions[static_cast<int32>(Region)].TourniquetDamage; }
 		bool IsFractured(ERegion Region) const { return Regions[static_cast<int32>(Region)].bFractured; }
 		bool IsSplinted(ERegion Region) const { return Regions[static_cast<int32>(Region)].bSplinted; }
+		bool IsOpen(ERegion Region) const { return Regions[static_cast<int32>(Region)].bOpen; }
+		static bool CanOpen(ERegion Region) { return Region == ERegion::Head || Region == ERegion::Chest; }
+		static ERegion RegionOf(EOrgan Organ);
+
+		const TMap<FName, double>& GetDrugs() const { return Drugs; }
+		EDose GetDose(FName Drug) const;
+		double GetPainRelief() const;
+		bool IsSedated() const;
+		/** Chance that a surgical step fails because the patient feels it. Zero if out cold or fully relieved. */
+		double GetFlinchChance() const;
 		/** Felt pain, 0-100. */
 		double GetPain() const { return Pain; }
 		bool HasTourniquet(ERegion Region) const { return Regions[static_cast<int32>(Region)].bTourniquet; }
@@ -130,11 +147,13 @@ namespace Flatline::Medical
 			double BoneDamage = 0;
 			bool bFractured = false;
 			bool bSplinted = false;
+			bool bOpen = false;
 		};
 
 		void Step(double Dt);
 		void StepTourniquets(double Dt);
 		void StepFractures(double Dt);
+		void StepDrugs(double Dt);
 		void StepPain(double Dt);
 		void DamageBone(ERegion Limb, double Amount);
 		double GetPainSource() const;
@@ -156,6 +175,7 @@ namespace Flatline::Medical
 		double Pain = 0;
 		bool bCprUsed = false;
 		double WindowRemainingSec = 0;
+		TMap<FName, double> Drugs; // units in the blood
 		TArray<FWound> Wounds;
 		FRegionState Regions[NumRegions];
 		FOrganState Organs[NumOrgans];

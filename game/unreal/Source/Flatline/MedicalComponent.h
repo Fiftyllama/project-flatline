@@ -40,6 +40,7 @@ struct FOwnVitals
 	UPROPERTY() uint8 Arms = 2;
 	UPROPERTY() bool bCrawlOnly = false;
 	UPROPERTY() bool bExhausted = false;
+	UPROPERTY() bool bSedated = false;
 	UPROPERTY() uint16 Oxygen = 0;
 	UPROPERTY() uint16 BloodMl = 0;
 	UPROPERTY() uint16 BleedMlMin = 0;

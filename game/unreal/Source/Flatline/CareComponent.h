@@ -7,6 +7,8 @@
 
 class AFlatlineCharacter;
 
+namespace Flatline::Medical { class FPatient; }
+
 /** A care action under way. Everyone sees it: a medic at work is visible to both sides. */
 USTRUCT()
 struct FCareJob
@@ -19,6 +21,16 @@ struct FCareJob
 	UPROPERTY() FName Item;
 	UPROPERTY() double StartedAt = 0; // server time
 	UPROPERTY() float Seconds = 0;
+};
+
+USTRUCT()
+struct FExamDrug
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Drug;
+	UPROPERTY() uint8 Units = 0;
+	UPROPERTY() uint8 Dose = 0; // 0 safe, 1 overdose, 2 critical
 };
 
 USTRUCT()
@@ -52,6 +64,9 @@ struct FExamReport
 	UPROPERTY() uint8 Tourniquet = 0;
 	UPROPERTY() uint8 Disabled = 0;
 	UPROPERTY() bool bResponsive = true;
+	UPROPERTY() uint8 Opened = 0;    // surgical incisions; organs in an open region are seen directly
+	UPROPERTY() bool bOnTable = false;
+	UPROPERTY() uint8 FlinchPercent = 0; // only filled in on the table
 
 	// By touch: 0 not checked, 1 pulse and breathing, 2 none
 	UPROPERTY() uint8 Pulse = 0;
@@ -66,6 +81,7 @@ struct FExamReport
 	UPROPERTY() FName BloodType;
 	UPROPERTY() TArray<uint8> OrganDamage;
 	UPROPERTY() uint8 OrgansLost = 0;
+	UPROPERTY() TArray<FExamDrug> Drugs;
 };
 
 /** Examining and treating. All rules run on the server; the client asks and shows. */
@@ -86,6 +102,9 @@ public:
 	/** The body in front of the player, or null. */
 	AFlatlineCharacter* FindPatient() const;
 
+	/** Actions the patient feels as surgery. */
+	static bool IsCutting(uint8 Action) { return Action == static_cast<uint8>(EAction::Open) || Action == static_cast<uint8>(EAction::RepairOrgan); }
+
 	bool IsBusy() const { return Job.Patient != nullptr; }
 	const FCareJob& GetJob() const { return Job; }
 	float GetProgress() const;
@@ -104,6 +123,7 @@ private:
 	FString WhyNot(const AFlatlineCharacter* Patient, EAction Action, uint8 Arg, FName Item) const;
 	void Apply();
 	void SendExam();
+	void SeeOrgan(const Flatline::Medical::FPatient& Body, int32 Organ);
 	double ServerNow() const;
 	AFlatlineCharacter* GetCharacter() const;
 

@@ -5,6 +5,7 @@
 #include "HaulComponent.generated.h"
 
 class AFlatlineCharacter;
+class AOperatingTable;
 
 UENUM()
 enum class EHaul : uint8 { None, Drag, Carry };
@@ -26,13 +27,24 @@ public:
 	EHaul GetMode() const { return Load ? Mode : EHaul::None; }
 	AFlatlineCharacter* GetLoad() const { return Load; }
 	AFlatlineCharacter* GetBearer() const { return Bearer; }
+	/** The operating table this soldier lies on, if any. */
+	AOperatingTable* GetTable() const { return Table; }
+	/** Position decided by a bearer or a table instead of by this soldier. */
+	bool IsHeld() const { return Bearer || Table; }
+	/** A free table within reach, or null. */
+	AOperatingTable* FindFreeTable() const;
 	/** How this body is being hauled, if it is. */
 	EHaul GetHauledMode() const;
 
-	/** Starts, or lets go if already hauling. */
+	/** Starts, or lets go if already hauling: onto a free operating table if one is in reach. */
 	UFUNCTION(Server, Reliable) void ServerHaul(AFlatlineCharacter* Casualty, EHaul NewMode);
+	/** Lie down on a free table in reach. */
+	UFUNCTION(Server, Reliable) void ServerLieDown();
 	/** Server only. */
-	void Release();
+	void LieOn(AOperatingTable* NewTable);
+	void LeaveTable();
+	/** Server only. Puts the body down, or straight onto a table. */
+	void Release(AOperatingTable* Onto = nullptr);
 	/** Owning client: this player did something while being moved. */
 	void Struggle();
 	/** Server only: ends being moved, if conscious. */
@@ -45,6 +57,8 @@ public:
 
 private:
 	UFUNCTION(Server, Reliable) void ServerBreakFree();
+	/** The owner's own machine ends the hold at exactly the server's position; movement corrections alone can be lost. */
+	UFUNCTION(Client, Reliable) void ClientPutDown(FVector Location);
 	/** A clear spot beside this soldier for a body with the given capsule. */
 	FVector FindPutDownSpot(const AFlatlineCharacter& Body) const;
 	void SetHeld(bool bHeld);
@@ -54,5 +68,6 @@ private:
 	UPROPERTY(Replicated) TObjectPtr<AFlatlineCharacter> Load;
 	UPROPERTY(Replicated) EHaul Mode = EHaul::None;
 	UPROPERTY(ReplicatedUsing = OnRep_Bearer) TObjectPtr<AFlatlineCharacter> Bearer;
+	UPROPERTY(ReplicatedUsing = OnRep_Bearer) TObjectPtr<AOperatingTable> Table;
 	bool bHeldLocally = false;
 };

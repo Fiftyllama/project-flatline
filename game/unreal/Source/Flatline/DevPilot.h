@@ -8,8 +8,18 @@
  * Drives a real client through the normal input path, for automated network tests.
  * -FlatlinePilot=shoot aims at the other player's chest and fires; =strafe runs side to side;
  * =medic treats the other player (=idle) through every field care action and logs PASS or FAIL per check;
+ * =surgeon does the same for medicines, the operating table and surgery (other player =still);
  * =tour (single player) walks through stances, shooting and injury, logs measurements and takes screenshots. Not in shipping builds.
  */
+/** One step of a scripted run: Enter once, Hold every frame, Leave when the time is up. */
+struct FPilotStep
+{
+	double Seconds;
+	TFunction<void()> Enter;
+	TFunction<void()> Hold;
+	TFunction<void()> Leave;
+};
+
 UCLASS()
 class UDevPilot : public UTickableWorldSubsystem
 {
@@ -24,6 +34,8 @@ private:
 	double NextShot = 0;
 	double NextReport = 0;
 
+	void RunSteps(TConstArrayView<FPilotStep> Steps);
+	void Surgeon(class AFlatlineCharacter& Me, class AFlatlineCharacter& Patient);
 	void Medic(class AFlatlineCharacter& Me, class AFlatlineCharacter& Patient);
 	void Check(const TCHAR* What, bool bOk);
 	double HeldSince = 0;

@@ -62,16 +62,24 @@ for i, y in enumerate([-300, -100, 100, 300]):
     s.set_actor_label(f"PlayerStart{i}")
 
 
-def casualty(name, x, y, tags):
-    t = actors.spawn_actor_from_class(unreal.TargetPoint, unreal.Vector(x, y, 95), unreal.Rotator(0, 0, 180))
+def marker(name, x, y, tags, z=95, yaw=180):
+    """The game mode spawns what the tags name."""
+    t = actors.spawn_actor_from_class(unreal.TargetPoint, unreal.Vector(x, y, z), unreal.Rotator(0, 0, yaw))
     t.set_editor_property("tags", tags)
     t.set_actor_label(name)
 
 
-casualty("Casualty_Near", 0, 0, ["Casualty"])
-casualty("Casualty_Room", 1400, 150, ["Casualty"])
-casualty("Casualty_Patrol", 2000, -900, ["Casualty", "Patrol"])
-casualty("Casualty_Far", 4000, 200, ["Casualty"])
+marker("Casualty_Near", 0, 0, ["Casualty"])
+marker("Casualty_Room", 1400, 150, ["Casualty"])
+marker("Casualty_Patrol", 2000, -900, ["Casualty", "Patrol"])
+marker("Casualty_Far", 4000, 200, ["Casualty"])
+
+# Theatre behind the player starts, open towards them.
+box("Theatre_Back", -1700, 0, 0, 20, 1000, 280)
+box("Theatre_L", -1450, -500, 0, 500, 20, 280)
+box("Theatre_R", -1450, 500, 0, 500, 20, 280)
+marker("OperatingTable", -1350, 0, ["OperatingTable"], 0, 90)
+marker("SupplyCabinet", -1500, 420, ["SupplyCabinet"], 0, 90)
 
 sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 900), unreal.Rotator(0, -48, -35))
 sun.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)

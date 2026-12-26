@@ -460,6 +460,99 @@ FLATLINE_TEST(FFlatlineArteryTest, "Arteries")
 	return true;
 }
 
+FLATLINE_TEST(FFlatlineDrugTest, "Medicines")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+	const FName Mild(TEXT("painstop")), Strong(TEXT("oxikodon")), Sleep(TEXT("somnalin")), Antitoxin(TEXT("dyloven"));
+	const FDrugRules& Rules = F.Config->Drugs.FindChecked(Strong);
+
+	FPatient P = F.Patient();
+	P.TakeHit(Hit(ERegion::Chest, 60));
+	P.Tick(2);
+	const double Raw = P.GetPain();
+	const double Bleeding = P.GetBleedMlMin();
+	P.GiveDrug(Mild, 15);
+	P.GiveDrug(Strong, 10);
+	P.Tick(30);
+	TestEqual(TEXT("only the strongest painkiller counts"), P.GetPain(), FMath::Max(0.0, Raw - Rules.PainRelief), 0.01);
+	TestEqual(TEXT("it hides pain and heals nothing"), P.GetBleedMlMin(), Bleeding);
+	P.Tick(60 * 20);
+	FPatient Late = F.Patient();
+	Late.TakeHit(Hit(ERegion::Chest, 60));
+	Late.DressWound(0);
+	Late.GiveDrug(Strong, 10);
+	Late.Tick(60 * 10 / Rules.WearsOffPerMin + 30);
+	TestTrue(TEXT("it wears off and the pain returns"), Late.GetDrugs().IsEmpty() && Late.GetPain() > 0);
+
+	FPatient Od = F.Patient();
+	Od.GiveDrug(Strong, Rules.OverdoseAt);
+	TestTrue(TEXT("at the limit is safe"), Od.GetDose(Strong) == EDose::Safe);
+	Od.GiveDrug(Strong, 5);
+	TestTrue(TEXT("above it is an overdose"), Od.GetDose(Strong) == EDose::Overdose);
+	TestEqual(TEXT("which doubles the relief"), Od.GetPainRelief(), 2 * Rules.PainRelief);
+	Od.Tick(30);
+	TestTrue(TEXT("and poisons"), Od.GetToxin() > 5);
+	FPatient Cured = Od;
+	Cured.GiveDrug(Antitoxin, 10);
+	Cured.Tick(60);
+	Od.Tick(60);
+	TestTrue(TEXT("antitoxin clears it faster"), Cured.GetToxin() < Od.GetToxin());
+
+	FPatient Critical = F.Patient();
+	Critical.GiveDrug(Strong, 60);
+	Critical.Tick(150);
+	TestTrue(TEXT("a critical overdose stops the breathing and then the heart"), Critical.GetVitalState() == EVitalState::Arrest);
+	const double Held = Critical.GetDrugs()[Strong];
+	Critical.Tick(30);
+	TestEqual(TEXT("drugs do not wear off without a pulse"), Critical.GetDrugs()[Strong], Held);
+
+	FPatient Under = F.Patient();
+	Under.GiveDrug(Sleep, 10);
+	Under.Tick(5);
+	TestTrue(TEXT("anaesthetic puts the patient under with a pulse and no OXY damage"), !Under.IsConscious() && Under.IsCirculating() && Under.GetOxygenDamage() == 0);
+	Under.Tick(180);
+	TestTrue(TEXT("and they wake by themselves"), Under.IsConscious());
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineSurgeryTest, "Surgery")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+	FPatient P = F.Patient();
+	P.DamageOrgan(EOrgan::LungL, 100);
+	TestFalse(TEXT("no repair through closed skin"), P.RepairOrgan(EOrgan::LungL));
+	TestFalse(TEXT("limbs are not opened"), P.Open(ERegion::LegL));
+	TestTrue(TEXT("open once"), P.Open(ERegion::Chest) && !P.Open(ERegion::Chest));
+	TestTrue(TEXT("an open chest bleeds"), P.GetBleedMlMin() > 0);
+	TestFalse(TEXT("the brain is not in the chest"), P.RepairOrgan(EOrgan::Brain));
+	TestFalse(TEXT("a healthy organ needs nothing"), P.RepairOrgan(EOrgan::Heart));
+	TestTrue(TEXT("a destroyed lung is repaired"), P.RepairOrgan(EOrgan::LungL) && !P.GetOrgan(EOrgan::LungL).bDestroyed);
+	TestTrue(TEXT("closing stops the bleeding"), P.Close(ERegion::Chest) && P.GetBleedMlMin() == 0);
+
+	FPatient Brain = F.Patient();
+	Brain.DamageOrgan(EOrgan::Brain, 100);
+	TestFalse(TEXT("no defib on a destroyed brain"), Brain.Revive());
+	Brain.Open(ERegion::Head);
+	TestTrue(TEXT("repair it, then the defib works"), Brain.RepairOrgan(EOrgan::Brain) && Brain.Revive());
+
+	FPatient Awake = F.Patient();
+	TestEqual(TEXT("no relief: full risk"), Awake.GetFlinchChance(), F.Config->SurgeryFlinchChance);
+	Awake.bUnderKnife = true;
+	Awake.Tick(3);
+	TestTrue(TEXT("and it hurts badly"), Awake.GetPain() >= 60);
+	Awake.GiveDrug(TEXT("toradol"), 10);
+	TestTrue(TEXT("a medium painkiller lowers the risk"), Awake.GetFlinchChance() > 0 && Awake.GetFlinchChance() < F.Config->SurgeryFlinchChance);
+	Awake.GiveDrug(TEXT("oxikodon"), 10);
+	Awake.Tick(30);
+	TestTrue(TEXT("a strong one makes it painless while awake"), Awake.IsConscious() && Awake.GetFlinchChance() == 0 && Awake.GetPain() == 0);
+	FPatient Under = F.Patient();
+	Under.GiveDrug(TEXT("somnalin"), 10);
+	TestEqual(TEXT("so does being under"), Under.GetFlinchChance(), 0.0);
+	return true;
+}
+
 FLATLINE_TEST(FFlatlineFrameRateTest, "FrameRateIndependence")
 {
 	const FFixture F(*this);

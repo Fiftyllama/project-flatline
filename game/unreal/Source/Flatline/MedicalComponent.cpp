@@ -70,10 +70,12 @@ void UMedicalComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 		const AFlatlineCharacter* Character = CastChecked<AFlatlineCharacter>(GetOwner());
 		Patient->bSprinting = Character->GetFlatlineMovement()->IsSprinting();
 		Patient->bMoving = Character->GetVelocity().SizeSquared2D() > FMath::Square(30.f);
-		Patient->bUnderActiveTreatment = false;
+		Patient->bUnderActiveTreatment = Patient->bUnderKnife = false;
 		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
 		{
-			Patient->bUnderActiveTreatment |= It->GetCare()->GetJob().Patient == Character;
+			const FCareJob& Job = It->GetCare()->GetJob();
+			Patient->bUnderActiveTreatment |= Job.Patient == Character;
+			Patient->bUnderKnife |= Job.Patient == Character && UCareComponent::IsCutting(Job.Action);
 		}
 		Patient->Tick(DeltaTime);
 		Publish(false);
@@ -140,6 +142,7 @@ void UMedicalComponent::Publish(bool bNow)
 	Vitals.Stamina = FMath::RoundToInt(Patient->GetStamina());
 	Vitals.Arms = Patient->GetFunctionalArms();
 	Vitals.bCrawlOnly = Patient->IsCrawlOnly();
+	Vitals.bSedated = Patient->IsSedated();
 	Vitals.bExhausted = Patient->IsExhausted();
 	Vitals.Oxygen = FMath::RoundToInt(Oxygen);
 	Vitals.BloodMl = FMath::RoundToInt(Patient->GetBloodMl());

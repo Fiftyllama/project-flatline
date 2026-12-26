@@ -3,6 +3,11 @@
   "reach_cm": 220,
   "move_tolerance_cm": 65,
   "one_arm_multiplier": 1.5,
+  "surgery": {
+    "_doc": "relief_needed: pain relief that makes surgery painless while awake. flinch_chance: chance a step fails with no relief at all; it falls in step with the relief given and is zero for an unconscious patient. A failed step costs a wound but no supplies.",
+    "relief_needed": 80, "cutting_pain": 70, "incision_pain": 40, "incision_flow_ml_min": 60,
+    "flinch_chance": 0.7, "flinch_damage": 10, "destroyed_organ_time": 1.5
+  },
   "drag_speed": 0.52,
   "carry_speed": 0.72,
   "actions": {
@@ -17,6 +22,10 @@
     "cpr":          {"name": "CPR",                       "item": "",            "consumes": false, "tier": 1, "seconds": 6.0,  "trained_seconds": 4.0},
     "defib":        {"name": "Defibrillate",              "item": "defib",       "consumes": true,  "tier": 2, "seconds": 5.0,  "trained_seconds": 5.0},
     "suture":       {"name": "Suture artery",             "item": "suture",      "consumes": true,  "tier": 2, "seconds": 8.0,  "trained_seconds": 8.0},
+    "medicate":     {"name": "Give medicine",             "item": "*drug",       "consumes": true,  "tier": 1, "seconds": 1.5,  "trained_seconds": 1.5},
+    "open":         {"name": "Make incision",             "item": "surgical_kit", "consumes": false, "tier": 3, "seconds": 8.0,  "trained_seconds": 8.0},
+    "repair_organ": {"name": "Repair organ",              "item": "nanopaste",   "consumes": true,  "tier": 3, "seconds": 20.0, "trained_seconds": 20.0},
+    "close":        {"name": "Close incision",            "item": "surgical_kit", "consumes": false, "tier": 3, "seconds": 8.0,  "trained_seconds": 8.0},
     "transfuse":    {"name": "Transfuse",                 "item": "*blood",      "consumes": true,  "tier": 2, "seconds": 4.0,  "trained_seconds": 4.0}
   }
 }

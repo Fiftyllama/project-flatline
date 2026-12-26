@@ -39,6 +39,7 @@ namespace Flatline::Medical
 	{
 		StepTourniquets(Dt);
 		StepFractures(Dt);
+		StepDrugs(Dt);
 		BloodMl = FMath::Max(0.0, BloodMl - GetBleedMlMin() * Dt / 60.0);
 		StepOxygen(Dt);
 
@@ -56,6 +57,69 @@ namespace Flatline::Medical
 		}
 		ArrestIfOxygenFailed();
 		StepPain(Dt);
+	}
+
+	void FPatient::StepDrugs(double Dt)
+	{
+		if (Vital != EVitalState::Circulating)
+		{
+			return; // nothing moves without a pulse
+		}
+		const double Minutes = Dt / 60.0;
+		for (auto It = Drugs.CreateIterator(); It; ++It)
+		{
+			const FDrugRules* Drug = Config->Drugs.Find(It.Key());
+			if (!Drug)
+			{
+				It.RemoveCurrent();
+				continue;
+			}
+			const EDose Dose = GetDose(It.Key());
+			AddToxin((Drug->ToxPerMin + (Dose == EDose::Critical ? Drug->CriticalToxPerMin : Dose == EDose::Overdose ? Drug->OverdoseToxPerMin : 0.0)) * Minutes);
+			It.Value() -= Drug->WearsOffPerMin * Minutes;
+			if (It.Value() <= 0)
+			{
+				It.RemoveCurrent();
+			}
+		}
+	}
+
+	EDose FPatient::GetDose(FName Name) const
+	{
+		const FDrugRules* Drug = Config->Drugs.Find(Name);
+		const double Units = Drugs.FindRef(Name);
+		return !Drug ? EDose::Safe : Units > Drug->CriticalAt ? EDose::Critical : Units > Drug->OverdoseAt ? EDose::Overdose : EDose::Safe;
+	}
+
+	double FPatient::GetPainRelief() const
+	{
+		double Best = 0;
+		for (const auto& Entry : Drugs)
+		{
+			if (const FDrugRules* Drug = Config->Drugs.Find(Entry.Key))
+			{
+				Best = FMath::Max(Best, Drug->PainRelief * (GetDose(Entry.Key) == EDose::Safe ? 1 : 2)); // an overdose doubles it (section 7)
+			}
+		}
+		return Best;
+	}
+
+	bool FPatient::IsSedated() const
+	{
+		for (const auto& Entry : Drugs)
+		{
+			const FDrugRules* Drug = Config->Drugs.Find(Entry.Key);
+			if (Drug && Drug->SedatesAt > 0 && Entry.Value >= Drug->SedatesAt)
+			{
+				return true;
+			}
+		}
+		return false;
+	}
+
+	double FPatient::GetFlinchChance() const
+	{
+		return IsConscious() ? Config->SurgeryFlinchChance * FMath::Clamp(1.0 - GetPainRelief() / Config->SurgeryReliefNeeded, 0.0, 1.0) : 0.0;
 	}
 
 	void FPatient::StepFractures(double Dt)
@@ -93,8 +157,10 @@ namespace Flatline::Medical
 			{
 				Total += Config->PainFracture * (Region.bSplinted ? Config->PainSplintedFactor : 1.0);
 			}
+			Total += Region.bOpen ? Config->IncisionPain : 0.0;
 		}
-		return FMath::Min(Total, 100.0);
+		Total += bUnderKnife ? Config->SurgeryPain : 0.0;
+		return FMath::Max(0.0, FMath::Min(Total, 100.0) - GetPainRelief());
 	}
 
 	void FPatient::StepPain(double Dt)
@@ -384,6 +450,48 @@ namespace Flatline::Medical
 		return true;
 	}
 
+	void FPatient::GiveDrug(FName Drug, double Units)
+	{
+		if (Vital != EVitalState::UnviableBody && Units > 0 && Config->Drugs.Contains(Drug))
+		{
+			Drugs.FindOrAdd(Drug) += Units;
+		}
+	}
+
+	ERegion FPatient::RegionOf(EOrgan Organ)
+	{
+		return Organ == EOrgan::Brain || Organ == EOrgan::Eyes || Organ == EOrgan::Ears ? ERegion::Head : ERegion::Chest;
+	}
+
+	bool FPatient::Open(ERegion Region)
+	{
+		bool& bOpen = Regions[static_cast<int32>(Region)].bOpen;
+		if (bOpen || !CanOpen(Region))
+		{
+			return false;
+		}
+		bOpen = true;
+		return true;
+	}
+
+	bool FPatient::Close(ERegion Region)
+	{
+		bool& bOpen = Regions[static_cast<int32>(Region)].bOpen;
+		const bool bWasOpen = bOpen;
+		bOpen = false;
+		return bWasOpen;
+	}
+
+	bool FPatient::RepairOrgan(EOrgan Organ)
+	{
+		if (!IsOpen(RegionOf(Organ)) || GetOrgan(Organ).Damage <= 0)
+		{
+			return false;
+		}
+		SetOrgan(Organ, FOrganState());
+		return true;
+	}
+
 	bool FPatient::Cpr()
 	{
 		if (Vital != EVitalState::Arrest || bCprUsed)
@@ -440,7 +548,7 @@ namespace Flatline::Medical
 
 	bool FPatient::IsConscious() const
 	{
-		return Vital == EVitalState::Circulating && OxygenDamage < Config->OxyBlackout;
+		return Vital == EVitalState::Circulating && OxygenDamage < Config->OxyBlackout && !IsSedated();
 	}
 
 	ECondition FPatient::GetCondition() const
@@ -475,6 +583,10 @@ namespace Flatline::Medical
 				Total += Wound.FlowMlMin * (Wound.bPacked ? Config->PackedFlowFraction : 1.0);
 			}
 		}
+		for (const FRegionState& Region : Regions)
+		{
+			Total += Region.bOpen ? Config->IncisionFlowMlMin : 0.0;
+		}
 		return Vital == EVitalState::Arrest ? Total * Config->ArrestFlowFraction : Total;
 	}
 
@@ -505,6 +617,15 @@ namespace Flatline::Medical
 		{
 			Supply = FMath::Min(Demand, Supply);
 			Penalty = Config->HeartDamagedOxyPerMin / 60.0;
+		}
+		for (const auto& Entry : Drugs)
+		{
+			const EDose Dose = GetDose(Entry.Key);
+			if (Dose != EDose::Safe)
+			{
+				const FDrugRules& Drug = Config->Drugs[Entry.Key];
+				Penalty += Dose == EDose::Critical ? Drug.CriticalOxyPerSec : Drug.OverdoseOxyPerSec; // breathing slows
+			}
 		}
 		// Delivery falls linearly to zero at the critical blood fraction.
 		const double Loss = FMath::Clamp(1.0 - BloodMl / Config->BloodVolumeMl, 0.0, 1.0);
