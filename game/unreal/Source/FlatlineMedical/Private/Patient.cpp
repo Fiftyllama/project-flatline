@@ -326,6 +326,10 @@ namespace Flatline::Medical
 	void FPatient::DamageOrgan(EOrgan Organ, double Amount)
 	{
 		FOrganState& State = Organs[static_cast<int32>(Organ)];
+		if (State.bMissing)
+		{
+			return;
+		}
 		State.Damage = FMath::Clamp(State.Damage + Amount, 0.0, MaxOrganDamage);
 		if (!State.bDestroyed && State.Damage >= Rules(Organ).DestroyedAt)
 		{
@@ -484,11 +488,35 @@ namespace Flatline::Medical
 
 	bool FPatient::RepairOrgan(EOrgan Organ)
 	{
-		if (!IsOpen(RegionOf(Organ)) || GetOrgan(Organ).Damage <= 0)
+		if (!IsOpen(RegionOf(Organ)) || GetOrgan(Organ).bMissing || GetOrgan(Organ).Damage <= 0)
 		{
 			return false;
 		}
 		SetOrgan(Organ, FOrganState());
+		return true;
+	}
+
+	bool FPatient::RemoveOrgan(EOrgan Organ, FOrganState& OutRemoved)
+	{
+		if (!IsOpen(RegionOf(Organ)) || GetOrgan(Organ).bMissing)
+		{
+			return false;
+		}
+		OutRemoved = GetOrgan(Organ);
+		FOrganState Empty;
+		Empty.Damage = MaxOrganDamage;
+		Empty.bDestroyed = Empty.bMissing = true;
+		SetOrgan(Organ, Empty);
+		return true;
+	}
+
+	bool FPatient::InstallOrgan(EOrgan Organ, const FOrganState& NewOrgan)
+	{
+		if (!IsOpen(RegionOf(Organ)) || !GetOrgan(Organ).bMissing || NewOrgan.bMissing)
+		{
+			return false;
+		}
+		SetOrgan(Organ, NewOrgan);
 		return true;
 	}
 
@@ -519,7 +547,7 @@ namespace Flatline::Medical
 
 	bool FPatient::Revive()
 	{
-		if (Vital != EVitalState::Arrest || GetOrgan(EOrgan::Brain).bDestroyed)
+		if (Vital != EVitalState::Arrest || GetOrgan(EOrgan::Brain).bDestroyed || GetOrgan(EOrgan::Heart).bMissing)
 		{
 			return false;
 		}

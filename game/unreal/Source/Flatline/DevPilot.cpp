@@ -226,7 +226,9 @@ void UDevPilot::Surgeon(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 	UPackComponent& Pack = *Me.GetPack();
 	const FExamReport& Exam = Care.GetExam();
 	const uint8 Head = static_cast<uint8>(ERegion::Head), Chest = static_cast<uint8>(ERegion::Chest);
-	const uint8 Lung = static_cast<uint8>(EOrgan::LungL), Brain = static_cast<uint8>(EOrgan::Brain);
+	const uint8 Lung = static_cast<uint8>(EOrgan::LungL), Brain = static_cast<uint8>(EOrgan::Brain), Heart = static_cast<uint8>(EOrgan::Heart);
+	auto Slot = [&](FName Item) { return Pack.GetItems().IndexOfByPredicate([&](const FPackItem& Entry) { return Entry.Item == Item; }); };
+	auto Spoiled = [&](FName Item) { const FOrganPart* Part = FPackGrid::Freshest(Pack.GetItems(), Item); return Part ? Part->Damage : -1.f; };
 	auto Do = [&](EAction Action, uint8 Arg = 0, FName Item = NAME_None) { Care.ServerStart(&Patient, static_cast<uint8>(Action), Arg, Item); };
 	auto GoTo = [&](const FVector& To, double Within) { if (FVector::Dist2D(Me.GetActorLocation(), To) > Within) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); };
 	auto Damage = [&](uint8 Organ) { return Exam.OrganDamage.IsValidIndex(Organ) ? Exam.OrganDamage[Organ] : 255; };
@@ -246,6 +248,15 @@ void UDevPilot::Surgeon(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 		{ 2.3, [&] { Do(EAction::Medicate, 0, TEXT("oxikodon")); }, nullptr, [&] { Check(TEXT("strong painkiller: awake and painless"), Exam.bResponsive && Exam.FlinchPercent == 0 && Pack.Count(TEXT("oxikodon")) == 3); } },
 		{ 8.8, [&] { Do(EAction::Open, Chest); }, nullptr, [&] { Check(TEXT("chest open, patient still awake"), Exam.Opened == 1 << Chest && Exam.bResponsive); } },
 		{ 31, [&] { Do(EAction::RepairOrgan, Lung); }, nullptr, [&] { Check(TEXT("lung repaired, seen without a scan"), Damage(Lung) == 0 && Exam.OrgansLost == 0 && Pack.Count(TEXT("nanopaste")) == 4); } },
+		{ 7, [&] { Do(EAction::RemoveOrgan, Lung); }, nullptr, [&] { Check(TEXT("lung taken out, straight into the cooler"), Exam.OrgansMissing == 1 << Lung && Exam.OrgansLost == 1 << Lung && Pack.Count(TEXT("lung")) == 1 && Slot(TEXT("lung")) == INDEX_NONE); } },
+		{ 6, [&] { Pack.ServerDrop(Slot(TEXT("dressing"))); }, nullptr, [&] { Check(TEXT("cooled organ stays fresh"), Spoiled(TEXT("lung")) == 0); } },
+		{ 10, [&] { Pack.ServerCooler(Slot(TEXT("cooler"))); }, nullptr, [&] { Check(TEXT("a loose organ decays"), Slot(TEXT("lung")) != INDEX_NONE && Spoiled(TEXT("lung")) > 0.8 && Spoiled(TEXT("lung")) < 3); } },
+		{ 1.5, [&] { Pack.ServerCooler(Slot(TEXT("lung"))); }, nullptr, [&] { Check(TEXT("back in the cooler"), Slot(TEXT("lung")) == INDEX_NONE && Pack.Count(TEXT("lung")) == 1); } },
+		{ 8.8, [&] { Do(EAction::ReplaceOrgan, Lung, TEXT("heart")); Do(EAction::ReplaceOrgan, Lung, TEXT("lung")); }, nullptr, [&] { Check(TEXT("lung put in, keeping its decay"), Exam.OrgansMissing == 0 && Exam.OrgansLost == 0 && Damage(Lung) > 0 && Damage(Lung) < 6 && Pack.Count(TEXT("lung")) == 0); } },
+		{ 7, [&] { Do(EAction::RemoveOrgan, Heart); }, nullptr, [&] { Check(TEXT("taking the heart stops the patient"), Exam.OrgansMissing == 1 << Heart && !Exam.bResponsive); } },
+		{ 5.8, [&] { Do(EAction::Defib); }, nullptr, [&] { Check(TEXT("no heart, nothing to shock"), Care.GetNote().Contains(TEXT("no response"))); } },
+		{ 8.8, [&] { Do(EAction::ReplaceOrgan, Heart, TEXT("heart")); }, nullptr, [&] { Check(TEXT("heart put in"), Exam.OrgansMissing == 0); } },
+		{ 5.8, [&] { Do(EAction::Defib); }, nullptr, [&] { Check(TEXT("transplanted heart restarts"), Exam.Pulse == 1); } },
 		{ 8.8, [&] { Do(EAction::Close, Chest); }, nullptr, [&] { Check(TEXT("closed up"), Exam.Opened == 0); } },
 		{ 2.3, [&] { Do(EAction::Medicate, 0, TEXT("oxikodon")); }, nullptr, nullptr },
 		{ 2.3, [&] { Do(EAction::Medicate, 0, TEXT("oxikodon")); }, nullptr, nullptr },
@@ -325,6 +336,7 @@ void UDevPilot::Tour(AFlatlineCharacter& Me, APlayerController& Player)
 		{ TEXT("surgery_open"), 9, [&] { Me.GetCare()->ServerStart(Dummy, 13, 1, NAME_None); }, nullptr },
 		{ TEXT("surgery_repairing"), 5, [&] { Me.GetCare()->ServerStart(Dummy, 14, 2, NAME_None); }, nullptr },
 		{ TEXT("surgery_scan"), 2.5, [&] { Me.GetCare()->ServerCancel(); Me.GetCare()->ServerStart(Dummy, 7, 0, NAME_None); }, nullptr },
+		{ TEXT("organ_removed"), 7, [&] { Me.GetCare()->ServerStart(Dummy, 16, 3, NAME_None); }, nullptr },
 		{ TEXT("to_cabinet"), 2.5, [&] { Menu->Close(); }, [&] { const FVector To(-1400, 330, 0); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
 		{ TEXT("cabinet"), 1, [&] { Menu->OpenPack(); }, nullptr },
 		{ TEXT("reset_3"), 1, [&] { Menu->Close(); }, nullptr },

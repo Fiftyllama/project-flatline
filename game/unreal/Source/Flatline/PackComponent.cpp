@@ -61,35 +61,106 @@ int32 FPackGrid::Add(TArray<FPackItem>& Items, FName Item, int32 Count)
 			Count -= Moved;
 		}
 	}
-	const FIntPoint Grid = Content::GetMedicalTables()->PackGrid;
 	while (Count > 0)
 	{
 		FPackItem New;
 		New.Item = Item;
 		New.Count = FMath::Min(Count, Stack);
-		bool bPlaced = false;
-		for (const bool bTurned : { false, true })
+		if (!SpecOf(Item).Organs.IsEmpty())
 		{
-			for (int32 Cell = 0; Cell < Grid.X * Grid.Y && !bPlaced; ++Cell)
-			{
-				New.X = Cell % Grid.X;
-				New.Y = Cell / Grid.X;
-				New.bTurned = bTurned;
-				bPlaced = Fits(Items, New);
-			}
-			if (bPlaced)
-			{
-				break;
-			}
+			New.Parts.AddDefaulted_GetRef().Item = Item;
 		}
-		if (!bPlaced)
+		if (!Place(Items, New))
 		{
 			return Count;
 		}
-		Items.Add(New);
 		Count -= New.Count;
 	}
 	return 0;
+}
+
+bool FPackGrid::Place(TArray<FPackItem>& Items, FPackItem New)
+{
+	const FIntPoint Grid = Content::GetMedicalTables()->PackGrid;
+	for (const bool bTurned : { false, true })
+	{
+		for (int32 Cell = 0; Cell < Grid.X * Grid.Y; ++Cell)
+		{
+			New.X = Cell % Grid.X;
+			New.Y = Cell / Grid.X;
+			New.bTurned = bTurned;
+			if (Fits(Items, New))
+			{
+				Items.Add(New);
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+bool FPackGrid::StoreOrgan(TArray<FPackItem>& Items, const FOrganPart& Part)
+{
+	for (FPackItem& Entry : Items)
+	{
+		if (Entry.Parts.Num() < SpecOf(Entry.Item).Cools)
+		{
+			Entry.Parts.Add(Part);
+			return true;
+		}
+	}
+	FPackItem Loose;
+	Loose.Item = Part.Item;
+	Loose.Count = 1;
+	Loose.Parts = { Part };
+	return Place(Items, Loose);
+}
+
+const FOrganPart* FPackGrid::Freshest(const TArray<FPackItem>& Items, FName Item)
+{
+	const FOrganPart* Best = nullptr;
+	for (const FPackItem& Entry : Items)
+	{
+		for (const FOrganPart& Part : Entry.Parts)
+		{
+			Best = Part.Item == Item && (!Best || Part.Damage < Best->Damage) ? &Part : Best;
+		}
+	}
+	return Best;
+}
+
+bool FPackGrid::TakeOrgan(TArray<FPackItem>& Items, FName Item, FOrganPart& OutPart)
+{
+	const FOrganPart* Best = Freshest(Items, Item);
+	for (int32 i = 0; Best && i < Items.Num(); ++i)
+	{
+		for (int32 j = 0; j < Items[i].Parts.Num(); ++j)
+		{
+			if (&Items[i].Parts[j] == Best)
+			{
+				OutPart = *Best;
+				Items[i].Parts.RemoveAt(j);
+				if (SpecOf(Items[i].Item).Cools == 0)
+				{
+					Items.RemoveAt(i);
+				}
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+void FPackItem::Decay(double Seconds)
+{
+	if (Parts.IsEmpty() || SpecOf(Item).Cools > 0)
+	{
+		return;
+	}
+	for (FOrganPart& Part : Parts)
+	{
+		Part.Damage = FMath::Min(100.0, Part.Damage + Content::GetMedicalTables()->Config.OrganDecayPerMin * Seconds / 60.0);
+	}
 }
 
 bool FPackGrid::Take(TArray<FPackItem>& Items, FName Item)
@@ -120,6 +191,13 @@ int32 FPackGrid::Count(const TArray<FPackItem>& Items, FName Item)
 	for (const FPackItem& Entry : Items)
 	{
 		Total += Entry.Item == Item ? Entry.Count : 0;
+		if (Entry.Item != Item)
+		{
+			for (const FOrganPart& Part : Entry.Parts) // in a cooler
+			{
+				Total += Part.Item == Item ? 1 : 0;
+			}
+		}
 	}
 	return Total;
 }
@@ -128,6 +206,8 @@ int32 FPackGrid::Count(const TArray<FPackItem>& Items, FName Item)
 
 AItemPickup::AItemPickup()
 {
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 1;
 	bReplicates = true;
 	bAlwaysRelevant = false;
 	SetNetUpdateFrequency(5);
@@ -155,10 +235,21 @@ void AItemPickup::BeginPlay()
 	}
 }
 
+void AItemPickup::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+	if (HasAuthority())
+	{
+		Stack.Decay(DeltaTime);
+	}
+}
+
 // ---- Component ----
 
 UPackComponent::UPackComponent()
 {
+	PrimaryComponentTick.bCanEverTick = true;
+	PrimaryComponentTick.TickInterval = 1;
 	SetIsReplicatedByDefault(true);
 }
 
@@ -175,6 +266,61 @@ void UPackComponent::BeginPlay()
 	if (GetOwner()->HasAuthority())
 	{
 		Restock();
+	}
+}
+
+void UPackComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+{
+	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
+	if (GetOwner()->HasAuthority())
+	{
+		for (FPackItem& Item : Items)
+		{
+			Item.Decay(DeltaTime);
+		}
+	}
+}
+
+void UPackComponent::ReceiveOrgan(const FOrganPart& Part)
+{
+	if (!FPackGrid::StoreOrgan(Items, Part))
+	{
+		FPackItem Loose;
+		Loose.Item = Part.Item;
+		Loose.Count = 1;
+		Loose.Parts = { Part };
+		Drop(Loose);
+	}
+}
+
+void UPackComponent::ServerCooler_Implementation(uint8 Index)
+{
+	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
+	if (!Items.IsValidIndex(Index) || !CanHandleItems() || Items[Index].Parts.IsEmpty())
+	{
+		return;
+	}
+	const FOrganPart Part = Items[Index].Parts.Last();
+	if (SpecOf(Items[Index].Item).Cools > 0)
+	{
+		FPackItem Loose;
+		Loose.Item = Part.Item;
+		Loose.Count = 1;
+		Loose.Parts = { Part };
+		if (FPackGrid::Place(Items, Loose))
+		{
+			Items[Index].Parts.Pop();
+		}
+		return;
+	}
+	for (FPackItem& Entry : Items)
+	{
+		if (Entry.Parts.Num() < SpecOf(Entry.Item).Cools)
+		{
+			Entry.Parts.Add(Part);
+			Items.RemoveAt(Index);
+			return;
+		}
 	}
 }
 
@@ -234,7 +380,16 @@ void UPackComponent::ServerTakeSupply_Implementation(FName Item)
 	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
 	if (CanHandleItems() && IsAtCabinet() && Content::GetMedicalTables()->Items.Contains(Item))
 	{
-		FPackGrid::Add(Items, Item, SpecOf(Item).Stack);
+		if (SpecOf(Item).Organs.IsEmpty())
+		{
+			FPackGrid::Add(Items, Item, SpecOf(Item).Stack);
+		}
+		else
+		{
+			FOrganPart Fresh;
+			Fresh.Item = Item;
+			FPackGrid::StoreOrgan(Items, Fresh);
+		}
 	}
 }
 
@@ -262,6 +417,13 @@ void UPackComponent::ServerDrop_Implementation(uint8 Index)
 	{
 		return;
 	}
+	const FPackItem Stack = Items[Index];
+	Items.RemoveAt(Index);
+	Drop(Stack);
+}
+
+void UPackComponent::Drop(const FPackItem& Stack)
+{
 	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
 	// In front of the feet, but not through a wall.
 	const FVector From = Me->GetPose().Feet + FVector(0, 0, 30);
@@ -277,9 +439,8 @@ void UPackComponent::ServerDrop_Implementation(uint8 Index)
 		To = Hit.Location + FVector(0, 0, 5);
 	}
 	AItemPickup* Pickup = GetWorld()->SpawnActorDeferred<AItemPickup>(AItemPickup::StaticClass(), FTransform(To));
-	Pickup->Stack = Items[Index];
+	Pickup->Stack = Stack;
 	Pickup->FinishSpawning(FTransform(To));
-	Items.RemoveAt(Index);
 }
 
 void UPackComponent::ServerPickUp_Implementation(AItemPickup* Pickup)
@@ -287,6 +448,15 @@ void UPackComponent::ServerPickUp_Implementation(AItemPickup* Pickup)
 	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
 	if (!CanReach(Pickup) || !CanHandleItems() || Pickup->IsActorBeingDestroyed())
 	{
+		return;
+	}
+	const Content::FItemSpec& Spec = SpecOf(Pickup->Stack.Item);
+	if (Spec.Cools > 0 || !Spec.Organs.IsEmpty()) // these carry their own state
+	{
+		if (Spec.Cools > 0 ? FPackGrid::Place(Items, Pickup->Stack) : FPackGrid::StoreOrgan(Items, Pickup->Stack.Parts[0]))
+		{
+			Pickup->Destroy();
+		}
 		return;
 	}
 	Pickup->Stack.Count = FPackGrid::Add(Items, Pickup->Stack.Item, Pickup->Stack.Count);

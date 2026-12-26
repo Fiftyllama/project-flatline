@@ -26,6 +26,8 @@
     "open":         {"name": "Make incision",             "item": "surgical_kit", "consumes": false, "tier": 3, "seconds": 8.0,  "trained_seconds": 8.0},
     "repair_organ": {"name": "Repair organ",              "item": "nanopaste",   "consumes": true,  "tier": 3, "seconds": 20.0, "trained_seconds": 20.0},
     "close":        {"name": "Close incision",            "item": "surgical_kit", "consumes": false, "tier": 3, "seconds": 8.0,  "trained_seconds": 8.0},
+    "remove_organ": {"name": "Take out organ",            "item": "surgical_kit", "consumes": false, "tier": 3, "seconds": 6.0,  "trained_seconds": 6.0},
+    "replace_organ": {"name": "Put in organ",             "item": "*organ",      "consumes": true,  "tier": 3, "seconds": 8.0,  "trained_seconds": 8.0},
     "transfuse":    {"name": "Transfuse",                 "item": "*blood",      "consumes": true,  "tier": 2, "seconds": 4.0,  "trained_seconds": 4.0}
   }
 }

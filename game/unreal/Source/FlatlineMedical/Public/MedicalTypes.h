@@ -90,6 +90,7 @@ namespace Flatline::Medical
 		double TourniquetDamagePerSec = 0;
 
 		FOrganRules Organs[NumOrgans];
+		double OrganDecayPerMin = 0;          // damage to an organ outside a body and not kept cold
 		double BrainDamagedDemandMultiplier = 0;
 		double LungDamagedOutput = 0;
 		double HeartDamagedOxyPerMin = 0;

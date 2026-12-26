@@ -28,10 +28,12 @@ namespace Flatline::Content
 		FName BloodType; // blood bags only
 		FName Drug;      // medicines only
 		double Dose = 0; // units per use
+		TArray<Medical::EOrgan, TInlineAllocator<2>> Organs; // organs only: the slots it fits
+		int32 Cools = 0; // organ coolers only: how many organs it keeps fresh
 	};
 
 	/** Order matches the "actions" keys in care.json. */
-	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Suture, Medicate, Open, RepairOrgan, Close, Count };
+	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Suture, Medicate, Open, RepairOrgan, Close, RemoveOrgan, ReplaceOrgan, Count };
 
 	struct FCareSpec
 	{
@@ -39,6 +41,7 @@ namespace Flatline::Content
 		FName Item;          // none if bare hands
 		bool bAnyBlood = false;
 		bool bAnyDrug = false;
+		bool bAnyOrgan = false;
 		bool bConsumes = false;
 		int32 Tier = 1;
 		double Seconds = 0;

@@ -55,6 +55,7 @@ void UHaulComponent::ServerHaul_Implementation(AFlatlineCharacter* Casualty, EHa
 	const bool bMovable = Casualty && Casualty != Me && Casualty->GetVelocity().SizeSquared() < FMath::Square(50.0);
 	if (NewMode == EHaul::None || !bAble || !bMovable || Casualty->GetHaul()->Bearer || Casualty->GetHaul()->Load || !Me->GetCare()->CanReach(Casualty))
 	{
+		UE_LOG(LogFlatline, Log, TEXT("HAUL %s refused able=%d speed=%.0f reach=%d"), *Me->GetName(), bAble, Casualty ? Casualty->GetVelocity().Size() : -1.0, Casualty && Me->GetCare()->CanReach(Casualty));
 		return;
 	}
 	Casualty->GetHaul()->Table = nullptr;
@@ -79,6 +80,7 @@ void UHaulComponent::Release(AOperatingTable* Onto)
 			{
 				Casualty->SetActorLocation(FindPutDownSpot(*Casualty), false, nullptr, ETeleportType::TeleportPhysics);
 			}
+			Casualty->GetCharacterMovement()->StopMovementImmediately(); // no leftover speed from being pulled along
 			Casualty->GetHaul()->Bearer = nullptr;
 			Casualty->GetHaul()->LieOn(Onto);
 			if (!Onto)
@@ -178,6 +180,7 @@ void UHaulComponent::ClientPutDown_Implementation(FVector Location)
 	FNetworkPredictionData_Client_Character* Moves = GetCharacter()->GetCharacterMovement()->GetPredictionData_Client_Character();
 	Moves->SavedMoves.Reset();
 	Moves->PendingMove = nullptr;
+	GetCharacter()->GetCharacterMovement()->StopMovementImmediately();
 }
 
 void UHaulComponent::Struggle()

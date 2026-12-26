@@ -24,6 +24,7 @@ namespace Flatline::Medical
 	{
 		double Damage = 0;
 		bool bDestroyed = false;
+		bool bMissing = false; // taken out; always destroyed as well, so every effect of losing it applies
 	};
 
 	struct FHit
@@ -73,7 +74,7 @@ namespace Flatline::Medical
 		void Transfuse(FName BagType, double Ml);
 		/** Extends the window once per arrest. Holding the window is bUnderActiveTreatment. */
 		bool Cpr();
-		/** Defib. Fails on an unviable body or a destroyed brain; no other organ blocks it. */
+		/** Defib. Fails on an unviable body or a destroyed brain, or with no heart to shock. A destroyed heart does not block it. */
 		bool Revive();
 		void SetOrgan(EOrgan Organ, const FOrganState& NewState);
 
@@ -82,6 +83,9 @@ namespace Flatline::Medical
 		bool Open(ERegion Region);
 		bool Close(ERegion Region);
 		bool RepairOrgan(EOrgan Organ);
+		/** Takes the organ out as it is. The slot stays empty until something is put in. */
+		bool RemoveOrgan(EOrgan Organ, FOrganState& OutRemoved);
+		bool InstallOrgan(EOrgan Organ, const FOrganState& NewOrgan);
 
 		/** Live tuning: continue under new rules. */
 		void SetConfig(TSharedRef<const FMedicalConfig> NewConfig) { Config = MoveTemp(NewConfig); }

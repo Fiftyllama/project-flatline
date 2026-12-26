@@ -1,5 +1,6 @@
 {
   "bone": {"_doc": "Damage from hits on the bone itself adds up until it breaks. 25 = two rifle hits, three pistol or SMG hits.", "breaks_at": 25},
+  "decay": {"_doc": "Damage per minute to an organ outside a body and not in a cooler. Organs are impaired at 40 and destroyed at 80, so 8 = impaired after 5 minutes, destroyed after 10.", "points_per_min": 8},
   "artery": {"_doc": "One hit opens it. extra_flow_ml_min is added to the wound, which then needs suturing. Packing only slows it; a tourniquet stops it.", "extra_flow_ml_min": 900},
   "_doc": "Organ units per medical-system-v1.md \u00a72 \u2014 transplant-shaped: slot + state + typed effects, no hardcoded physiology elsewhere. Damage scale 0-100+.",
   "organs": {

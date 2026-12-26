@@ -5,6 +5,16 @@
 #include "GameFramework/Actor.h"
 #include "PackComponent.generated.h"
 
+/** An organ outside a body. */
+USTRUCT()
+struct FOrganPart
+{
+	GENERATED_BODY()
+
+	UPROPERTY() FName Item;
+	UPROPERTY() float Damage = 0;
+};
+
 /** A stack of one item kind, wherever it is: in a pack or on the ground. */
 USTRUCT()
 struct FPackItem
@@ -16,6 +26,11 @@ struct FPackItem
 	UPROPERTY() int8 X = 0;
 	UPROPERTY() int8 Y = 0;
 	UPROPERTY() bool bTurned = false;
+	/** An organ item holds itself; a cooler holds what is in it. */
+	UPROPERTY() TArray<FOrganPart> Parts;
+
+	/** Organs spoil unless they are in a cooler. */
+	void Decay(double Seconds);
 
 	FIntRect GetArea() const;
 };
@@ -29,6 +44,13 @@ struct FLATLINE_API FPackGrid
 	/** Tops up stacks, then takes free places, turning items if needed. Returns how many did not fit. */
 	static int32 Add(TArray<FPackItem>& Items, FName Item, int32 Count);
 	static bool Take(TArray<FPackItem>& Items, FName Item);
+	/** Finds a free place for a whole stack as it is, contents included. */
+	static bool Place(TArray<FPackItem>& Items, FPackItem New);
+	/** Into a cooler with room, otherwise loose. False if neither. */
+	static bool StoreOrgan(TArray<FPackItem>& Items, const FOrganPart& Part);
+	/** The freshest organ of a kind, loose or cooled, or null. */
+	static const FOrganPart* Freshest(const TArray<FPackItem>& Items, FName Item);
+	static bool TakeOrgan(TArray<FPackItem>& Items, FName Item, FOrganPart& OutPart);
 	static int32 Count(const TArray<FPackItem>& Items, FName Item);
 };
 
@@ -41,6 +63,7 @@ class FLATLINE_API AItemPickup : public AActor
 public:
 	AItemPickup();
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaTime) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UPROPERTY(Replicated) FPackItem Stack;
@@ -58,6 +81,7 @@ class FLATLINE_API UPackComponent : public UActorComponent
 public:
 	UPackComponent();
 	virtual void BeginPlay() override;
+	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	const TArray<FPackItem>& GetItems() const { return Items; }
@@ -70,16 +94,22 @@ public:
 	/** Server only. */
 	bool Take(FName Item) { return FPackGrid::Take(Items, Item); }
 	void Restock();
+	/** Cooler, then pack, then the ground. */
+	void ReceiveOrgan(const FOrganPart& Part);
+	bool TakeOrgan(FName Item, FOrganPart& OutPart) { return FPackGrid::TakeOrgan(Items, Item, OutPart); }
 
 	UFUNCTION(Server, Reliable) void ServerMove(uint8 Index, int8 X, int8 Y, bool bTurned);
 	UFUNCTION(Server, Reliable) void ServerDrop(uint8 Index);
 	UFUNCTION(Server, Reliable) void ServerPickUp(AItemPickup* Pickup);
+	/** A loose organ goes into a cooler; a cooler gives up the last organ put in. */
+	UFUNCTION(Server, Reliable) void ServerCooler(uint8 Index);
 	/** One stack from a supply cabinet in reach. */
 	UFUNCTION(Server, Reliable) void ServerTakeSupply(FName Item);
 	/** Training range only: change role and get that role's kit. */
 	UFUNCTION(Server, Reliable) void ServerChooseRole(uint8 NewRole);
 
 private:
+	void Drop(const FPackItem& Stack);
 	bool CanHandleItems() const;
 	bool CanReach(const AItemPickup* Pickup) const;
 

@@ -150,7 +150,15 @@ FString UCareComponent::WhyNot(const AFlatlineCharacter* Patient, EAction Action
 		return Arg < NumRegions && FPatient::CanOpen(Region) && !Body.IsOpen(Region) ? FString() : NotNeeded;
 	case EAction::RepairOrgan:
 		if (!Patient->GetHaul()->GetTable()) return TEXT("Needs an operating table");
-		return Arg < NumOrgans && Body.IsOpen(FPatient::RegionOf(static_cast<EOrgan>(Arg))) && Body.GetOrgan(static_cast<EOrgan>(Arg)).Damage > 0 ? FString() : NotNeeded;
+		return Arg < NumOrgans && Body.IsOpen(FPatient::RegionOf(static_cast<EOrgan>(Arg))) && !Body.GetOrgan(static_cast<EOrgan>(Arg)).bMissing && Body.GetOrgan(static_cast<EOrgan>(Arg)).Damage > 0 ? FString() : NotNeeded;
+	case EAction::RemoveOrgan:
+		if (!Patient->GetHaul()->GetTable()) return TEXT("Needs an operating table");
+		if (Arg == static_cast<uint8>(EOrgan::Brain)) return TEXT("Brains can't be taken out yet"); // comes with the body machine
+		return Arg < NumOrgans && Body.IsOpen(FPatient::RegionOf(static_cast<EOrgan>(Arg))) && !Body.GetOrgan(static_cast<EOrgan>(Arg)).bMissing ? FString() : NotNeeded;
+	case EAction::ReplaceOrgan:
+		if (!Patient->GetHaul()->GetTable()) return TEXT("Needs an operating table");
+		return Arg < NumOrgans && Body.IsOpen(FPatient::RegionOf(static_cast<EOrgan>(Arg))) && Body.GetOrgan(static_cast<EOrgan>(Arg)).bMissing
+			&& Content::GetMedicalTables()->Items.FindChecked(Item).Organs.Contains(static_cast<EOrgan>(Arg)) ? FString() : NotNeeded;
 	case EAction::Close: return Patient != Me && Arg < NumRegions && Body.IsOpen(Region) ? FString() : NotNeeded;
 	case EAction::Transfuse: return bViable ? FString() : NotNeeded;
 	default: return NotNeeded;
@@ -166,10 +174,10 @@ void UCareComponent::ServerStart_Implementation(AFlatlineCharacter* Patient, uin
 	GetCharacter()->GetHaul()->BreakFree();
 	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
 	const Content::FCareSpec& Spec = Tables.Care[Action];
-	if (Spec.bAnyBlood || Spec.bAnyDrug)
+	if (Spec.bAnyBlood || Spec.bAnyDrug || Spec.bAnyOrgan)
 	{
 		const Content::FItemSpec* Chosen = Tables.Items.Find(Item);
-		if (!Chosen || (Spec.bAnyBlood ? Chosen->BloodType : Chosen->Drug).IsNone())
+		if (!Chosen || (Spec.bAnyOrgan ? Chosen->Organs.IsEmpty() : (Spec.bAnyBlood ? Chosen->BloodType : Chosen->Drug).IsNone()))
 		{
 			return;
 		}
@@ -260,6 +268,37 @@ void UCareComponent::Apply()
 		}
 		case EAction::Open: Body.Open(Region); break;
 		case EAction::RepairOrgan: Body.RepairOrgan(static_cast<EOrgan>(Done.Arg)); break;
+		case EAction::RemoveOrgan:
+		{
+			FOrganState Removed;
+			if (Body.RemoveOrgan(static_cast<EOrgan>(Done.Arg), Removed))
+			{
+				for (const auto& Item : Tables.Items)
+				{
+					if (Item.Value.Organs.Contains(static_cast<EOrgan>(Done.Arg)))
+					{
+						FOrganPart Part;
+						Part.Item = Item.Key;
+						Part.Damage = Removed.Damage;
+						Me->GetPack()->ReceiveOrgan(Part);
+						break;
+					}
+				}
+			}
+			break;
+		}
+		case EAction::ReplaceOrgan:
+		{
+			FOrganPart Part;
+			if (Me->GetPack()->TakeOrgan(Done.Item, Part))
+			{
+				FOrganState New;
+				New.Damage = Part.Damage;
+				New.bDestroyed = Part.Damage >= Tables.Config.Organs[Done.Arg].DestroyedAt;
+				Body.InstallOrgan(static_cast<EOrgan>(Done.Arg), New);
+			}
+			break;
+		}
 		case EAction::Close: Body.Close(Region); break;
 		case EAction::Transfuse: Body.Transfuse(Tables.Items.FindChecked(Done.Item).BloodType, Tables.Config.BloodBagMl); break;
 		case EAction::Check: Result = Body.IsCirculating() ? TEXT("Pulse and breathing") : TEXT("No pulse, not breathing"); break;
@@ -295,7 +334,7 @@ void UCareComponent::Apply()
 			}
 		}
 	});
-	if (Spec.bConsumes)
+	if (Spec.bConsumes && !Spec.bAnyOrgan)
 	{
 		Me->GetPack()->Take(Done.Item);
 	}
@@ -360,6 +399,7 @@ void UCareComponent::SeeOrgan(const FPatient& Body, int32 i)
 	const FOrganState& Organ = Body.GetOrgan(static_cast<EOrgan>(i));
 	Exam.OrganDamage.SetNumZeroed(NumOrgans);
 	Exam.OrganDamage[i] = FMath::CeilToInt(FMath::Min(100.0, 100 * Organ.Damage / Content::GetMedicalTables()->Config.Organs[i].DestroyedAt));
+	Exam.OrgansMissing = Organ.bMissing ? Exam.OrgansMissing | 1 << i : Exam.OrgansMissing & ~(1 << i);
 	Exam.OrgansLost = Organ.bDestroyed ? Exam.OrgansLost | 1 << i : Exam.OrgansLost & ~(1 << i);
 }
 

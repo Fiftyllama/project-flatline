@@ -427,6 +427,25 @@ namespace Flatline::Content
 						T.Errors.Add(Row.Path + TEXT(".drug: unknown medicine"));
 					}
 				}
+				FString Organ;
+				if (Row.Object && Row.Object->TryGetStringField(TEXT("organ"), Organ))
+				{
+					using Medical::EOrgan;
+					if (Organ == TEXT("heart")) Spec.Organs = { EOrgan::Heart };
+					else if (Organ == TEXT("lung")) Spec.Organs = { EOrgan::LungL, EOrgan::LungR };
+					else if (Organ == TEXT("liver")) Spec.Organs = { EOrgan::Liver };
+					else if (Organ == TEXT("eyes")) Spec.Organs = { EOrgan::Eyes };
+					else if (Organ == TEXT("ears")) Spec.Organs = { EOrgan::Ears };
+					else T.Errors.Add(Row.Path + TEXT(".organ: unknown organ"));
+				}
+				if (Row.Object && Row.Object->HasField(TEXT("cools")))
+				{
+					Spec.Cools = static_cast<int32>(Row.Positive(TEXT("cools")));
+				}
+				if ((Spec.Cools > 0 || !Spec.Organs.IsEmpty()) && Spec.Stack != 1)
+				{
+					T.Errors.Add(Row.Path + TEXT(".stack: organs and coolers do not stack"));
+				}
 				FString Blood;
 				if (Row.Object && Row.Object->TryGetStringField(TEXT("blood_type"), Blood))
 				{
@@ -456,7 +475,8 @@ namespace Flatline::Content
 			Out.OneArmCareMultiplier = T.Positive(TEXT("one_arm_multiplier"));
 			const TCHAR* Keys[] = { TEXT("pack"), TEXT("dress"), TEXT("tourniquet"), TEXT("release"), TEXT("splint"), TEXT("set_fracture"),
 				TEXT("check"), TEXT("scan"), TEXT("cpr"), TEXT("defib"), TEXT("transfuse"), TEXT("suture"),
-				TEXT("medicate"), TEXT("open"), TEXT("repair_organ"), TEXT("close") };
+				TEXT("medicate"), TEXT("open"), TEXT("repair_organ"), TEXT("close"),
+				TEXT("remove_organ"), TEXT("replace_organ") };
 			static_assert(UE_ARRAY_COUNT(Keys) == static_cast<int32>(ECareAction::Count));
 			const FTable Actions = T.Child(TEXT("actions"));
 			for (int32 i = 0; i < UE_ARRAY_COUNT(Keys); ++i)
@@ -471,7 +491,8 @@ namespace Flatline::Content
 				const FString Item = Row.String(TEXT("item"));
 				Spec.bAnyBlood = Item == TEXT("*blood");
 				Spec.bAnyDrug = Item == TEXT("*drug");
-				if (!Item.IsEmpty() && !Spec.bAnyBlood && !Spec.bAnyDrug)
+				Spec.bAnyOrgan = Item == TEXT("*organ");
+				if (!Item.IsEmpty() && !Spec.bAnyBlood && !Spec.bAnyDrug && !Spec.bAnyOrgan)
 				{
 					Spec.Item = FName(*Item);
 					if (!Out.Items.Contains(Spec.Item))
@@ -523,6 +544,7 @@ namespace Flatline::Content
 		ReadPhysiology(Physiology, C);
 		const FTable Anatomical = LoadTable(Dir, TEXT("organs"), OutErrors);
 		C.BoneBreaksAt = Anatomical.Child(TEXT("bone")).Positive(TEXT("breaks_at"));
+		C.OrganDecayPerMin = Anatomical.Child(TEXT("decay")).Number(TEXT("points_per_min"));
 		C.ArteryFlowMlMin = Anatomical.Child(TEXT("artery")).Number(TEXT("extra_flow_ml_min"));
 		ReadOrgans(Anatomical.Child(TEXT("organs")), Physiology.Child(TEXT("tox_organ_rates")), C);
 

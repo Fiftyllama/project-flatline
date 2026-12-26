@@ -36,6 +36,8 @@ def main():
         return (LOGS / f"{name}.log").read_text(errors="replace")
 
     def start(name, *args):
+        if name != "server":
+            args = (*args, "-ExecCmds=t.MaxFPS 120")  # headless clients otherwise run at 1000+ fps and overflow the saved moves
         out = open(LOGS / f"{name}.log", "w")
         running.append(subprocess.Popen([EDITOR, str(ROOT / "Flatline.uproject"), *args, f"-PktLag={a.lag}", *COMMON], stdout=out, stderr=subprocess.STDOUT))
 
@@ -52,7 +54,7 @@ def main():
         if a.medic or a.surgery:
             start("medic", f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={'surgeon' if a.surgery else 'medic'}")
             start("patient", f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={'still' if a.surgery else 'idle'}")
-            wait("medic", "MEDIC done", seconds=300)
+            wait("medic", "MEDIC done", seconds=420)
             time.sleep(2)
             lines = re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))
             print("\n".join(lines))
@@ -62,9 +64,11 @@ def main():
             stale = log("server").count("TimeStamp expired")
             print(f"moves rejected as stale: {stale}")
             reloaded = [n for n in ("server", "medic", "patient") if "RELOAD Data tables reloaded" in log(n)]
+            overflow = sum(log(n).count("Hit limit of 96 saved moves") for n in ("medic", "patient"))
+            print(f"saved move overflows: {overflow}")
             if a.medic:
                 print(f"tables reloaded on: {reloaded}")
-            ok = "failures=0" in log("medic") and apart < 15 and stale < 5 and (a.surgery or len(reloaded) == 3)
+            ok = "failures=0" in log("medic") and apart < 15 and stale < 5 and overflow == 0 and (a.surgery or len(reloaded) == 3)
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         start("shooter", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=shoot")

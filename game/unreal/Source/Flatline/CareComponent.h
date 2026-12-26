@@ -81,6 +81,7 @@ struct FExamReport
 	UPROPERTY() FName BloodType;
 	UPROPERTY() TArray<uint8> OrganDamage;
 	UPROPERTY() uint8 OrgansLost = 0;
+	UPROPERTY() uint8 OrgansMissing = 0; // taken out; also counted as lost
 	UPROPERTY() TArray<FExamDrug> Drugs;
 };
 
@@ -103,7 +104,8 @@ public:
 	AFlatlineCharacter* FindPatient() const;
 
 	/** Actions the patient feels as surgery. */
-	static bool IsCutting(uint8 Action) { return Action == static_cast<uint8>(EAction::Open) || Action == static_cast<uint8>(EAction::RepairOrgan); }
+	static bool IsCutting(uint8 Action) { return Action == static_cast<uint8>(EAction::Open) || Action == static_cast<uint8>(EAction::RepairOrgan)
+		|| Action == static_cast<uint8>(EAction::RemoveOrgan) || Action == static_cast<uint8>(EAction::ReplaceOrgan); }
 
 	bool IsBusy() const { return Job.Patient != nullptr; }
 	const FCareJob& GetJob() const { return Job; }

@@ -553,6 +553,33 @@ FLATLINE_TEST(FFlatlineSurgeryTest, "Surgery")
 	return true;
 }
 
+FLATLINE_TEST(FFlatlineTransplantTest, "Transplants")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+	FPatient Donor = F.Patient(), P = F.Patient();
+	FOrganState Part;
+	TestFalse(TEXT("nothing comes out through closed skin"), Donor.RemoveOrgan(EOrgan::LungL, Part));
+	Donor.Open(ERegion::Chest);
+	Donor.DamageOrgan(EOrgan::LungL, 20);
+	TestTrue(TEXT("a lung comes out as it was"), Donor.RemoveOrgan(EOrgan::LungL, Part) && Part.Damage == 20 && !Part.bMissing && !Part.bDestroyed);
+	TestFalse(TEXT("only once"), Donor.RemoveOrgan(EOrgan::LungL, Part));
+	TestFalse(TEXT("an empty slot cannot be repaired"), Donor.RepairOrgan(EOrgan::LungL));
+	TestTrue(TEXT("losing one lung is survivable"), Donor.IsCirculating());
+
+	P.Open(ERegion::Chest);
+	TestFalse(TEXT("the slot must be empty first"), P.InstallOrgan(EOrgan::LungL, Part));
+	FOrganState Old;
+	P.RemoveOrgan(EOrgan::LungL, Old);
+	TestTrue(TEXT("donor lung goes in with its damage"), P.InstallOrgan(EOrgan::LungL, Part) && P.GetOrgan(EOrgan::LungL).Damage == 20);
+
+	FOrganState Heart;
+	TestTrue(TEXT("taking the heart stops the body"), P.RemoveOrgan(EOrgan::Heart, Heart) && P.GetVitalState() == EVitalState::Arrest);
+	TestFalse(TEXT("nothing to shock"), P.Revive());
+	TestTrue(TEXT("a new heart restarts"), P.InstallOrgan(EOrgan::Heart, FOrganState()) && P.Revive());
+	return true;
+}
+
 FLATLINE_TEST(FFlatlineFrameRateTest, "FrameRateIndependence")
 {
 	const FFixture F(*this);
