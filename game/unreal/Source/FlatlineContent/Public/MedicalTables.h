@@ -65,6 +65,8 @@ namespace Flatline::Content
 		double CareReachCm = 0;
 		double CareMoveToleranceCm = 0;
 		double OneArmCareMultiplier = 1;
+		double DragSpeed = 1;
+		double CarrySpeed = 1;
 		TArray<FRoleSpec> Roles;
 	};
 
@@ -76,4 +78,7 @@ namespace Flatline::Content
 
 	/** The game's shared copy, loaded on first use. Invalid tables are fatal. */
 	FLATLINECONTENT_API TSharedRef<const FMedicalTables> GetMedicalTables();
+
+	/** Live tuning: replaces the shared copy. On any error, or if something in use was removed, the old tables stay. */
+	FLATLINECONTENT_API bool ReloadMedicalTables(const FString& Dir, TArray<FString>& OutErrors);
 }

@@ -28,6 +28,7 @@ struct FExamWound
 
 	UPROPERTY() uint8 Region = 0;
 	UPROPERTY() bool bBurn = false;
+	UPROPERTY() bool bArterial = false;
 	UPROPERTY() bool bDeep = false;
 	UPROPERTY() bool bPacked = false;
 	UPROPERTY() bool bDressed = false;

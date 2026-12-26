@@ -13,6 +13,7 @@ namespace Flatline::Medical
 		EWoundTier Tier = EWoundTier::Minor;
 		double Damage = 0;
 		double FlowMlMin = 0;
+		bool bArterial = false;
 		bool bNeedsPacking = false;
 		bool bPacked = false;
 		bool bDressed = false;
@@ -33,6 +34,9 @@ namespace Flatline::Medical
 		/** Set only when the shot physically intersected the organ volume. */
 		TOptional<EOrgan> Organ;
 		TOptional<FImpactProfile> Profile;
+		/** The shot passed through the region's bone / artery. */
+		bool bBone = false;
+		bool bArtery = false;
 	};
 
 	/**
@@ -70,6 +74,9 @@ namespace Flatline::Medical
 		/** Defib. Fails on an unviable body or a destroyed brain; no other organ blocks it. */
 		bool Revive();
 		void SetOrgan(EOrgan Organ, const FOrganState& NewState);
+
+		/** Live tuning: continue under new rules. */
+		void SetConfig(TSharedRef<const FMedicalConfig> NewConfig) { Config = MoveTemp(NewConfig); }
 
 		// Inputs owned by the adapter
 		bool bSprinting = false;
@@ -118,7 +125,7 @@ namespace Flatline::Medical
 			double TourniquetDamage = 0;
 			double TourniquetSec = 0;
 			bool bTourniquet = false;
-			double MendedAt = 0; // brute when the bone was last set; it takes that much again to break it
+			double BoneDamage = 0;
 			bool bFractured = false;
 			bool bSplinted = false;
 		};
@@ -127,7 +134,7 @@ namespace Flatline::Medical
 		void StepTourniquets(double Dt);
 		void StepFractures(double Dt);
 		void StepPain(double Dt);
-		void BreakIfOverloaded(ERegion Region);
+		void DamageBone(ERegion Limb, double Amount);
 		double GetPainSource() const;
 		void StepOxygen(double Dt);
 		void StepToxin(double Dt);

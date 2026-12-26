@@ -19,6 +19,9 @@ class UStaticMeshComponent;
 class UWeaponComponent;
 struct FInputActionValue;
 
+/** Flags for ServerHurt. */
+namespace EHurt { inline constexpr uint8 Bone = 1, Artery = 2, Arrest = 4; }
+
 /** A soldier: player, or uncontrolled training casualty. The body it shows is the body bullets are tested against. */
 UCLASS()
 class FLATLINE_API AFlatlineCharacter : public ACharacter
@@ -72,7 +75,10 @@ public:
 	UFUNCTION(Server, Reliable) void ServerSetLean(int8 NewLean);
 	UFUNCTION(Server, Reliable) void ServerResetRange();
 	/** Development only: injure this soldier for tests and practice. */
-	UFUNCTION(Server, Reliable) void ServerHurt(AFlatlineCharacter* Target, uint8 Region, float Damage, bool bArrest);
+	UFUNCTION(Server, Reliable) void ServerHurt(AFlatlineCharacter* Target, uint8 Region, float Damage, uint8 Flags);
+	/** Development only: every machine re-reads its data tables. */
+	UFUNCTION(Server, Reliable) void ServerReloadTables();
+	UFUNCTION(NetMulticast, Reliable) void MulticastReloadTables();
 
 	void ResetSoldier();
 

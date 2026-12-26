@@ -3,6 +3,8 @@
   "reach_cm": 220,
   "move_tolerance_cm": 65,
   "one_arm_multiplier": 1.5,
+  "drag_speed": 0.52,
+  "carry_speed": 0.72,
   "actions": {
     "pack":         {"name": "Pack wound",                "item": "packing",     "consumes": true,  "tier": 1, "seconds": 3.5,  "trained_seconds": 2.0},
     "dress":        {"name": "Dress wound",               "item": "dressing",    "consumes": true,  "tier": 1, "seconds": 3.5,  "trained_seconds": 2.0},

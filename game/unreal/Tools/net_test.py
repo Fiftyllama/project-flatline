@@ -60,7 +60,9 @@ def main():
             print(f"patient's own position and the medic's view of it differ by {apart:.0f} cm")
             stale = log("server").count("TimeStamp expired")
             print(f"moves rejected as stale: {stale}")
-            ok = "failures=0" in log("medic") and apart < 15 and stale < 5
+            reloaded = [n for n in ("server", "medic", "patient") if "RELOAD Data tables reloaded" in log(n)]
+            print(f"tables reloaded on: {reloaded}")
+            ok = "failures=0" in log("medic") and apart < 15 and stale < 5 and len(reloaded) == 3
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         start("shooter", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=shoot")

@@ -5,6 +5,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "DrawDebugHelpers.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
@@ -147,7 +148,7 @@ void AFlatlineCharacter::UpdatePose(float DeltaSeconds)
 	Pose.Lie = FMath::FInterpConstantTo(Pose.Lie, LieTarget, DeltaSeconds, LieSpeed);
 	Pose.Stature = FMath::FInterpConstantTo(Pose.Stature, static_cast<double>(Statures[Index]), DeltaSeconds, EyeSpeed);
 	Pose.Lean = FMath::FInterpConstantTo(Pose.Lean, Look.bConscious && Stance != EStance::Prone ? static_cast<double>(Lean) : 0.0, DeltaSeconds, LeanSpeed);
-	EyeHeight = FMath::FInterpConstantTo(EyeHeight, Look.bConscious ? EyeHeights[Index] : DownEyeHeight, DeltaSeconds, EyeSpeed);
+	EyeHeight = FMath::FInterpConstantTo(EyeHeight, Look.bConscious && !Haul->GetBearer() ? EyeHeights[Index] : DownEyeHeight, DeltaSeconds, EyeSpeed);
 }
 
 FBodyPose AFlatlineCharacter::GetPoseAt(double ServerTime) const
@@ -294,6 +295,16 @@ void AFlatlineCharacter::ClientStruck_Implementation()
 
 void AFlatlineCharacter::BuildBody()
 {
+	for (UStaticMeshComponent* Part : BodyParts)
+	{
+		if (Part) Part->DestroyComponent();
+	}
+	if (CarriedWeapon)
+	{
+		CarriedWeapon->DestroyComponent();
+	}
+	BodyParts.Reset();
+	BodyMaterials.Reset();
 	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 	auto MakeCube = [&]()
@@ -340,7 +351,7 @@ void AFlatlineCharacter::UpdateBody()
 #if !UE_BUILD_SHIPPING
 			if (CVarShowOrgans.GetValueOnGameThread() && !IsLocallyControlled())
 			{
-				DrawDebugBox(GetWorld(), Place.GetLocation(), Size / 2, Place.GetRotation(), FColor::Cyan, false, -1, SDPG_Foreground, 0.4f);
+				DrawDebugBox(GetWorld(), Place.GetLocation(), Size / 2, Place.GetRotation(), Volume.Bone ? FColor::White : Volume.Artery ? FColor::Red : FColor::Cyan, false, -1, SDPG_Foreground, 0.4f);
 			}
 #endif
 			continue;
@@ -355,6 +366,7 @@ void AFlatlineCharacter::UpdateBody()
 		if (Look.Splinted & Bit) Color = FLinearColor(0.1f, 0.2f, 0.5f);
 		if (Look.Tourniquet & Bit) Color = FLinearColor(0.02f, 0.02f, 0.025f);
 		if (Look.Bleeding & Bit) Color = FLinearColor(0.42f, 0.012f, 0.01f);
+		if (Look.Arterial & Bit) Color = FMath::Lerp(Color, FLinearColor(1, 0.02f, 0.01f), 0.5f + 0.5f * FMath::Sin(GetWorld()->GetTimeSeconds() * 9)); // spurts with the pulse
 		if (Look.Disabled & Bit) Color *= 0.45f;
 		BodyMaterials[i]->SetVectorParameterValue(TEXT("Color"), Color);
 	}
@@ -400,7 +412,7 @@ void AFlatlineCharacter::ServerResetRange_Implementation()
 #endif
 }
 
-void AFlatlineCharacter::ServerHurt_Implementation(AFlatlineCharacter* Target, uint8 Region, float Damage, bool bArrest)
+void AFlatlineCharacter::ServerHurt_Implementation(AFlatlineCharacter* Target, uint8 Region, float Damage, uint8 Flags)
 {
 #if !UE_BUILD_SHIPPING
 	if (Target && Region < NumRegions)
@@ -410,11 +422,42 @@ void AFlatlineCharacter::ServerHurt_Implementation(AFlatlineCharacter* Target, u
 			FHit Hit;
 			Hit.Region = static_cast<ERegion>(Region);
 			Hit.Damage = Damage;
+			Hit.bBone = (Flags & EHurt::Bone) != 0;
+			Hit.bArtery = (Flags & EHurt::Artery) != 0;
 			Target->Medical->TakeHit(Hit, false);
 		}
-		if (bArrest)
+		if (Flags & EHurt::Arrest)
 		{
 			Target->Medical->Treat([](FPatient& Body) { Body.Arrest(); });
+		}
+	}
+#endif
+}
+
+void AFlatlineCharacter::ServerReloadTables_Implementation()
+{
+#if !UE_BUILD_SHIPPING
+	MulticastReloadTables();
+#endif
+}
+
+void AFlatlineCharacter::MulticastReloadTables_Implementation()
+{
+#if !UE_BUILD_SHIPPING
+	TArray<FString> Errors;
+	const bool bOk = Content::ReloadMedicalTables(Content::GetMedicalDataDir(), Errors);
+	const FString Result = bOk ? TEXT("Data tables reloaded") : TEXT("Data tables NOT reloaded, old values kept:\n") + FString::Join(Errors, TEXT("\n"));
+	UE_LOG(LogFlatline, Log, TEXT("RELOAD %s"), *Result);
+	if (GEngine)
+	{
+		GEngine->AddOnScreenDebugMessage(-1, bOk ? 3.f : 12.f, bOk ? FColor::Green : FColor::Orange, Result);
+	}
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); bOk && It; ++It)
+	{
+		It->Medical->UseCurrentTables();
+		if (!It->BodyParts.IsEmpty())
+		{
+			It->BuildBody(); // hit volumes may have changed
 		}
 	}
 #endif
@@ -489,6 +532,7 @@ void AFlatlineCharacter::BuildInput()
 		{ TEXT("Drag"), EKeys::G, EKeys::Gamepad_RightThumbstick }, { TEXT("Carry"), EKeys::H, EKeys::Invalid }, { TEXT("CloseMenu"), EKeys::BackSpace, EKeys::Invalid },
 		{ TEXT("MenuUp"), EKeys::Up, EKeys::Invalid }, { TEXT("MenuDown"), EKeys::Down, EKeys::Invalid },
 		{ TEXT("MenuLeft"), EKeys::Left, EKeys::Invalid }, { TEXT("MenuRight"), EKeys::Right, EKeys::Invalid }, { TEXT("MenuAccept"), EKeys::Enter, EKeys::Invalid },
+		{ TEXT("ReloadTables"), EKeys::F6, EKeys::Invalid },
 		{ TEXT("ResetRange"), EKeys::F5, EKeys::Gamepad_Special_Left },
 		{ TEXT("Weapon1"), EKeys::One, EKeys::Invalid }, { TEXT("Weapon2"), EKeys::Two, EKeys::Invalid },
 		{ TEXT("Weapon3"), EKeys::Three, EKeys::Invalid }, { TEXT("Weapon4"), EKeys::Four, EKeys::Invalid } };
@@ -529,28 +573,31 @@ void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	auto Or = [this](auto&& InMenu, auto&& InGame) { return [this, InMenu, InGame] { AFlatlineHUD* Menu = GetMenu(); if (Menu && Menu->IsMenuOpen()) InMenu(*Menu); else InGame(); }; };
 	auto Nav = [](int32 X, int32 Y) { return [X, Y](AFlatlineHUD& Menu) { Menu.Navigate(X, Y); }; };
 	const auto Nothing = [] {};
-	Down(TEXT("Fire"), Or([](AFlatlineHUD& Menu) { Menu.Click(); }, [this] { Weapon->SetTrigger(true); }));
+	// Anything a soldier does while being moved gets them free first.
+	auto Act = [this](auto&& Function) { return [this, Function] { Haul->Struggle(); Function(); }; };
+	Down(TEXT("Fire"), Or([](AFlatlineHUD& Menu) { Menu.Click(); }, Act([this] { Weapon->SetTrigger(true); })));
 	Up(TEXT("Fire"), [this] { Weapon->SetTrigger(false); });
-	Down(TEXT("Focus"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, [this] { Weapon->bFocus = true; }));
+	Down(TEXT("Focus"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { Weapon->bFocus = true; })));
 	Up(TEXT("Focus"), [this] { Weapon->bFocus = false; });
-	Down(TEXT("Reload"), Or(Nav(-1, 0), [this] { Weapon->Reload(); }));
-	Down(TEXT("Cycle"), Or(Nav(1, 0), [this] { Weapon->Cycle(); }));
+	Down(TEXT("Reload"), Or(Nav(-1, 0), Act([this] { Weapon->Reload(); })));
+	Down(TEXT("Cycle"), Or(Nav(1, 0), Act([this] { Weapon->Cycle(); })));
 	Down(TEXT("Details"), Or(Nav(0, -1), [this] { Weapon->bShowDetails = !Weapon->bShowDetails; }));
 	Down(TEXT("Medical"), Or([](AFlatlineHUD& Menu) { Menu.MedicalButton(); }, [this] { if (AFlatlineHUD* Menu = GetMenu()) Menu->OpenMedical(); }));
 	Down(TEXT("Pack"), Or([](AFlatlineHUD& Menu) { Menu.PackButton(); }, [this] { if (AFlatlineHUD* Menu = GetMenu()) Menu->OpenPack(); }));
-	Down(TEXT("NextWeapon"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, [this] { Weapon->Select(Weapon->GetIndex() + 1); }));
+	Down(TEXT("NextWeapon"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { Weapon->Select(Weapon->GetIndex() + 1); })));
 	Down(TEXT("MenuUp"), Or(Nav(0, -1), Nothing));
 	Down(TEXT("MenuDown"), Or(Nav(0, 1), Nothing));
 	Down(TEXT("MenuLeft"), Or(Nav(-1, 0), Nothing));
 	Down(TEXT("MenuRight"), Or(Nav(1, 0), Nothing));
 	Down(TEXT("MenuAccept"), Or([](AFlatlineHUD& Menu) { Menu.Accept(); }, Nothing));
 	Down(TEXT("CloseMenu"), Or([](AFlatlineHUD& Menu) { Menu.Close(); }, Nothing));
-	Down(TEXT("Drag"), [this] { Haulage(false); });
-	Down(TEXT("Carry"), [this] { Haulage(true); });
+	Down(TEXT("Drag"), Act([this] { Haulage(false); }));
+	Down(TEXT("Carry"), Act([this] { Haulage(true); }));
+	Down(TEXT("ReloadTables"), [this] { ServerReloadTables(); });
 	Down(TEXT("ResetRange"), [this] { ServerResetRange(); });
 	for (int32 i = 0; i < 4; ++i)
 	{
-		Down(*FString::Printf(TEXT("Weapon%d"), i + 1), [this, i] { Weapon->Select(i); });
+		Down(*FString::Printf(TEXT("Weapon%d"), i + 1), Act([this, i] { Weapon->Select(i); }));
 	}
 }
 
@@ -568,6 +615,7 @@ void AFlatlineCharacter::PawnClientRestart()
 
 void AFlatlineCharacter::OnMove(const FInputActionValue& Value)
 {
+	Haul->Struggle();
 	const FVector2D Stick = Value.Get<FVector2D>().GetClampedToMaxSize(1);
 	const FRotator Heading(0, GetControlRotation().Yaw, 0);
 	AddMovementInput(Heading.RotateVector(FVector(Stick.Y, Stick.X, 0)));
@@ -599,6 +647,7 @@ void AFlatlineCharacter::SetLean(int8 NewLean)
 {
 	if (NewLean != Lean)
 	{
+		Haul->Struggle();
 		Lean = NewLean;
 		ServerSetLean(NewLean);
 	}
@@ -617,12 +666,14 @@ void AFlatlineCharacter::OnCrouch()
 		Menu->Close();
 		return;
 	}
+	Haul->Struggle();
 	EStance& Wanted = GetFlatlineMovement()->WantedStance;
 	Wanted = Wanted == EStance::Crouch ? EStance::Stand : EStance::Crouch;
 }
 
 void AFlatlineCharacter::OnProne()
 {
+	Haul->Struggle();
 	EStance& Wanted = GetFlatlineMovement()->WantedStance;
 	Wanted = Wanted == EStance::Prone ? EStance::Stand : EStance::Prone;
 }
@@ -635,6 +686,7 @@ void AFlatlineCharacter::OnJumpPressed()
 		Menu->Accept();
 		return;
 	}
+	Haul->Struggle();
 	UFlatlineMovement* Movement = GetFlatlineMovement();
 	if (Movement->WantedStance != EStance::Stand)
 	{

@@ -52,6 +52,16 @@ void UMedicalComponent::ResetBody()
 	Publish(true);
 }
 
+void UMedicalComponent::UseCurrentTables()
+{
+	if (Patient)
+	{
+		const TSharedRef<const Flatline::Content::FMedicalTables> Tables = Flatline::Content::GetMedicalTables();
+		Patient->SetConfig(TSharedRef<const FMedicalConfig>(Tables, &Tables->Config));
+		Publish(true);
+	}
+}
+
 void UMedicalComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -109,6 +119,7 @@ void UMedicalComponent::Publish(bool bNow)
 	for (const FWound& Wound : Patient->GetWounds())
 	{
 		(Wound.bDressed ? Look.Dressed : Look.Bleeding) |= 1 << static_cast<int32>(Wound.Region);
+		Look.Arterial |= Wound.bArterial && !Wound.bPacked && !Wound.bDressed ? 1 << static_cast<int32>(Wound.Region) : 0;
 	}
 	for (const ERegion Limb : { ERegion::ArmL, ERegion::ArmR, ERegion::LegL, ERegion::LegR })
 	{
@@ -118,8 +129,8 @@ void UMedicalComponent::Publish(bool bNow)
 		Look.Tourniquet |= Patient->HasTourniquet(Limb) ? Bit : 0;
 	}
 	Look.Bleeding &= ~Look.Tourniquet;
+	Look.Arterial &= ~Look.Tourniquet;
 	const FMedicalConfig& Config = Flatline::Content::GetMedicalTables()->Config;
-	Look.bHelpless = !Look.bConscious || Patient->IsCrawlOnly() || Config.PainTierFor(Patient->GetPain()).bCollapse;
 	Visible = Look;
 
 	const double Oxygen = Patient->GetOxygenDamage();

@@ -4,6 +4,7 @@
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
 #include "FlatlineCharacter.h"
+#include "HaulComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MedicalComponent.h"
 #include "MedicalTables.h"
@@ -216,6 +217,7 @@ TArray<AItemPickup*> UPackComponent::GetReachablePickups() const
 
 void UPackComponent::ServerMove_Implementation(uint8 Index, int8 X, int8 Y, bool bTurned)
 {
+	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
 	if (!Items.IsValidIndex(Index) || !CanHandleItems())
 	{
 		return;
@@ -232,6 +234,7 @@ void UPackComponent::ServerMove_Implementation(uint8 Index, int8 X, int8 Y, bool
 
 void UPackComponent::ServerDrop_Implementation(uint8 Index)
 {
+	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
 	if (!Items.IsValidIndex(Index) || !CanHandleItems())
 	{
 		return;
@@ -258,6 +261,7 @@ void UPackComponent::ServerDrop_Implementation(uint8 Index)
 
 void UPackComponent::ServerPickUp_Implementation(AItemPickup* Pickup)
 {
+	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
 	if (!CanReach(Pickup) || !CanHandleItems() || Pickup->IsActorBeingDestroyed())
 	{
 		return;

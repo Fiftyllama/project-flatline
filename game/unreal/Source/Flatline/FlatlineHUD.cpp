@@ -393,7 +393,7 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 		Lines.Add([&, i](float At)
 		{
 			const bool bPackFirst = Wound.bDeep && !Wound.bPacked;
-			const TCHAR* Kind = Wound.bBurn ? TEXT("burn") : Wound.bDeep ? TEXT("deep wound") : TEXT("wound");
+			const TCHAR* Kind = Wound.bBurn ? TEXT("burn") : Wound.bArterial ? TEXT("ARTERIAL bleed") : Wound.bDeep ? TEXT("deep wound") : TEXT("wound");
 			Text(430, At + 7, FString::Printf(TEXT("%s: %s%s"), RegionNames[Wound.Region], Kind, Wound.bDressed ? TEXT(", dressed") : Wound.bPacked ? TEXT(", packed") : TEXT("")), Wound.bDressed ? Pale * 0.7f : Amber);
 			if (!Wound.bDressed)
 			{
@@ -451,7 +451,7 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 			}
 		}
 	}
-	if (!bSelf && Patient->GetMedical()->IsHelpless())
+	if (!bSelf)
 	{
 		if (Button(150, 612, 110, 32, TEXT("Drag  G"), !bBusy)) { Close(); Me.GetHaul()->ServerHaul(Patient, EHaul::Drag); return; }
 		if (Button(270, 612, 110, 32, TEXT("Carry  H"), !bBusy)) { Close(); Me.GetHaul()->ServerHaul(Patient, EHaul::Carry); return; }
@@ -634,8 +634,8 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 				DrawText(FString::Printf(TEXT("Someone is treating you: %s"), *Content::GetMedicalTables()->Care[It->GetCare()->GetJob().Action].Name), Teal, 24 * S, Canvas->SizeY - 88 * S, Font, S);
 			}
 		}
-		const FString Hint = Me->GetHaul()->IsHauling() ? TEXT("G  let go") : Me->GetHaul()->GetBearer() ? TEXT("You are being moved") : !IsMenuOpen() && Me->GetCare()->FindPatient()
-			? (Me->GetCare()->FindPatient()->GetMedical()->IsHelpless() ? TEXT("M  examine     G  drag     H  carry") : TEXT("M  examine")) : TEXT("");
+		const FString Hint = Me->GetHaul()->IsHauling() ? TEXT("G  let go") : Me->GetHaul()->GetBearer() ? (Me->GetMedical()->IsConscious() ? TEXT("You are being moved - act to get free") : TEXT("")) : !IsMenuOpen() && Me->GetCare()->FindPatient()
+			? TEXT("M  examine     G  drag     H  carry") : TEXT("");
 		DrawText(Hint, Pale, Canvas->SizeX * 0.5f - 90 * S, Canvas->SizeY * 0.72f, Font, S);
 		if (Me->GetFlatlineMovement()->IsStandBlocked())
 		{

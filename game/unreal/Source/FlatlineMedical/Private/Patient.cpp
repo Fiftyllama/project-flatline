@@ -180,7 +180,10 @@ namespace Flatline::Medical
 		FRegionState& Region = Regions[static_cast<int32>(Hit.Region)];
 		(Hit.Type == EDamageType::Brute ? Region.Brute : Region.Burn) += Hit.Damage;
 
-		BreakIfOverloaded(Hit.Region);
+		if (Hit.bBone)
+		{
+			DamageBone(Hit.Region, Hit.Damage);
+		}
 
 		FWound& Wound = Wounds.AddDefaulted_GetRef();
 		Wound.Region = Hit.Region;
@@ -196,6 +199,11 @@ namespace Flatline::Medical
 		{
 			Wound.FlowMlMin = Hit.Damage * Config->BleedPerDamageMlMin * (Hit.Type == EDamageType::Burn ? Config->BurnBleedFactor : 1.0);
 			Wound.bNeedsPacking = Hit.Type == EDamageType::Brute && Hit.Damage >= Config->PackingThreshold;
+		}
+		if (Hit.bArtery)
+		{
+			Wound.bArterial = Wound.bNeedsPacking = true;
+			Wound.FlowMlMin += Config->ArteryFlowMlMin;
 		}
 
 		if (!Hit.Organ)
@@ -220,11 +228,12 @@ namespace Flatline::Medical
 		}
 	}
 
-	void FPatient::BreakIfOverloaded(ERegion Limb)
+	void FPatient::DamageBone(ERegion Limb, double Amount)
 	{
 		// Deterministic, so a broken bone always has a cause the player can point at.
 		FRegionState& Region = Regions[static_cast<int32>(Limb)];
-		if (IsLimb(Limb) && !Region.bFractured && Region.Brute - Region.MendedAt >= Config->FractureBrute)
+		Region.BoneDamage += Amount;
+		if (IsLimb(Limb) && !Region.bFractured && Region.BoneDamage >= Config->BoneBreaksAt)
 		{
 			Region.bFractured = true;
 			Region.bSplinted = false;
@@ -361,7 +370,7 @@ namespace Flatline::Medical
 			return false;
 		}
 		Region.bFractured = Region.bSplinted = false;
-		Region.MendedAt = Region.Brute;
+		Region.BoneDamage = 0;
 		return true;
 	}
 

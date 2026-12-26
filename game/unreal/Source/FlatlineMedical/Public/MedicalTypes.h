@@ -79,7 +79,9 @@ namespace Flatline::Medical
 		double LiverFilterPerMin = 0;
 		double LiverDestroyedToxPerMin = 0;
 
-		double FractureBrute = 0;             // accumulated brute that breaks a limb
+		double BoneBreaksAt = 0;              // damage from hits on the bone itself
+		double ArteryFlowMlMin = 0;           // added to a wound that opens an artery
+		double LegSlowdown = 0;               // share of speed lost at full leg damage
 		double FractureWalkDamagePerSec = 0;  // moving on an unsplinted broken leg
 
 		double PainPerBrute = 0;

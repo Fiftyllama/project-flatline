@@ -147,6 +147,7 @@ void UCareComponent::ServerStart_Implementation(AFlatlineCharacter* Patient, uin
 	{
 		return;
 	}
+	GetCharacter()->GetHaul()->BreakFree();
 	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
 	const Content::FCareSpec& Spec = Tables.Care[Action];
 	if (Spec.bAnyBlood)
@@ -322,6 +323,7 @@ void UCareComponent::SendExam()
 		FExamWound& Seen = Exam.Wounds.AddDefaulted_GetRef();
 		Seen.Region = static_cast<uint8>(Wound.Region);
 		Seen.bBurn = Wound.Type == EDamageType::Burn;
+		Seen.bArterial = Wound.bArterial;
 		Seen.bDeep = Wound.bNeedsPacking;
 		Seen.bPacked = Wound.bPacked;
 		Seen.bDressed = Wound.bDressed;

@@ -381,11 +381,16 @@ FLATLINE_TEST(FFlatlineFractureTest, "Fractures")
 	const FFixture F(*this);
 	if (!F.bLoaded) return false;
 
+	auto BoneHit = [](double Damage) { FHit Shot = Hit(ERegion::LegL, Damage); Shot.bBone = true; return Shot; };
+	FPatient Flesh = F.Patient();
+	Flesh.TakeHit(Hit(ERegion::LegL, 90));
+	TestFalse(TEXT("flesh hits never break a bone"), Flesh.IsFractured(ERegion::LegL));
+
 	FPatient P = F.Patient();
-	P.TakeHit(Hit(ERegion::LegL, 16));
+	P.TakeHit(BoneHit(16));
 	TestFalse(TEXT("one rifle hit does not break a leg"), P.IsFractured(ERegion::LegL));
 	TestFalse(TEXT("nothing to splint yet"), P.Splint(ERegion::LegL));
-	P.TakeHit(Hit(ERegion::LegL, 16));
+	P.TakeHit(BoneHit(16));
 	TestTrue(TEXT("two do"), P.IsFractured(ERegion::LegL));
 	P.DressWorst();
 	P.DressWorst();
@@ -405,7 +410,7 @@ FLATLINE_TEST(FFlatlineFractureTest, "Fractures")
 	TestTrue(TEXT("but the bone is still broken"), P.IsFractured(ERegion::LegL));
 	TestTrue(TEXT("setting mends it"), P.SetFracture(ERegion::LegL) && !P.IsFractured(ERegion::LegL));
 	TestEqual(TEXT("without healing the limb"), P.GetRegionDamage(ERegion::LegL), Splinted);
-	P.TakeHit(Hit(ERegion::LegL, 5));
+	P.TakeHit(BoneHit(5));
 	TestFalse(TEXT("a mended bone does not snap at the next scratch"), P.IsFractured(ERegion::LegL));
 
 	FPatient Torso = F.Patient();
@@ -420,6 +425,32 @@ FLATLINE_TEST(FFlatlineFractureTest, "Fractures")
 	Arrested.Revive();
 	Arrested.Arrest();
 	TestTrue(TEXT("and again on the next arrest"), Arrested.Cpr());
+	return true;
+}
+
+FLATLINE_TEST(FFlatlineArteryTest, "Arteries")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+	const FImpactProfile Round = F.Profiles.FindChecked(FName(TEXT("A.plain"))); // not a deep-wound round
+	FHit Shot = Hit(ERegion::LegR, Round.Brute, {}, Round);
+	Shot.bArtery = true;
+
+	FPatient P = F.Patient();
+	P.TakeHit(Shot);
+	const double Flow = Round.FlowMlMin + F.Config->ArteryFlowMlMin;
+	TestEqual(TEXT("an artery adds its flow"), P.GetBleedMlMin(), Flow);
+	TestFalse(TEXT("a dressing alone will not hold it"), P.DressWound(0));
+	FPatient Untreated = P;
+	Untreated.Tick(60);
+	TestTrue(TEXT("a minute is survivable"), Untreated.IsConscious());
+	Untreated.Tick(150);
+	TestFalse(TEXT("three and a half are not"), Untreated.IsConscious());
+	P.SetTourniquet(ERegion::LegR, true);
+	TestEqual(TEXT("a tourniquet stops it"), P.GetBleedMlMin(), 0.0);
+	P.SetTourniquet(ERegion::LegR, false);
+	TestTrue(TEXT("packing slows it"), P.PackWound(0) && P.GetBleedMlMin() < Flow * 0.5);
+	TestTrue(TEXT("then a dressing closes it"), P.DressWound(0) && P.GetBleedMlMin() == 0);
 	return true;
 }
 

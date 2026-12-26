@@ -26,6 +26,7 @@ private:
 
 	void Medic(class AFlatlineCharacter& Me, class AFlatlineCharacter& Patient);
 	void Check(const TCHAR* What, bool bOk);
+	double HeldSince = 0;
 	int32 Failures = 0;
 	int32 Stock = 0;
 	FVector Mark = FVector::ZeroVector;

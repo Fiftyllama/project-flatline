@@ -47,8 +47,8 @@ void UHaulComponent::ServerHaul_Implementation(AFlatlineCharacter* Casualty, EHa
 	const FOwnVitals& Vitals = Me->GetMedical()->GetVitals();
 	const bool bAble = Me->GetMedical()->IsConscious() && !Vitals.GetPainTier().bCollapse && !Vitals.bCrawlOnly && !Bearer
 		&& Vitals.Arms >= (NewMode == EHaul::Carry ? 2 : 1);
-	const bool bHelpless = Casualty && Casualty != Me && Casualty->GetMedical()->IsHelpless();
-	if (NewMode == EHaul::None || !bAble || !bHelpless || Casualty->GetHaul()->Bearer || Casualty->GetHaul()->Load || !Me->GetCare()->CanReach(Casualty))
+	const bool bMovable = Casualty && Casualty != Me && Casualty->GetVelocity().SizeSquared() < FMath::Square(50.0);
+	if (NewMode == EHaul::None || !bAble || !bMovable || Casualty->GetHaul()->Bearer || Casualty->GetHaul()->Load || !Me->GetCare()->CanReach(Casualty))
 	{
 		return;
 	}
@@ -71,12 +71,54 @@ void UHaulComponent::Release()
 		{
 			if (bCarried)
 			{
-				// Lay the body down where the bearer stands: that spot is known to be clear.
-				Casualty->SetActorLocation(GetCharacter()->GetPose().Feet + FVector(0, 0, Casualty->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3), false, nullptr, ETeleportType::TeleportPhysics);
+				Casualty->SetActorLocation(FindPutDownSpot(*Casualty), false, nullptr, ETeleportType::TeleportPhysics);
 			}
 			Casualty->GetHaul()->Bearer = nullptr;
 			Casualty->GetHaul()->OnRep_Bearer();
 		}
+	}
+}
+
+FVector UHaulComponent::FindPutDownSpot(const AFlatlineCharacter& Body) const
+{
+	const AFlatlineCharacter* Me = GetCharacter();
+	const UCapsuleComponent* Capsule = Body.GetCapsuleComponent();
+	const FVector Here = Me->GetPose().Feet + FVector(0, 0, Capsule->GetScaledCapsuleHalfHeight() + 3);
+	const FCollisionShape Shape = FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), Capsule->GetScaledCapsuleHalfHeight());
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlinePutDown), false, Me);
+	Params.AddIgnoredActor(&Body);
+	for (const double Turn : { 0.0, 90.0, -90.0, 180.0 })
+	{
+		const FVector To = Here + FRotator(0, Me->GetActorRotation().Yaw + Turn, 0).Vector() * 90;
+		FHitResult Hit;
+		const bool bClear = !GetWorld()->SweepSingleByChannel(Hit, Here, To, FQuat::Identity, ECC_Pawn, Shape, Params);
+		const bool bGround = GetWorld()->LineTraceTestByChannel(To, To - FVector(0, 0, Capsule->GetScaledCapsuleHalfHeight() + 60), ECC_Visibility, Params);
+		if (bClear && bGround)
+		{
+			return To;
+		}
+	}
+	return Here; // boxed in: where the bearer stands is at least known to fit one person
+}
+
+void UHaulComponent::Struggle()
+{
+	if (Bearer && GetCharacter()->GetMedical()->IsConscious())
+	{
+		ServerBreakFree();
+	}
+}
+
+void UHaulComponent::ServerBreakFree_Implementation()
+{
+	BreakFree();
+}
+
+void UHaulComponent::BreakFree()
+{
+	if (Bearer && GetCharacter()->GetMedical()->IsConscious())
+	{
+		Bearer->GetHaul()->Release();
 	}
 }
 
@@ -95,7 +137,7 @@ void UHaulComponent::CheckHaul()
 	const FOwnVitals& Vitals = Me->GetMedical()->GetVitals();
 	const bool bAble = Me->GetMedical()->IsConscious() && !Vitals.GetPainTier().bCollapse && !Vitals.bCrawlOnly && Vitals.Arms >= (Mode == EHaul::Carry ? 2 : 1);
 	const bool bTooFar = IsValid(Load) && FVector::Dist(Load->GetActorLocation(), Me->GetActorLocation()) > 320; // caught on something
-	if (!IsValid(Load) || !bAble || bTooFar || !Load->GetMedical()->IsHelpless())
+	if (!IsValid(Load) || !bAble || bTooFar)
 	{
 		Release();
 	}

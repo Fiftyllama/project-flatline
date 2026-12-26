@@ -35,6 +35,8 @@ namespace Flatline::Medical
 		TOptional<EOrgan> Organ;
 		double RegionTime = 2;
 		double OrganTime = 2;
+		uint32 Bones = 0;
+		uint32 Arteries = 0;
 		for (const FBodyVolume& Volume : Anatomy.Volumes)
 		{
 			FVector Size;
@@ -56,12 +58,21 @@ namespace Flatline::Medical
 				Organ = Volume.Organ;
 				OrganTime = Time;
 			}
+			else if (Volume.Bone)
+			{
+				Bones |= 1u << static_cast<int32>(*Volume.Bone);
+			}
+			else if (Volume.Artery)
+			{
+				Arteries |= 1u << static_cast<int32>(*Volume.Artery);
+			}
 		}
 		if (!Region)
 		{
 			return {};
 		}
-		return FBodyHit{ *Region, Organ, RegionTime };
+		const uint32 Bit = 1u << static_cast<int32>(*Region);
+		return FBodyHit{ *Region, Organ, (Bones & Bit) != 0, (Arteries & Bit) != 0, RegionTime };
 	}
 
 	FBodyPose BlendPose(const FBodyPose& A, const FBodyPose& B, double Alpha)

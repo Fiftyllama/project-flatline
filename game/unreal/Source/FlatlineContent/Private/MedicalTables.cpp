@@ -1,5 +1,7 @@
 #include "MedicalTables.h"
 
+#include "Algo/Find.h"
+
 #include "Dom/JsonObject.h"
 #include "HAL/FileManager.h"
 #include "Misc/FileHelper.h"
@@ -147,7 +149,7 @@ namespace Flatline::Content
 			C.LimbFailure = T.Positive(TEXT("limb_failure"));
 			C.TourniquetDelaySec = T.Number(TEXT("tourniquet_delay_s"));
 			C.TourniquetDamagePerSec = T.Number(TEXT("tourniquet_damage_s"));
-			C.FractureBrute = T.Positive(TEXT("fracture_brute"));
+			C.LegSlowdown = T.Number(TEXT("leg_slowdown"));
 			C.FractureWalkDamagePerSec = T.Number(TEXT("fracture_walk_damage_s"));
 			C.BloodBagMl = T.Positive(TEXT("iv_blood_restore_ml"));
 		}
@@ -282,20 +284,20 @@ namespace Flatline::Content
 				FBodyVolume& Volume = Out.Volumes.AddDefaulted_GetRef();
 				Volume.Center = Row.Vector(TEXT("center"));
 				Volume.Size = Row.Vector(TEXT("size"));
-				const bool bOrgan = Row.Object->HasField(TEXT("organ"));
-				const FString Name = Row.String(bOrgan ? TEXT("organ") : TEXT("region"));
-				if (const EOrgan* Organ = bOrgan ? OrganNames.Find(Name) : nullptr)
-				{
-					Volume.Organ = *Organ;
-				}
-				else if (const ERegion* Region = bOrgan ? nullptr : RegionNames.Find(Name))
-				{
-					Volume.Region = *Region;
-				}
-				else
+				const TCHAR* Kinds[] = { TEXT("region"), TEXT("organ"), TEXT("bone"), TEXT("artery") };
+				const TCHAR** Kind = Algo::FindByPredicate(Kinds, [&](const TCHAR* Key) { return Row.Object->HasField(Key); });
+				const FString Name = Row.String(Kind ? *Kind : Kinds[0]);
+				const int32 Which = Kind ? static_cast<int32>(Kind - Kinds) : 0;
+				const EOrgan* Organ = Which == 1 ? OrganNames.Find(Name) : nullptr;
+				const ERegion* Region = Which == 1 ? nullptr : RegionNames.Find(Name);
+				if (!Organ && !Region)
 				{
 					T.Errors.Add(FString::Printf(TEXT("%s: unknown body part '%s'"), *Row.Path, *Name));
 				}
+				else if (Organ) Volume.Organ = *Organ;
+				else if (Which == 0) Volume.Region = *Region;
+				else if (Which == 2) Volume.Bone = *Region;
+				else Volume.Artery = *Region;
 			}
 		}
 
@@ -401,6 +403,8 @@ namespace Flatline::Content
 		{
 			Out.CareReachCm = T.Positive(TEXT("reach_cm"));
 			Out.CareMoveToleranceCm = T.Positive(TEXT("move_tolerance_cm"));
+			Out.DragSpeed = T.Positive(TEXT("drag_speed"));
+			Out.CarrySpeed = T.Positive(TEXT("carry_speed"));
 			Out.OneArmCareMultiplier = T.Positive(TEXT("one_arm_multiplier"));
 			const TCHAR* Keys[] = { TEXT("pack"), TEXT("dress"), TEXT("tourniquet"), TEXT("release"), TEXT("splint"), TEXT("set_fracture"),
 				TEXT("check"), TEXT("scan"), TEXT("cpr"), TEXT("defib"), TEXT("transfuse") };
@@ -467,7 +471,10 @@ namespace Flatline::Content
 
 		const FTable Physiology = LoadTable(Dir, TEXT("physiology"), OutErrors);
 		ReadPhysiology(Physiology, C);
-		ReadOrgans(LoadTable(Dir, TEXT("organs"), OutErrors).Child(TEXT("organs")), Physiology.Child(TEXT("tox_organ_rates")), C);
+		const FTable Anatomical = LoadTable(Dir, TEXT("organs"), OutErrors);
+		C.BoneBreaksAt = Anatomical.Child(TEXT("bone")).Positive(TEXT("breaks_at"));
+		C.ArteryFlowMlMin = Anatomical.Child(TEXT("artery")).Number(TEXT("extra_flow_ml_min"));
+		ReadOrgans(Anatomical.Child(TEXT("organs")), Physiology.Child(TEXT("tox_organ_rates")), C);
 
 		const FTable Window = LoadTable(Dir, TEXT("revive_rules"), OutErrors).Child(TEXT("window_rules"));
 		C.WindowSec = Window.Positive(TEXT("length_min")) * 60.0;
@@ -486,9 +493,14 @@ namespace Flatline::Content
 		return OutErrors.IsEmpty();
 	}
 
+	namespace
+	{
+		TSharedPtr<const FMedicalTables> Shared; // game thread only
+	}
+
 	TSharedRef<const FMedicalTables> GetMedicalTables()
 	{
-		static const TSharedRef<const FMedicalTables> Tables = []
+		if (!Shared)
 		{
 			TSharedRef<FMedicalTables> Loaded = MakeShared<FMedicalTables>();
 			TArray<FString> Errors;
@@ -496,8 +508,35 @@ namespace Flatline::Content
 			{
 				UE_LOG(LogTemp, Fatal, TEXT("Medical tables are invalid:\n%s"), *FString::Join(Errors, TEXT("\n")));
 			}
-			return Loaded;
-		}();
-		return Tables;
+			Shared = Loaded;
+		}
+		return Shared.ToSharedRef();
+	}
+
+	bool ReloadMedicalTables(const FString& Dir, TArray<FString>& OutErrors)
+	{
+		const TSharedRef<const FMedicalTables> Old = GetMedicalTables();
+		TSharedRef<FMedicalTables> Loaded = MakeShared<FMedicalTables>();
+		if (!LoadMedicalTables(Dir, *Loaded, OutErrors))
+		{
+			return false;
+		}
+		for (const auto& Item : Old->Items)
+		{
+			if (!Loaded->Items.Contains(Item.Key))
+			{
+				OutErrors.Add(FString::Printf(TEXT("item '%s' was removed; restart instead"), *Item.Key.ToString()));
+			}
+		}
+		if (Loaded->Weapons.Num() != Old->Weapons.Num() || Loaded->Roles.Num() < Old->Roles.Num())
+		{
+			OutErrors.Add(TEXT("weapons or roles were added or removed; restart instead"));
+		}
+		if (!OutErrors.IsEmpty())
+		{
+			return false;
+		}
+		Shared = Loaded;
+		return true;
 	}
 }

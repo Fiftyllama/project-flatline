@@ -4,6 +4,7 @@
 #include "FlatlineCharacter.h"
 #include "HaulComponent.h"
 #include "MedicalComponent.h"
+#include "MedicalTables.h"
 
 namespace
 {
@@ -11,8 +12,6 @@ namespace
 	constexpr float Speeds[] = { 440, 245, 125 };
 	constexpr float SprintSpeed = 710;
 	constexpr float OxygenSpeed[] = { 1.f, 0.72f, 0.4f, 0.f };
-	constexpr float LegPenalty = 0.48f;
-	constexpr float HaulSpeed[] = { 1.f, 0.52f, 0.72f }; // none, drag, carry
 
 	class FSavedMove_Flatline : public FSavedMove_Character
 	{
@@ -95,9 +94,12 @@ float UFlatlineMovement::GetMaxSpeed() const
 	}
 	const FOwnVitals& Vitals = GetCharacter()->GetMedical()->GetVitals();
 	// Worst penalty wins; they do not multiply (medical-system-v1.md 7).
-	const float Legs = Stance == EStance::Prone ? 1.f : 1.f - LegPenalty * Vitals.LegLoad / 100.f;
+	const Flatline::Content::FMedicalTables& Tables = *Flatline::Content::GetMedicalTables();
+	const EHaul Haul = GetCharacter()->GetHaul()->GetMode();
+	const float HaulSpeed = Haul == EHaul::Drag ? Tables.DragSpeed : Haul == EHaul::Carry ? Tables.CarrySpeed : 1.0;
+	const float Legs = Stance == EStance::Prone ? 1.f : 1.f - static_cast<float>(Tables.Config.LegSlowdown) * Vitals.LegLoad / 100.f;
 	const float Injury = FMath::Min3(OxygenSpeed[Vitals.OxygenBand], Legs, static_cast<float>(Vitals.GetPainTier().Speed));
-	const float Scale = Injury * HaulSpeed[static_cast<int32>(GetCharacter()->GetHaul()->GetMode())]; // a load is not an injury, so it adds
+	const float Scale = Injury * HaulSpeed; // a load is not an injury, so it adds
 	return (IsSprinting() ? SprintSpeed : Speeds[static_cast<int32>(Stance)]) * Scale;
 }
 

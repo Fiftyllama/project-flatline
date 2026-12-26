@@ -18,12 +18,12 @@ struct FVisibleBody
 	UPROPERTY() uint8 Tourniquet = 0;
 	UPROPERTY() uint8 Disabled = 0;
 	UPROPERTY() uint8 Splinted = 0;
-	UPROPERTY() bool bHelpless = false; // unconscious, collapsed or unable to stand: can be moved by others
+	UPROPERTY() uint8 Arterial = 0;   // open arterial bleed: spurting, visible to anyone
 
 	bool operator==(const FVisibleBody& O) const
 	{
 		return bConscious == O.bConscious && bFellForward == O.bFellForward && Bleeding == O.Bleeding && Dressed == O.Dressed
-			&& Tourniquet == O.Tourniquet && Disabled == O.Disabled && Splinted == O.Splinted && bHelpless == O.bHelpless;
+			&& Tourniquet == O.Tourniquet && Disabled == O.Disabled && Splinted == O.Splinted && Arterial == O.Arterial;
 	}
 };
 
@@ -65,7 +65,8 @@ public:
 	void TakeHit(const Flatline::Medical::FHit& Hit, bool bFromBehind);
 	/** Server only: the way every treatment reaches the body. */
 	void Treat(TFunctionRef<void(Flatline::Medical::FPatient&)> Action);
-	bool IsHelpless() const { return Visible.bHelpless; }
+	/** Server only, live tuning: carry on under the current tables. */
+	void UseCurrentTables();
 	/** Server only, development range: a fresh body. */
 	void ResetBody();
 	/** Server only. Null on clients: they never hold the full physiology. */

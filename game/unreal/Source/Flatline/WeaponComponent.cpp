@@ -288,14 +288,16 @@ void UWeaponComponent::Resolve(const FVector& Origin, const FVector& Direction, 
 		Hit.Region = BodyHit.Region;
 		Hit.Damage = Impact.Brute;
 		Hit.Organ = BodyHit.Organ;
+		Hit.bBone = BodyHit.bBone;
+		Hit.bArtery = BodyHit.bArtery;
 		Hit.Profile = Impact;
 		const bool bFromBehind = FVector::DotProduct(Direction, Victim->GetActorForwardVector()) > 0;
 		Victim->GetMedical()->TakeHit(Hit, bFromBehind);
 		Victim->ClientStruck();
 		ClientConfirmHit();
 	}
-	UE_LOG(LogFlatline, Log, TEXT("SHOT shooter=%s victim=%s region=%d organ=%d rewind_ms=%.0f"), *Shooter->GetName(), Victim ? *Victim->GetName() : TEXT("none"),
-		Victim ? static_cast<int32>(BodyHit.Region) : -1, Victim && BodyHit.Organ ? static_cast<int32>(*BodyHit.Organ) : -1, (ServerNow - When) * 1000);
+	UE_LOG(LogFlatline, Log, TEXT("SHOT shooter=%s victim=%s region=%d organ=%d bone=%d artery=%d rewind_ms=%.0f"), *Shooter->GetName(), Victim ? *Victim->GetName() : TEXT("none"),
+		Victim ? static_cast<int32>(BodyHit.Region) : -1, Victim && BodyHit.Organ ? static_cast<int32>(*BodyHit.Organ) : -1, BodyHit.bBone, BodyHit.bArtery, (ServerNow - When) * 1000);
 	MulticastShot(Index, Origin, FMath::Lerp(Origin, End, Best), bWall && !Victim, Victim);
 }
 

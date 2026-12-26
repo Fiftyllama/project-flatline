@@ -10,7 +10,7 @@ UENUM()
 enum class EHaul : uint8 { None, Drag, Carry };
 
 /**
- * Moving casualties. Drag: slow, body trails behind, a one-handed weapon still works. Carry: faster, hands full.
+ * Moving people, conscious or not. A conscious one gets free by doing anything but looking around. Drag: slow, body trails behind, a one-handed weapon still works. Carry: faster, hands full.
  * The server owns who hauls whom; the hauled body follows its bearer on every machine.
  */
 UCLASS()
@@ -33,6 +33,10 @@ public:
 	UFUNCTION(Server, Reliable) void ServerHaul(AFlatlineCharacter* Casualty, EHaul NewMode);
 	/** Server only. */
 	void Release();
+	/** Owning client: this player did something while being moved. */
+	void Struggle();
+	/** Server only: ends being moved, if conscious. */
+	void BreakFree();
 
 	/** Called from the hauled body's tick on every machine. */
 	void FollowBearer();
@@ -40,6 +44,9 @@ public:
 	void CheckHaul();
 
 private:
+	UFUNCTION(Server, Reliable) void ServerBreakFree();
+	/** A clear spot beside this soldier for a body with the given capsule. */
+	FVector FindPutDownSpot(const AFlatlineCharacter& Body) const;
 	void SetHeld(bool bHeld);
 	UFUNCTION() void OnRep_Bearer();
 	AFlatlineCharacter* GetCharacter() const;

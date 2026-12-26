@@ -5,11 +5,13 @@
 
 namespace Flatline::Medical
 {
-	/** A box on the standing body, in cm. Exactly one of Region / Organ is set. */
+	/** A box on the standing body, in cm. Exactly one of Region / Organ / Bone / Artery is set. */
 	struct FBodyVolume
 	{
 		TOptional<ERegion> Region;
 		TOptional<EOrgan> Organ;
+		TOptional<ERegion> Bone;    // the region it runs through
+		TOptional<ERegion> Artery;
 		FVector Center = FVector::ZeroVector;
 		FVector Size = FVector::ZeroVector;
 	};
@@ -35,6 +37,9 @@ namespace Flatline::Medical
 		ERegion Region = ERegion::Chest;
 		/** Set only when the ray passes through an organ volume. */
 		TOptional<EOrgan> Organ;
+		/** The ray also passes through this region's bone / artery. */
+		bool bBone = false;
+		bool bArtery = false;
 		double Time = 1;     // 0..1 along the segment
 	};
 

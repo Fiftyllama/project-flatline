@@ -81,6 +81,12 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Destroyed: a vital failure like any other, NOT true death** (supersedes the earlier OQ-3 ruling, 2026-12-24). A destroyed brain stops heart and brain function and starts the revival window; it is repairable or replaceable through surgery (§10). **A defib cannot restart a patient whose brain is destroyed** — repair the brain first (ruling 2026-12-25). A destroyed heart still allows a revive (§2.3). No injury is inherently unfixable — permanent death is a *reachability* failure, never a rule.
 - **The player's session binds to the brain.** The brain is a fully persisted, addressable object: it follows a removed head, a transplant or any future container. Where the brain goes, the player goes.
 
+### 2.6 Bones and arteries (ruling 2026-12-26)
+- **Bones are hit volumes like organs.** A bone breaks only from hits on the bone itself: two rifle hits (`organs.json` → `bone.breaks_at`). Flesh hits never break it. First set: one long bone per arm and leg. Skull, ribs and pelvis are not modelled yet.
+- **Arteries are hit volumes too** (first pass, to be judged in playtest): inner upper arms, inner thighs, both sides of the neck. One hit opens one. It bleeds far faster than an ordinary wound, is visible to anyone looking, and must be packed before a dressing holds. A tourniquet stops it on a limb; the neck cannot take one.
+- One bullet can hit flesh, an organ, a bone and an artery together, depending only on what it passes through.
+- **Everything here is tunable:** values and volumes live in `tools/medsim/data` and reload live (F6 on the range).
+
 ## 3. Vital failure — replaces aggregate death thresholds
 - Body damage causes bleeding over time and functional penalties, never direct death by total. Both legs disabled means crawl only. Arm damage slows handling. Two disabled arms prevent held-item use. **Limbs (ruling 2026-12-24):** body regions stay arm/leg (no separate hands or feet in MVP). Two-handed weapons fired with one functional arm suffer severe recoil and handling penalties (playtest-tuned); one-handed weapons and items work normally with one arm. Reloading with one arm takes longer. A missing leg has no stopgap — crawl until surgery replaces it; broken legs are handled with splints.
 - The heart and brain function together. Oxygen failure or destruction of the heart stops both and starts the revival window (DOWNED). Brain destruction is a vital failure like heart failure (§2.5). Window expiry makes the BODY unviable, not the player: the brain can be removed, repaired and placed into a new body. Permanent death = the brain is unreachable (never recovered, lost).
@@ -150,6 +156,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   - embedded objects / shrapnel — must be removed before the wound can close (corpsman minor surgery)
   - fractures — splint (anyone; corpsman faster) stops pain/further damage; corpsman setting or surgery fixes (§5)
   - **MVP = these three** (ruling 2026-12-24). Deferred, not deleted: suture-required wounds, embedded objects/shrapnel, burns, chest wounds needing seal/decompression. Corpsman minor surgery in MVP is therefore fracture setting (accepted as fine for MVP); suturing, extraction and chest seal arrive with their wound classes.
+- **Moving people** (ruling 2026-12-26): anyone can be dragged or carried, conscious or not. Any action by a conscious person being moved ends it; looking around does not. CPR is open to everyone.
 - Each class is a data entry with its own treatment chain (Pillar 0), not special-case code.
 
 ## 9. Implementation order derived from this doc

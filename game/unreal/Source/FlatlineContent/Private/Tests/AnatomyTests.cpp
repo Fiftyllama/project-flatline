@@ -1,6 +1,10 @@
 // Strict anatomical hits (medical-system-v1.md 2.5): an organ is hit only if the ray passes through its volume.
 
+#include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
 #include "Misc/AutomationTest.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "MedicalTables.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -41,6 +45,17 @@ bool FFlatlineAnatomyTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("between the legs misses"), Shoot(Stand, 0, 40).IsSet());
 	TestFalse(TEXT("over the head misses"), Shoot(Stand, 0, 192).IsSet());
 
+	// One bullet can pass through several structures, or slip between them.
+	auto Inside = [&](double Right, double Up) { const TOptional<FBodyHit> Hit = Shoot(Stand, Right, Up); return Hit ? (Hit->bBone ? 1 : 0) + (Hit->bArtery ? 2 : 0) : -1; };
+	TestEqual(TEXT("middle of the thigh: bone"), Inside(14, 60), 1);
+	TestEqual(TEXT("inner thigh: artery"), Inside(9.5, 60), 2);
+	TestEqual(TEXT("outer thigh: only flesh"), Inside(20, 60), 0);
+	TestEqual(TEXT("shin: no artery"), Inside(9.5, 25), 0);
+	TestEqual(TEXT("upper arm: bone"), Inside(-38, 140), 1);
+	TestEqual(TEXT("inner upper arm: artery"), Inside(-34, 140), 2);
+	TestEqual(TEXT("side of the neck: artery"), Inside(6, 160), 2);
+	TestEqual(TEXT("chest: neither"), Inside(-20, 105), 0);
+
 	FBodyPose Crouch = Stand;
 	Crouch.Stature = 122;
 	TestFalse(TEXT("a crouch clears a standing head shot"), Shoot(Crouch, 0, 170).IsSet());
@@ -60,6 +75,32 @@ bool FFlatlineAnatomyTest::RunTest(const FString& Parameters)
 		const FVector Head = Down.Feet + FRotator(0, Down.Yaw, 0).RotateVector(FVector(10 * Lie, 0, 0));
 		TestTrue(TEXT("a lying head stays under the eyes"), Is(TraceBody(Anatomy, Down, Head + FVector(0, 0, 300), Head), ERegion::Head, EOrgan::Brain));
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlatlineReloadTest, "Flatline.Content.LiveReload", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlatlineReloadTest::RunTest(const FString& Parameters)
+{
+	const FString Real = Content::GetMedicalDataDir();
+	const FString Copy = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("ReloadTest"));
+	IFileManager::Get().DeleteDirectory(*Copy, false, true);
+	FPlatformFileManager::Get().GetPlatformFile().CopyDirectoryTree(*Copy, *Real, true);
+	FString Text;
+	TArray<FString> Errors;
+	const double Before = Content::GetMedicalTables()->Config.PainPerBrute;
+
+	FFileHelper::LoadFileToString(Text, *(Copy / TEXT("pain.json")));
+	FFileHelper::SaveStringToFile(Text.Replace(TEXT("\"per_brute\": "), TEXT("\"per_brute\": 7")), *(Copy / TEXT("pain.json")));
+	TestTrue(TEXT("an edited table loads"), Content::ReloadMedicalTables(Copy, Errors));
+	const double Edited = Content::GetMedicalTables()->Config.PainPerBrute;
+	TestTrue(TEXT("and takes effect"), Edited != Before);
+
+	FFileHelper::SaveStringToFile(TEXT("{ broken"), *(Copy / TEXT("pain.json")));
+	TestFalse(TEXT("a broken file is refused"), Content::ReloadMedicalTables(Copy, Errors));
+	TestTrue(TEXT("with a reason, keeping the old values"), Errors.Num() > 0 && Content::GetMedicalTables()->Config.PainPerBrute == Edited);
+
+	TestTrue(TEXT("the real tables come back"), Content::ReloadMedicalTables(Real, Errors) && Content::GetMedicalTables()->Config.PainPerBrute == Before);
+	IFileManager::Get().DeleteDirectory(*Copy, false, true);
 	return true;
 }
 
