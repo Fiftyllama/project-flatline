@@ -83,7 +83,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 
 ### 2.6 Bones and arteries (ruling 2026-12-26)
 - **Bones are hit volumes like organs.** A bone breaks only from hits on the bone itself: two rifle hits (`organs.json` → `bone.breaks_at`). Flesh hits never break it. First set: one long bone per arm and leg. Skull, ribs and pelvis are not modelled yet.
-- **Arteries are hit volumes too** (first pass, to be judged in playtest): inner upper arms, inner thighs, both sides of the neck. One hit opens one. It bleeds far faster than an ordinary wound, is visible to anyone looking, and must be packed before a dressing holds. A tourniquet stops it on a limb; the neck cannot take one.
+- **Arteries are hit volumes too, in arms and legs only** (ruling 2026-12-26): inner upper arms and inner thighs. One hit opens one and makes a wound that **needs suturing** (corpsman or doctor). It bleeds far faster than an ordinary wound and anyone looking can see it. A dressing never holds. Packing slows it and a tourniquet stops it, so anyone can buy time until it is sutured.
 - One bullet can hit flesh, an organ, a bone and an artery together, depending only on what it passes through.
 - **Everything here is tunable:** values and volumes live in `tools/medsim/data` and reload live (F6 on the range).
 
@@ -155,8 +155,8 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   - suture-required wounds — bleed until sutured (corpsman minor surgery)
   - embedded objects / shrapnel — must be removed before the wound can close (corpsman minor surgery)
   - fractures — splint (anyone; corpsman faster) stops pain/further damage; corpsman setting or surgery fixes (§5)
-  - **MVP = these three** (ruling 2026-12-24). Deferred, not deleted: suture-required wounds, embedded objects/shrapnel, burns, chest wounds needing seal/decompression. Corpsman minor surgery in MVP is therefore fracture setting (accepted as fine for MVP); suturing, extraction and chest seal arrive with their wound classes.
-- **Moving people** (ruling 2026-12-26): anyone can be dragged or carried, conscious or not. Any action by a conscious person being moved ends it; looking around does not. CPR is open to everyone.
+  - **MVP = ordinary, deep, fracture** (ruling 2026-12-24) **plus arterial wounds that need suturing** (ruling 2026-12-26, §2.6). Deferred, not deleted: embedded objects/shrapnel, burns, chest wounds needing seal/decompression. Corpsman minor surgery in MVP is therefore fracture setting and suturing; extraction and chest seal arrive with their wound classes.
+- **Moving people** (ruling 2026-12-26): anyone can be dragged or carried, conscious or not. Any action by a conscious person being moved ends it; looking around does not. The same rules apply to enemies. CPR is open to everyone.
 - Each class is a data entry with its own treatment chain (Pillar 0), not special-case code.
 
 ## 9. Implementation order derived from this doc

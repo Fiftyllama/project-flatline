@@ -29,7 +29,7 @@ namespace Flatline::Content
 	};
 
 	/** Order matches the "actions" keys in care.json. */
-	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Count };
+	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Suture, Count };
 
 	struct FCareSpec
 	{

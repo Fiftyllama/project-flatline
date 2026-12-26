@@ -23,9 +23,7 @@
     {"bone": "leg_r", "center": [0, 14, 44], "size": [6, 6, 66]},
     {"artery": "arm_l", "center": [0, -34, 143], "size": [3, 3, 30]},
     {"artery": "leg_l", "center": [0, -9.5, 62], "size": [3, 3, 30]},
-    {"artery": "head", "center": [0, -6, 160], "size": [4, 4, 8]},
     {"artery": "arm_r", "center": [0, 34, 143], "size": [3, 3, 30]},
-    {"artery": "leg_r", "center": [0, 9.5, 62], "size": [3, 3, 30]},
-    {"artery": "head", "center": [0, 6, 160], "size": [4, 4, 8]}
+    {"artery": "leg_r", "center": [0, 9.5, 62], "size": [3, 3, 30]}
   ]
 }

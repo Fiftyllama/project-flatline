@@ -394,12 +394,23 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 		{
 			const bool bPackFirst = Wound.bDeep && !Wound.bPacked;
 			const TCHAR* Kind = Wound.bBurn ? TEXT("burn") : Wound.bArterial ? TEXT("ARTERIAL bleed") : Wound.bDeep ? TEXT("deep wound") : TEXT("wound");
-			Text(430, At + 7, FString::Printf(TEXT("%s: %s%s"), RegionNames[Wound.Region], Kind, Wound.bDressed ? TEXT(", dressed") : Wound.bPacked ? TEXT(", packed") : TEXT("")), Wound.bDressed ? Pale * 0.7f : Amber);
+			Text(430, At + 7, FString::Printf(TEXT("%s: %s%s"), RegionNames[Wound.Region], Kind, Wound.bDressed ? (Wound.bArterial ? TEXT(", sutured") : TEXT(", dressed")) : Wound.bPacked ? TEXT(", packed") : TEXT("")), Wound.bDressed ? Pale * 0.7f : Amber);
 			if (!Wound.bDressed)
 			{
-				Offer(740, At, 170, bPackFirst ? EAction::Pack : EAction::Dress, i, bPackFirst ? TEXT("Pack") : TEXT("Dress"));
+				if (Wound.bArterial)
+				{
+					// Anyone can buy time by packing or with a tourniquet; closing it takes a corpsman.
+					const bool bCanSuture = Me.GetPack()->GetTier() >= Tables.Care[static_cast<int32>(EAction::Suture)].Tier;
+					if (bPackFirst) Offer(690, At, 105, EAction::Pack, i, TEXT("Pack"));
+					if (bCanSuture) Offer(801, At, 125, EAction::Suture, i, TEXT("Suture"));
+					else Text(801, At + 7, TEXT("needs suturing"), Amber, 0.8f);
+				}
+				else
+				{
+					Offer(740, At, 170, bPackFirst ? EAction::Pack : EAction::Dress, i, bPackFirst ? TEXT("Pack") : TEXT("Dress"));
+				}
 				const bool bLimb = Wound.Region >= static_cast<uint8>(ERegion::ArmL);
-				if (bLimb && !(Exam.Tourniquet & (1 << Wound.Region))) Offer(920, At, 190, EAction::Tourniquet, Wound.Region, TEXT("Tourniquet"));
+				if (bLimb && !(Exam.Tourniquet & (1 << Wound.Region))) Offer(932, At, 178, EAction::Tourniquet, Wound.Region, TEXT("Tourniquet"));
 			}
 		});
 	}

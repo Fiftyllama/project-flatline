@@ -6,6 +6,7 @@
     "packing":     {"name": "Wound packing",  "size": [1, 1], "stack": 3},
     "tourniquet":  {"name": "Tourniquet",     "size": [1, 1], "stack": 2},
     "splint":      {"name": "Splint",         "size": [1, 2], "stack": 2},
+    "suture":      {"name": "Suture kit",     "size": [1, 1], "stack": 6},
     "scanner":     {"name": "Scanner",        "size": [2, 1], "stack": 1},
     "setting_kit": {"name": "Bone kit",       "size": [2, 1], "stack": 1},
     "defib":       {"name": "Defibrillator",  "size": [2, 2], "stack": 6},

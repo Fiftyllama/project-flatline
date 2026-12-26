@@ -126,8 +126,10 @@ FString UCareComponent::WhyNot(const AFlatlineCharacter* Patient, EAction Action
 		const FWound& Wound = Body.GetWounds()[Arg];
 		const bool bNeedsPacking = Wound.bNeedsPacking && !Wound.bPacked;
 		if (Wound.bDressed || (Action == EAction::Pack && !bNeedsPacking)) return NotNeeded;
+		if (Action == EAction::Dress && Wound.bArterial) return TEXT("An artery is open - it needs suturing");
 		return Action == EAction::Dress && bNeedsPacking ? TEXT("Pack the wound first") : FString();
 	}
+	case EAction::Suture: return Body.GetWounds().IsValidIndex(Arg) && Body.GetWounds()[Arg].bArterial && !Body.GetWounds()[Arg].bDressed ? FString() : NotNeeded;
 	case EAction::Tourniquet: return IsLimb(Arg) && !Body.HasTourniquet(Region) ? FString() : NotNeeded;
 	case EAction::Release: return IsLimb(Arg) && Body.HasTourniquet(Region) ? FString() : NotNeeded;
 	case EAction::Splint: return IsLimb(Arg) && Body.IsFractured(Region) && !Body.IsSplinted(Region) ? FString() : NotNeeded;
@@ -212,6 +214,7 @@ void UCareComponent::Apply()
 		{
 		case EAction::Pack: Body.PackWound(Done.Arg); break;
 		case EAction::Dress: Body.DressWound(Done.Arg); break;
+		case EAction::Suture: Body.SutureWound(Done.Arg); break;
 		case EAction::Tourniquet: Body.SetTourniquet(Region, true); break;
 		case EAction::Release: Body.SetTourniquet(Region, false); break;
 		case EAction::Splint: Body.Splint(Region); break;

@@ -45,7 +45,8 @@ Single source of truth for what is out — deferrals ruled in other docs are col
 - No movable/buildable surgery tables and no table quality tiers in MVP — surgery happens in the main-base operating theatre
 - No gun dismemberment in the current version — limb loss needs large damage such as explosions (medical-system-v1.md §10)
 - *(Moved IN 2026-12-24: donor harvesting, destroyed-brain repair, surgical removal of limbs/heads/organs, organ printer — see medical-system-v1.md §10)*
-- MVP wound classes are ordinary, deep and fracture only — suture-required wounds, embedded objects, burns and chest wounds are deferred
+- **Handcuffs / prisoners: deferred.** Dragging already works on enemies, who break free by acting; cuffs would remove that (idea, 2026-12-26)
+- MVP wound classes are ordinary, deep, fracture and arterial (needs suturing, added 2026-12-26) — embedded objects, burns and chest wounds are deferred
 - No wound discovery mechanic yet — a self-check shows your wounds directly
 - No explosive / flash / concussive damage to eyes and ears yet — penetrating hits only
 

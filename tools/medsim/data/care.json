@@ -16,6 +16,7 @@
     "scan":         {"name": "Scan",                      "item": "scanner",     "consumes": false, "tier": 2, "seconds": 1.0,  "trained_seconds": 1.0},
     "cpr":          {"name": "CPR",                       "item": "",            "consumes": false, "tier": 1, "seconds": 6.0,  "trained_seconds": 4.0},
     "defib":        {"name": "Defibrillate",              "item": "defib",       "consumes": true,  "tier": 2, "seconds": 5.0,  "trained_seconds": 5.0},
+    "suture":       {"name": "Suture artery",             "item": "suture",      "consumes": true,  "tier": 2, "seconds": 8.0,  "trained_seconds": 8.0},
     "transfuse":    {"name": "Transfuse",                 "item": "*blood",      "consumes": true,  "tier": 2, "seconds": 4.0,  "trained_seconds": 4.0}
   }
 }

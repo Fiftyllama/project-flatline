@@ -314,11 +314,21 @@ namespace Flatline::Medical
 			return false;
 		}
 		FWound& Wound = Wounds[Index];
-		if (Wound.bDressed || (Wound.bNeedsPacking && !Wound.bPacked))
+		if (Wound.bDressed || Wound.bArterial || (Wound.bNeedsPacking && !Wound.bPacked))
 		{
 			return false;
 		}
 		Wound.bDressed = true;
+		return true;
+	}
+
+	bool FPatient::SutureWound(int32 Index)
+	{
+		if (!Wounds.IsValidIndex(Index) || !Wounds[Index].bArterial || Wounds[Index].bDressed)
+		{
+			return false;
+		}
+		Wounds[Index].bDressed = true; // closed and covered
 		return true;
 	}
 
@@ -328,7 +338,7 @@ namespace Flatline::Medical
 		for (int32 i = 0; i < Wounds.Num(); ++i)
 		{
 			const FWound& Wound = Wounds[i];
-			const bool bCanDress = !Wound.bDressed && (!Wound.bNeedsPacking || Wound.bPacked);
+			const bool bCanDress = !Wound.bDressed && !Wound.bArterial && (!Wound.bNeedsPacking || Wound.bPacked);
 			if (!bCanDress || (Region && Wound.Region != *Region))
 			{
 				continue;

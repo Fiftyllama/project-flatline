@@ -22,7 +22,7 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `Tools\play.bat` — the training range in a window. `play.bat <ip>` joins a host; `play.bat /Game/Maps/Range?listen` hosts.
 - `Tools\play-two.bat` — a dedicated server and two windows on this machine.
 - `python Tools/net_test.py [--lag 100] [--no-lag-compensation]` — headless server and two clients: hit rate, wound replication, no leaked vitals.
-- `python Tools/net_test.py --medic` — two clients run every field-care action, drag, carry, drop and pick up (37 checks).
+- `python Tools/net_test.py --medic` — two clients run every field-care action, drag, carry, drop and pick up (40 checks).
 - `Tools\make-range.bat` — regenerates the level `/Game/Maps/Range` from `make_range.py` (overwrites manual edits).
 - Open `Flatline.uproject` in UE 5.8 to use the editor. For networked testing use Play → Net Mode → **Play As Client** (runs an in-process dedicated server).
 

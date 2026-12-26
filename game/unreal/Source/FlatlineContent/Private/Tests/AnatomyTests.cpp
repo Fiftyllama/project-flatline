@@ -53,7 +53,7 @@ bool FFlatlineAnatomyTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("shin: no artery"), Inside(9.5, 25), 0);
 	TestEqual(TEXT("upper arm: bone"), Inside(-38, 140), 1);
 	TestEqual(TEXT("inner upper arm: artery"), Inside(-34, 140), 2);
-	TestEqual(TEXT("side of the neck: artery"), Inside(6, 160), 2);
+	TestEqual(TEXT("neck: arteries are only in arms and legs"), Inside(6, 160), 0);
 	TestEqual(TEXT("chest: neither"), Inside(-20, 105), 0);
 
 	FBodyPose Crouch = Stand;

@@ -13,7 +13,7 @@ namespace Flatline::Medical
 		EWoundTier Tier = EWoundTier::Minor;
 		double Damage = 0;
 		double FlowMlMin = 0;
-		bool bArterial = false;
+		bool bArterial = false; // needs suturing; a dressing will not hold
 		bool bNeedsPacking = false;
 		bool bPacked = false;
 		bool bDressed = false;
@@ -61,6 +61,8 @@ namespace Flatline::Medical
 		// Care
 		bool PackWound(int32 Index);
 		bool DressWound(int32 Index);
+		/** The only thing that closes an arterial wound. */
+		bool SutureWound(int32 Index);
 		/** Dresses the fastest-bleeding wound that can take a dressing, optionally in one region. */
 		bool DressWorst(TOptional<ERegion> Region = {});
 		void SetTourniquet(ERegion Limb, bool bApplied);

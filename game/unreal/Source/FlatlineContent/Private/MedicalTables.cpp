@@ -407,7 +407,7 @@ namespace Flatline::Content
 			Out.CarrySpeed = T.Positive(TEXT("carry_speed"));
 			Out.OneArmCareMultiplier = T.Positive(TEXT("one_arm_multiplier"));
 			const TCHAR* Keys[] = { TEXT("pack"), TEXT("dress"), TEXT("tourniquet"), TEXT("release"), TEXT("splint"), TEXT("set_fracture"),
-				TEXT("check"), TEXT("scan"), TEXT("cpr"), TEXT("defib"), TEXT("transfuse") };
+				TEXT("check"), TEXT("scan"), TEXT("cpr"), TEXT("defib"), TEXT("transfuse"), TEXT("suture") };
 			static_assert(UE_ARRAY_COUNT(Keys) == static_cast<int32>(ECareAction::Count));
 			const FTable Actions = T.Child(TEXT("actions"));
 			for (int32 i = 0; i < UE_ARRAY_COUNT(Keys); ++i)

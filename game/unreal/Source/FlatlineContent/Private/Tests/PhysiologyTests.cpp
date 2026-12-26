@@ -440,7 +440,7 @@ FLATLINE_TEST(FFlatlineArteryTest, "Arteries")
 	P.TakeHit(Shot);
 	const double Flow = Round.FlowMlMin + F.Config->ArteryFlowMlMin;
 	TestEqual(TEXT("an artery adds its flow"), P.GetBleedMlMin(), Flow);
-	TestFalse(TEXT("a dressing alone will not hold it"), P.DressWound(0));
+	TestFalse(TEXT("a dressing will not hold it"), P.DressWound(0));
 	FPatient Untreated = P;
 	Untreated.Tick(60);
 	TestTrue(TEXT("a minute is survivable"), Untreated.IsConscious());
@@ -450,7 +450,13 @@ FLATLINE_TEST(FFlatlineArteryTest, "Arteries")
 	TestEqual(TEXT("a tourniquet stops it"), P.GetBleedMlMin(), 0.0);
 	P.SetTourniquet(ERegion::LegR, false);
 	TestTrue(TEXT("packing slows it"), P.PackWound(0) && P.GetBleedMlMin() < Flow * 0.5);
-	TestTrue(TEXT("then a dressing closes it"), P.DressWound(0) && P.GetBleedMlMin() == 0);
+	TestFalse(TEXT("but a dressing still does not hold"), P.DressWound(0) || P.DressWorst());
+	TestTrue(TEXT("suturing closes it, once"), P.SutureWound(0) && !P.SutureWound(0) && P.GetBleedMlMin() == 0);
+	FPatient Unpacked = Untreated;
+	TestTrue(TEXT("packing first is optional"), Unpacked.SutureWound(0) && Unpacked.GetBleedMlMin() == 0);
+	FPatient Plain = F.Patient();
+	Plain.TakeHit(Hit(ERegion::LegR, 20));
+	TestFalse(TEXT("ordinary wounds are not sutured"), Plain.SutureWound(0));
 	return true;
 }
 
