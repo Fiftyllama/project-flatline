@@ -1,0 +1,39 @@
+# U4 - Scale: handoff and steps
+
+Status: PROPOSED 2026-12-27, order and open questions not yet agreed. Start here, then read `PLANNING_FRAMEWORK.md` (rules and rulings), `docs/tech/LOAD_TEST.md` (numbers) and `game/unreal/README.md` (tools, controls).
+
+**Goal:** a round of about 2 hours on a standalone dedicated server, built for up to 60 per side, bots filling empty places, played from SteamOS.
+
+## Where things stand (`main`, b8f976c)
+- U0-U2 done. U3 is built except stretchers (postponed). Its automated tests pass, but nobody has played it by hand.
+- Engine: launcher UE 5.8.4. The server runs inside the editor program; `FlatlineServer` cannot be built without a source-built engine.
+- Networking: Iris. 56 updates a second at 60 players, 33-34 at 120 (simulated players, i7-8700, editor build). Goal: at least 30 at 120.
+- The Linux client compiles. It has never been packaged or run on SteamOS.
+- There are no bots. The simulated players in `LoadTest.cpp` are a measuring tool.
+
+## Steps
+0. **Play U3 by hand** and fix what turns up. Rebuild first: `Tools\build-editor.bat`.
+1. **Source-built engine.** Needs the designer: link a GitHub account to Epic. Pin the 5.8.4 tag. *Done when:* the project, unit tests and network tests run on it.
+2. **Standalone server** for Windows and Linux: build, package, data tables included, start script and settings file. *Done when:* a packaged client plays a round on a packaged server.
+3. **Release-build check.** Known fault: `UPackComponent::ServerChooseRole` is compiled only outside Shipping, so a Shipping build could not choose roles. Look for others like it, and confirm the development commands are gone.
+4. **Measure again** on the real server at 60 and 120, then finish the sending list: shots only to players in earshot or near the bullet. Also measure how a client draws 120 soldiers, which has never been done.
+5. **SteamOS client:** package, run on the device, frame rate, gamepad through every menu. Native Linux first, Proton as fallback.
+6. **Bots**, in this order: move and fight; take points and bases; basic first aid and dragging. They only fill empty places and give way to people. No bot takes over a disconnected player's body (ruled).
+7. **Long-run test:** 2-3 hours with bots and simulated players; watch memory, update rate, leftover items and bodies, and disconnects.
+8. **The 2-hour session** with real people on the server. This is the exit.
+
+Steps 5 and 6 do not depend on each other. Step 5 can start on the launcher engine if step 1 is held up.
+
+## Questions for the designer
+1. Where does the server run: this PC, another machine at home, or rented? Linux or Windows?
+2. How much should bots do: fight and capture only, or first aid too? Should they fill to a fixed number per side?
+3. Which SteamOS device is the test target, and what frame rate is good enough?
+4. Late joiners' bodies: bought automatically (as built) or decided by the quartermaster?
+
+## Not in U4
+Stretchers, vehicles (with brains in them), chemistry, accounts, griefing rules (U5), final art.
+
+## Working notes
+- The designer's server window locks the build files. Close it, or build and test in a copy.
+- Skill `unreal-solo-dev` holds the edit helpers and the networking and load-test lessons.
+- Network tests: `Tools/net_test.py` with `--round --medic --transplant --surgery --slots --items --devices --rejoin`, one at a time; load: `Tools/load_test.py --steps 60,120`.
