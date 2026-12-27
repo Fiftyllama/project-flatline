@@ -638,6 +638,33 @@ namespace Flatline::Content
 			Gun->Gun = i;
 			Weapon.Magazine = Mag->Holds;
 		}
+		const FTable Devices = LoadTable(Dir, TEXT("devices"), OutErrors).Child(TEXT("devices"));
+		if (Devices.Object)
+		{
+			for (const auto& Pair : Devices.Object->Values)
+			{
+				const FString Key(*Pair.Key);
+				const FTable Row = Devices.Child(*Key);
+				FDeviceSpec& Device = Out.Devices.Add(FName(*Key));
+				const FString Weapon = Row.String(TEXT("weapon"));
+				FItemSpec* Item = Out.Items.Find(FName(*Key));
+				const FItemSpec* Gun = Weapon.IsEmpty() ? nullptr : Out.Items.Find(FName(*Weapon));
+				if (!Item || (!Weapon.IsEmpty() && (!Gun || Gun->Gun < 0)))
+				{
+					OutErrors.Add(FString::Printf(TEXT("devices: %s needs an item of that name and a known weapon"), *Key));
+					continue;
+				}
+				Item->bDevice = true;
+				Device.Weapon = Gun ? Gun->Gun : -1;
+				Device.Health = Row.Positive(TEXT("health"));
+				Device.YawLimit = Row.Positive(TEXT("yaw_limit"));
+				Device.PitchMin = Row.Number(TEXT("pitch_min"));
+				Device.PitchMax = Row.Number(TEXT("pitch_max"));
+				Device.HeightCm = Row.Positive(TEXT("height_cm"));
+				Device.BaseHeightCm = Row.Positive(TEXT("base_height_cm"));
+				Device.SetupSec = Row.Positive(TEXT("setup_s"));
+			}
+		}
 		ReadCare(LoadTable(Dir, TEXT("care"), OutErrors), Out);
 		ReadRoles(LoadTable(Dir, TEXT("roles"), OutErrors), Out);
 

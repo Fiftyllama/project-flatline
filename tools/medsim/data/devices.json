@@ -1,0 +1,7 @@
+{
+  "_doc": "Turrets and cameras. Keys are items. weapon: the gun it fires, from weapons.json by item; empty for a camera. health: damage it takes before it breaks. yaw_limit / pitch: how far it turns, degrees. height_cm: of the sight; base_height_cm: for the fixed one at each main base. setup_s: standing still to set it up or pack it away.",
+  "devices": {
+    "turret": {"weapon": "mg", "health": 300, "yaw_limit": 80, "pitch_min": -35, "pitch_max": 30, "height_cm": 95, "base_height_cm": 340, "setup_s": 4},
+    "camera": {"weapon": "", "health": 60, "yaw_limit": 170, "pitch_min": -70, "pitch_max": 40, "height_cm": 150, "base_height_cm": 700, "setup_s": 2}
+  }
+}

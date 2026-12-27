@@ -31,6 +31,8 @@
     "defib":       {"name": "Defibrillator",  "size": [2, 2], "stack": 6},
     "blood_o_neg": {"name": "Blood O-",       "size": [1, 1], "stack": 2, "blood_type": "O-"},
     "blood_a_pos": {"name": "Blood A+",       "size": [1, 1], "stack": 2, "blood_type": "A+"},
+    "turret":      {"name": "Turret",         "size": [3, 2], "stack": 1},
+    "camera":      {"name": "Camera",         "size": [1, 1], "stack": 1},
     "pistol":      {"name": "Pistol",         "size": [2, 1], "stack": 1},
     "smg":         {"name": "SMG",            "size": [3, 2], "stack": 1},
     "rifle":       {"name": "Rifle",          "size": [5, 1], "stack": 1},

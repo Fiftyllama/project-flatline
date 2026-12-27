@@ -48,6 +48,8 @@ struct FPackItem
 	UPROPERTY() bool bChambered = false;
 	/** Magazines: 1 while being filled by hand, -1 while being emptied. */
 	UPROPERTY() int8 Filling = 0;
+	/** Turrets and cameras: percent broken. */
+	UPROPERTY() uint8 Wear = 0;
 
 	/** As it comes from the store: magazines full, guns loaded. */
 	static FPackItem Make(FName Item, int32 Count = 1);
@@ -216,6 +218,19 @@ public:
 	UFUNCTION(Server, Reliable) void ServerFill(uint8 Index, int8 Way);
 	/** Development only: a loaded gun in hand. */
 	UFUNCTION(Server, Reliable) void ServerGive(FName Gun);
+	/** Sets up the turret or camera in this stack on the ground ahead. Takes standing still. */
+	UFUNCTION(Server, Reliable) void ServerDeploy(uint8 Index);
+	/** The other way round. */
+	UFUNCTION(Server, Reliable) void ServerPackUp(class ADevice* Device);
+	/** The fullest fitting magazine goes into a turret; the old one comes back. */
+	UFUNCTION(Server, Reliable) void ServerLoad(class ADevice* Device);
+	/** The nearest one of this side in reach, or null. */
+	class ADevice* FindDevice() const;
+	/** Seconds until setting up or packing away is done; 0: not doing either. */
+	double GetWorkLeft() const;
+	/** The last refusal, for a few seconds. */
+	const FString& GetNote() const;
+
 	/** At one of the side's machines: stand in for a missing quartermaster. */
 	UFUNCTION(Server, Reliable) void ServerStandIn();
 	/** Starts the printer or the body machine. */
@@ -234,6 +249,11 @@ private:
 	/** Tries to put it there. What is left stays in Stack. */
 	void PutInto(FPackItem& Stack, const FItemPlace& To);
 	void StepFilling();
+	void BeginWork(FName Item, class ADevice* Device);
+	void StepWork();
+	/** Free, level ground ahead of the feet. */
+	bool FindSpot(FVector& OutGround) const;
+	UFUNCTION(Client, Reliable) void ClientNote(const FString& Text);
 	void StepSearch();
 	UFUNCTION(Client, Reliable) void ClientGuns(const TArray<FPackItem>& NewGuns);
 	bool CanHandleItems() const;
@@ -243,6 +263,13 @@ private:
 	UPROPERTY() TArray<FPackItem> Guns;
 	UPROPERTY(Replicated) FSearched Searched;
 	FTimerHandle FillTimer;
+	FTimerHandle WorkTimer;
+	UPROPERTY(Replicated) double WorkDone = 0; // server time
+	FName WorkItem;
+	TWeakObjectPtr<class ADevice> WorkDevice;
+	FVector WorkFrom = FVector::ZeroVector;
+	FString Note;
+	double NoteUntil = 0;
 	FTimerHandle SearchTimer;
 	UPROPERTY(Replicated) uint8 Role = 0;
 };

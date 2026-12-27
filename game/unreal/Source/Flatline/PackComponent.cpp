@@ -3,7 +3,9 @@
 #include "Brain.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Device.h"
 #include "EngineUtils.h"
+#include "GameFramework/GameStateBase.h"
 #include "WeaponComponent.h"
 #include "TimerManager.h"
 #include "FlatlineMovement.h"
@@ -422,6 +424,7 @@ void UPackComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(UPackComponent, Items, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(UPackComponent, Searched, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UPackComponent, WorkDone, COND_OwnerOnly);
 	DOREPLIFETIME(UPackComponent, Role);
 }
 
@@ -820,6 +823,161 @@ void UPackComponent::ClientGuns_Implementation(const TArray<FPackItem>& NewGuns)
 	{
 		Guns = NewGuns;
 	}
+}
+
+// ---- Turrets and cameras ----
+
+ADevice* UPackComponent::FindDevice() const
+{
+	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	ADevice* Best = nullptr;
+	double Nearest = Content::GetMedicalTables()->CareReachCm;
+	for (TActorIterator<ADevice> It(GetWorld()); It; ++It)
+	{
+		const double Distance = FVector::Dist2D(It->GetActorLocation(), Me->GetPose().Feet);
+		if (It->Side == Me->GetSide() && Distance < Nearest)
+		{
+			Nearest = Distance;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+bool UPackComponent::FindSpot(FVector& OutGround) const
+{
+	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineSpot), false, Me);
+	const FVector From = Me->GetPose().Feet + FVector(0, 0, 60);
+	const FVector To = From + FRotator(0, Me->GetActorRotation().Yaw, 0).Vector() * 110;
+	FHitResult Hit;
+	if (GetWorld()->LineTraceTestByChannel(From, To, ECC_Visibility, Params) || !GetWorld()->LineTraceSingleByChannel(Hit, To, To - FVector(0, 0, 120), ECC_Visibility, Params) || Hit.ImpactNormal.Z < 0.85)
+	{
+		return false;
+	}
+	OutGround = Hit.Location;
+	return !GetWorld()->OverlapBlockingTestByChannel(OutGround + FVector(0, 0, 75), FQuat::Identity, ECC_Pawn, FCollisionShape::MakeBox(FVector(30, 30, 60)), Params);
+}
+
+void UPackComponent::ClientNote_Implementation(const FString& Text)
+{
+	Note = Text;
+	NoteUntil = GetWorld()->GetTimeSeconds() + 4;
+}
+
+const FString& UPackComponent::GetNote() const
+{
+	static const FString None;
+	return GetWorld()->GetTimeSeconds() < NoteUntil ? Note : None;
+}
+
+double UPackComponent::GetWorkLeft() const
+{
+	const AGameStateBase* State = GetWorld()->GetGameState();
+	return WorkDone > 0 && State ? FMath::Max(0.01, WorkDone - State->GetServerWorldTimeSeconds()) : 0;
+}
+
+void UPackComponent::ServerDeploy_Implementation(uint8 Index)
+{
+	FVector Ground;
+	if (!Items.IsValidIndex(Index) || !SpecOf(Items[Index].Item).bDevice)
+	{
+		return;
+	}
+	if (!FindSpot(Ground))
+	{
+		ClientNote(TEXT("No free, level ground in front of you"));
+		return;
+	}
+	BeginWork(Items[Index].Item, nullptr);
+}
+
+void UPackComponent::ServerPackUp_Implementation(ADevice* Device)
+{
+	if (Device && Device == FindDevice() && !Device->bFixed)
+	{
+		if (Device->bManned)
+		{
+			ClientNote(TEXT("Someone is using it"));
+			return;
+		}
+		BeginWork(Device->Item, Device);
+	}
+}
+
+void UPackComponent::BeginWork(FName Item, ADevice* Device)
+{
+	AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	NoteActive(*Me);
+	Me->GetHaul()->BreakFree();
+	if (!CanHandleItems() || !Me->GetWeapon()->HandsFree())
+	{
+		return;
+	}
+	StopFilling();
+	WorkItem = Item;
+	WorkDevice = Device;
+	WorkFrom = Me->GetActorLocation();
+	WorkDone = GetWorld()->GetTimeSeconds() + Content::GetMedicalTables()->Devices.FindChecked(Item).SetupSec;
+	GetWorld()->GetTimerManager().SetTimer(WorkTimer, this, &UPackComponent::StepWork, 0.1f, true);
+}
+
+void UPackComponent::StepWork()
+{
+	AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	const bool bMoved = FVector::Dist2D(Me->GetActorLocation(), WorkFrom) > Content::GetMedicalTables()->CareMoveToleranceCm;
+	const bool bDone = GetWorld()->GetTimeSeconds() >= WorkDone;
+	if (CanHandleItems() && !bMoved && Me->GetWeapon()->HandsFree() && !bDone)
+	{
+		return;
+	}
+	GetWorld()->GetTimerManager().ClearTimer(WorkTimer);
+	WorkDone = 0;
+	if (!bDone || bMoved || !CanHandleItems())
+	{
+		ClientNote(TEXT("Interrupted"));
+		return;
+	}
+	if (WorkDevice.IsExplicitlyNull())
+	{
+		const int32 Index = Items.IndexOfByPredicate([this](const FPackItem& Entry) { return Entry.Item == WorkItem; });
+		FVector Ground;
+		if (Index != INDEX_NONE && FindSpot(Ground))
+		{
+			ADevice::Place(*GetWorld(), Items[Index], Me->GetSide(), Ground, Me->GetActorRotation().Yaw, false);
+			Items.RemoveAt(Index);
+		}
+	}
+	else if (ADevice* Device = WorkDevice.Get(); Device && !Device->bManned && !Device->IsActorBeingDestroyed())
+	{
+		const FPackItem Stack = Device->ToItem();
+		Device->Destroy();
+		Receive(Stack);
+	}
+}
+
+void UPackComponent::ServerLoad_Implementation(ADevice* Device)
+{
+	AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	const Content::FWeaponSpec* Gun = Device && Device == FindDevice() ? Device->GetGun() : nullptr;
+	if (!Gun || !CanHandleItems() || !Me->GetWeapon()->HandsFree())
+	{
+		return;
+	}
+	NoteActive(*Me);
+	const int32 Best = FPackGrid::BestMag(Items, Gun->Mag);
+	if (Best == INDEX_NONE || (Device->bMag && Items[Best].Rounds <= Device->Rounds))
+	{
+		ClientNote(FString::Printf(TEXT("You have no fuller %s"), *SpecOf(Gun->Mag).Name));
+		return;
+	}
+	StopFilling();
+	const uint8 Fresh = Items[Best].Rounds;
+	if (Device->bMag) Items[Best].Rounds = Device->Rounds;
+	else Items.RemoveAt(Best);
+	Device->Rounds = Fresh;
+	Device->bMag = true;
+	Device->ReadyAt = GetWorld()->GetTimeSeconds() + Gun->ReloadSec;
 }
 
 // ---- Searching ----

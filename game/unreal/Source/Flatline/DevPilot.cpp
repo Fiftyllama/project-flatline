@@ -1,6 +1,7 @@
 #include "DevPilot.h"
 
 #include "Brain.h"
+#include "Device.h"
 #include "CareComponent.h"
 #include "EngineUtils.h"
 #include "Flatline.h"
@@ -44,6 +45,11 @@ void UDevPilot::Tick(float DeltaTime)
 	APlayerController* Player = World->GetFirstPlayerController();
 	if (ABrainView* Brain = Player ? Cast<ABrainView>(Player->GetPawn()) : nullptr)
 	{
+		if (PilotMode() == TEXT("stored"))
+		{
+			Stored(*Brain);
+			return;
+		}
 		if (World->GetTimeSeconds() > NextReport)
 		{
 			NextReport = World->GetTimeSeconds() + 1;
@@ -109,6 +115,10 @@ void UDevPilot::Tick(float DeltaTime)
 	if (Mode == TEXT("items") && Other)
 	{
 		Items(*Me, *Other);
+	}
+	if (Mode == TEXT("devices") && Other)
+	{
+		Devices(*Me, *Other);
 	}
 	if (Mode == TEXT("slots"))
 	{
@@ -415,6 +425,82 @@ void UDevPilot::Items(AFlatlineCharacter& Me, AFlatlineCharacter& Body)
 			const int32 Mag = Pack.GetSearched().Items.IndexOfByPredicate([](const FPackItem& Entry) { return Entry.Item == TEXT("mag_pistol"); }); Stock = Pack.Count(TEXT("mag_pistol")); if (Mag != INDEX_NONE) Pack.TakeFrom(&Body, Mag); } },
 		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("and a magazine"), Pack.Count(TEXT("mag_pistol")) == Stock + 1); Menu->Close(); } },
 		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("search ends with the menu"), !Pack.GetSearched().Body && Pack.GetSearched().Items.IsEmpty()); } },
+	};
+	RunSteps(Steps);
+}
+
+void UDevPilot::Stored(ABrainView& Brain)
+{
+	UOperatorComponent* Remote = UOperatorComponent::Of(Brain.GetPlayerState());
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (!Remote || Now < NextReport)
+	{
+		return;
+	}
+	NextReport = Now + 1;
+	ADevice* Device = Remote->GetUsing();
+	UE_LOG(LogFlatline, Log, TEXT("STORED place=%d using=%s view=%s rounds=%d"), static_cast<int32>(Brain.GetPlace()), Device ? *Device->Item.ToString() : TEXT("none"), *GetNameSafe(GetWorld()->GetFirstPlayerController()->GetViewTarget()), Device ? Device->Rounds : -1);
+	Remote->SetTrigger(Device && Device->GetGun());
+	if (!Device || !Device->GetGun())
+	{
+		Remote->ServerNext(); // also from the ground, where it must be refused
+	}
+}
+
+void UDevPilot::Devices(AFlatlineCharacter& Me, AFlatlineCharacter& Body)
+{
+	UPackComponent& Pack = *Me.GetPack();
+	UOperatorComponent& Remote = *UOperatorComponent::Of(Me.GetPlayerState());
+	const APlayerController* Player = CastChecked<APlayerController>(Me.GetController());
+	AFlatlineHUD* Menu = CastChecked<AFlatlineHUD>(Player->GetHUD());
+	auto Snap = [](const TCHAR* Name) { if (FParse::Param(FCommandLine::Get(), TEXT("RoundShots"))) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Round") / Name, true, false); };
+	ADevice* Turret = nullptr;
+	ADevice* Lens = nullptr;
+	for (TActorIterator<ADevice> It(GetWorld()); It; ++It) (It->GetGun() ? Turret : Lens) = *It;
+	ASupplyCabinet* Shop = nullptr;
+	for (TActorIterator<ASupplyCabinet> It(GetWorld()); It; ++It) Shop = *It;
+	ABrainStorage* Storage = nullptr;
+	for (TActorIterator<ABrainStorage> It(GetWorld()); It; ++It) Storage = *It;
+	if (!Shop || !Storage)
+	{
+		return;
+	}
+	auto Find = [&](FName Item) { return Pack.GetItems().IndexOfByPredicate([&](const FPackItem& Entry) { return Entry.Item == Item; }); };
+	auto Face = [&](double Yaw) { Me.GetController()->SetControlRotation(FRotator(0, Yaw, 0)); };
+	const FVector Spot(-1000, 0, 1);
+	const FPilotStep Steps[] = {
+		{ 3, [&] { Me.ServerPlace(&Me, Shop->GetActorLocation() * FVector(1, 1, 0) + FVector(130, 0, 1)); Me.ServerPlace(&Body, Spot + FVector(700, 0, 0)); Face(0); }, nullptr, [&] { for (const TCHAR* Item : { TEXT("turret"), TEXT("camera"), TEXT("mag_mg") }) Pack.ServerTakeSupply(Item); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("turret, camera and magazine are items"), Find(TEXT("turret")) != INDEX_NONE && Find(TEXT("camera")) != INDEX_NONE && Find(TEXT("mag_mg")) != INDEX_NONE); Me.ServerPlace(&Me, Spot); Menu->OpenPack(); } },
+		{ 1.5, nullptr, nullptr, [&] { Snap(TEXT("devices_pack.png")); Pack.ServerDeploy(Find(TEXT("turret"))); } },
+		{ 1.5, [&] { Menu->Close(); }, nullptr, [&] { Check(TEXT("setting up takes time"), !Turret && Pack.GetWorkLeft() > 0); Snap(TEXT("devices_setup.png")); } },
+		{ 4, nullptr, nullptr, [&] { Check(TEXT("turret stands, out of the pack"), Turret && Find(TEXT("turret")) == INDEX_NONE && Turret->Rounds == 0 && !Turret->bManned); if (Turret) Remote.ServerUse(Turret); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("controlled from beside it, seeing through it"), Turret && Remote.GetUsing() == Turret && Turret->bManned && Player->GetViewTarget() == Turret); Remote.SetTrigger(true); } },
+		{ 1.5, nullptr, nullptr, [&] { Remote.SetTrigger(false); Check(TEXT("empty, it does not fire"), Turret && Turret->Rounds == 0 && Body.GetMedical()->GetVisible().Bleeding == 0); if (Turret) Pack.ServerLoad(Turret); } },
+		{ 5, nullptr, nullptr, [&] { Check(TEXT("loaded by hand"), Turret && Turret->Rounds == 36 && Find(TEXT("mag_mg")) == INDEX_NONE); Remote.AimAt(Body.GetActorLocation()); } },
+		{ 1.2, [&] { Snap(TEXT("devices_turret.png")); Remote.SetTrigger(true); }, [&] { Remote.AimAt(Body.GetActorLocation()); }, [&] { Remote.SetTrigger(false); } },
+		{ 1, nullptr, nullptr, [&] { Check(TEXT("it hits like any gun"), Turret && Turret->Rounds < 36 && Turret->Rounds > 20 && Body.GetMedical()->GetVisible().Bleeding != 0); Kept = Turret ? Turret->Rounds : 0; Remote.Leave(); } },
+		{ 2, nullptr, nullptr, [&] { Check(TEXT("left alone it is silent"), Turret && !Turret->bManned && !Remote.GetUsing() && Player->GetViewTarget() == &Me && Turret->Rounds == Kept); Me.ServerPlace(&Me, Spot - FVector(0, 600, 0)); } },
+		{ 1.5, [&] { Face(90); }, nullptr, [&] { if (Turret) Remote.ServerUse(Turret); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("not from a distance while awake"), !Remote.GetUsing()); Pack.ServerDeploy(Find(TEXT("camera"))); } },
+		{ 3.5, nullptr, nullptr, [&] { Check(TEXT("camera set up"), Lens != nullptr); Me.ServerHurt(&Me, 1, 0, EHurt::Arrest); } },
+		{ 2, nullptr, nullptr, [&] { Remote.ServerNext(); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("unconscious: the first device"), Remote.GetUsing() && !Me.GetMedical()->IsConscious()); Fresh = Remote.GetUsing() && Remote.GetUsing()->GetGun(); Snap(TEXT("devices_down1.png")); Remote.ServerNext(); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("then the other one"), Remote.GetUsing() && (Remote.GetUsing()->GetGun() != nullptr) != (Fresh > 0)); Snap(TEXT("devices_down2.png")); Remote.ServerNext(); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("then back to the own view"), !Remote.GetUsing() && Player->GetViewTarget() == &Me); Remote.ServerNext(); } },
+		{ 1.5, nullptr, nullptr, [&] { if (!Remote.GetUsing() || !Remote.GetUsing()->GetGun()) Remote.ServerNext(); } },
+		{ 1.5, nullptr, nullptr, [&] { Remote.SetTrigger(true); } },
+		{ 1, nullptr, nullptr, [&] { Remote.SetTrigger(false); } },
+		{ 1, nullptr, nullptr, [&] { Check(TEXT("fired by an unconscious soldier"), Turret && Turret->Rounds < Kept && Turret->bManned); Me.ServerResetRange(); } },
+		{ 2.5, nullptr, nullptr, [&] { Check(TEXT("waking up ends it"), Me.GetMedical()->IsConscious() && !Remote.GetUsing() && Player->GetViewTarget() == &Me && Turret && !Turret->bManned); Me.ServerPlace(&Body, Spot + FVector(700, 0, 0)); } },
+		{ 1.5, [&] { Me.ServerPlace(&Me, Spot + FVector(600, 0, 0)); }, nullptr, [&] { Me.ServerHurt(&Body, 0, 0, EHurt::Extract); Kept = Turret ? Turret->Rounds : 0; } },
+		{ 4, nullptr, nullptr, [&] { Check(TEXT("a brain on the ground controls nothing"), Turret && !Turret->bManned && Turret->Rounds == Kept); for (AItemPickup* Pickup : Pack.GetReachablePickups()) if (Pickup->Stack.Item == TEXT("brain")) Pack.PickUp(Pickup); } },
+		{ 1.5, nullptr, nullptr, [&] { Me.ServerPlace(&Me, Storage->GetActorLocation() * FVector(1, 1, 0) + FVector(110, 0, 1)); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("brain picked up"), Pack.Count(TEXT("brain")) == 1); Pack.ServerStoreBrains(); } },
+		{ 6, nullptr, nullptr, [&] { Check(TEXT("a stored brain fires it"), Turret && Turret->bManned && Turret->Rounds < Kept); Me.ServerPlace(&Me, Spot - FVector(400, 0, 0)); Pack.ServerGive(TEXT("mg")); } },
+		{ 1, nullptr, [&] { if (Turret) Me.GetController()->SetControlRotation((Turret->GetEye() - FVector(0, 0, 40) - Me.GetEyeLocation()).Rotation()); }, [&] { Check(TEXT("whole before"), Turret && Turret->GetHealthPercent() == 100); Me.GetWeapon()->SetTrigger(true); } },
+		{ 5, nullptr, [&] { if (Turret) Me.GetController()->SetControlRotation((Turret->GetEye() - FVector(0, 0, 40) - Me.GetEyeLocation()).Rotation()); else Me.GetWeapon()->SetTrigger(false); }, [&] { Me.GetWeapon()->SetTrigger(false); Check(TEXT("shot to pieces"), !Turret); Me.ServerPlace(&Me, Spot - FVector(0, 600, 0)); } },
+		{ 1.5, nullptr, nullptr, [&] { if (Lens) Pack.ServerPackUp(Lens); Kept = Pack.Count(TEXT("camera")); } },
+		{ 3.5, nullptr, nullptr, [&] { Check(TEXT("camera packed away again"), !Lens && Pack.Count(TEXT("camera")) == Kept + 1); } },
 	};
 	RunSteps(Steps);
 }

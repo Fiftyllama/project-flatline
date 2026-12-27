@@ -8,6 +8,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
+#include "Device.h"
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -108,7 +109,7 @@ void AFlatlineCharacter::Tick(float DeltaSeconds)
 	if (HasAuthority())
 	{
 		Haul->CheckHaul();
-		if (APlayerController* Player = Cast<APlayerController>(Controller); Player && Player->GetViewTarget() != this)
+		if (APlayerController* Player = Cast<APlayerController>(Controller); Player && Player->GetViewTarget() != this && !Player->GetViewTarget()->IsA<ADevice>())
 		{
 			const AFlatlineCharacter* Watched = Cast<AFlatlineCharacter>(Player->GetViewTarget());
 			if (Medical->IsConscious() || !Watched || !Watched->Medical->IsConscious())
@@ -692,7 +693,7 @@ void AFlatlineCharacter::BuildInput()
 		{ TEXT("Reload"), EKeys::R, EKeys::Gamepad_DPad_Left }, { TEXT("Cycle"), EKeys::F, EKeys::Gamepad_DPad_Right },
 		{ TEXT("NextWeapon"), EKeys::MouseScrollDown, EKeys::Gamepad_FaceButton_Left }, { TEXT("Details"), EKeys::F3, EKeys::Gamepad_DPad_Up },
 		{ TEXT("Medical"), EKeys::M, EKeys::Gamepad_DPad_Down }, { TEXT("Pack"), EKeys::I, EKeys::Gamepad_Special_Right },
-		{ TEXT("Drag"), EKeys::G, EKeys::Gamepad_RightThumbstick }, { TEXT("Carry"), EKeys::H, EKeys::Invalid }, { TEXT("CloseMenu"), EKeys::BackSpace, EKeys::Invalid },
+		{ TEXT("Drag"), EKeys::G, EKeys::Gamepad_RightThumbstick }, { TEXT("Carry"), EKeys::H, EKeys::Invalid }, { TEXT("Device"), EKeys::T, EKeys::Invalid }, { TEXT("CloseMenu"), EKeys::BackSpace, EKeys::Invalid },
 		{ TEXT("MenuUp"), EKeys::Up, EKeys::Invalid }, { TEXT("MenuDown"), EKeys::Down, EKeys::Invalid },
 		{ TEXT("MenuLeft"), EKeys::Left, EKeys::Invalid }, { TEXT("MenuRight"), EKeys::Right, EKeys::Invalid }, { TEXT("MenuAccept"), EKeys::Enter, EKeys::Invalid },
 		{ TEXT("ReloadTables"), EKeys::F6, EKeys::Invalid }, { TEXT("LoseLimb"), EKeys::F7, EKeys::Invalid }, { TEXT("LoseBrain"), EKeys::F8, EKeys::Invalid },
@@ -738,17 +739,18 @@ void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	const auto Nothing = [] {};
 	// Anything a soldier does while being moved gets them free first.
 	auto Act = [this](auto&& Function) { return [this, Function] { Haul->Struggle(); Function(); }; };
-	Down(TEXT("Fire"), Or([](AFlatlineHUD& Menu) { Menu.Click(); }, Act([this] { if (Medical->IsConscious()) Weapon->SetTrigger(true); else ServerWatchNext(); })));
-	Up(TEXT("Fire"), [this] { Weapon->SetTrigger(false); });
+	Down(TEXT("Fire"), Or([](AFlatlineHUD& Menu) { Menu.Click(); }, Act([this] { if (UOperatorComponent* Remote = GetRemote()) Remote->SetTrigger(true); else if (Medical->IsConscious()) Weapon->SetTrigger(true); else ServerWatchNext(); })));
+	Up(TEXT("Fire"), [this] { Weapon->SetTrigger(false); if (UOperatorComponent* Remote = GetRemote()) Remote->SetTrigger(false); });
+	Down(TEXT("Device"), Or([](AFlatlineHUD&) {}, Act([this] { UseDevice(); })));
 	Down(TEXT("Focus"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { Weapon->bFocus = true; })));
 	Up(TEXT("Focus"), [this] { Weapon->bFocus = false; });
-	Down(TEXT("Reload"), Or(Nav(-1, 0), Act([this] { Weapon->HoldReload(true); })));
+	Down(TEXT("Reload"), Or(Nav(-1, 0), Act([this] { if (UOperatorComponent* Remote = GetRemote()) Pack->ServerLoad(Remote->GetUsing()); else Weapon->HoldReload(true); })));
 	Up(TEXT("Reload"), [this] { Weapon->HoldReload(false); });
-	Down(TEXT("Cycle"), Or(Nav(1, 0), Act([this] { Weapon->Cycle(); })));
+	Down(TEXT("Cycle"), Or(Nav(1, 0), Act([this] { if (!GetRemote()) Weapon->Cycle(); })));
 	Down(TEXT("Details"), Or(Nav(0, -1), [this] { Weapon->bShowDetails = !Weapon->bShowDetails; }));
 	Down(TEXT("Medical"), Or([](AFlatlineHUD& Menu) { Menu.MedicalButton(); }, [this] { if (AFlatlineHUD* Menu = GetMenu()) Menu->OpenMedical(); }));
 	Down(TEXT("Pack"), Or([](AFlatlineHUD& Menu) { Menu.PackButton(); }, [this] { if (AFlatlineHUD* Menu = GetMenu()) Menu->OpenPack(); }));
-	Down(TEXT("NextWeapon"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { Weapon->Select(Weapon->GetSlot() + 1); })));
+	Down(TEXT("NextWeapon"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { if (!Medical->IsConscious()) UseDevice(); else Weapon->Select(Weapon->GetSlot() + 1); })));
 	Down(TEXT("MenuUp"), Or(Nav(0, -1), Nothing));
 	Down(TEXT("MenuDown"), Or(Nav(0, 1), Nothing));
 	Down(TEXT("MenuLeft"), Or(Nav(-1, 0), Nothing));
@@ -779,8 +781,41 @@ void AFlatlineCharacter::PawnClientRestart()
 	}
 }
 
+UOperatorComponent* AFlatlineCharacter::GetRemote() const
+{
+	UOperatorComponent* Remote = UOperatorComponent::Of(GetPlayerState());
+	return Remote && Remote->GetUsing() ? Remote : nullptr;
+}
+
+void AFlatlineCharacter::UseDevice()
+{
+	UOperatorComponent* Remote = UOperatorComponent::Of(GetPlayerState());
+	if (!Remote)
+	{
+		return;
+	}
+	if (!Medical->IsConscious())
+	{
+		Remote->ServerNext();
+	}
+	else if (Remote->GetUsing())
+	{
+		Remote->Leave();
+	}
+	else if (ADevice* Device = Pack->FindDevice())
+	{
+		Weapon->SetTrigger(false);
+		Remote->ServerUse(Device);
+	}
+}
+
 void AFlatlineCharacter::OnMove(const FInputActionValue& Value)
 {
+	if (UOperatorComponent* Remote = GetRemote())
+	{
+		if (Medical->IsConscious()) Remote->Leave(); // walks away from it
+		return;
+	}
 	Haul->Struggle();
 	const FVector2D Stick = Value.Get<FVector2D>().GetClampedToMaxSize(1);
 	const FRotator Heading(0, GetControlRotation().Yaw, 0);
@@ -795,12 +830,22 @@ void AFlatlineCharacter::OnLook(const FInputActionValue& Value)
 		return; // the mouse is a cursor now
 	}
 	const FVector2D Counts = Value.Get<FVector2D>();
+	if (UOperatorComponent* Remote = GetRemote())
+	{
+		Remote->Look(FMath::RadiansToDegrees(FVector2D(Counts.X, Counts.Y) * MouseRadians));
+		return;
+	}
 	Turn(FVector2D(Counts.X, -Counts.Y) * MouseRadians);
 }
 
 void AFlatlineCharacter::OnLookStick(const FInputActionValue& Value)
 {
 	const FVector2D Stick = Value.Get<FVector2D>();
+	if (UOperatorComponent* Remote = GetRemote())
+	{
+		Remote->Look(FMath::RadiansToDegrees(FVector2D(Stick.X, Stick.Y) * Stick.Size() * StickRadiansPerSec * GetWorld()->GetDeltaSeconds()));
+		return;
+	}
 	Turn(FVector2D(Stick.X, -Stick.Y) * Stick.Size() * StickRadiansPerSec * GetWorld()->GetDeltaSeconds());
 }
 

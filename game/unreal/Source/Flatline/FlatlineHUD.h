@@ -39,6 +39,8 @@ private:
 
 	void OpenPage(EPage NewPage);
 	void DrawOverlay(const AFlatlineCharacter& Me);
+	/** Looking through a turret or camera. */
+	void DrawDevice(const class UOperatorComponent& Remote, const FString& Who, const FString& Keys);
 	void DrawPain(const AFlatlineCharacter& Me);
 	void DrawMedical(AFlatlineCharacter& Me);
 	void DrawPack(AFlatlineCharacter& Me);

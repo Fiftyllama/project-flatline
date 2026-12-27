@@ -51,6 +51,9 @@ private:
 	FVector GetFocus() const;
 	void LookX(float Value);
 	void LookY(float Value);
+	void Press();
+	void Unpress();
+	void NextDevice();
 
 	UPROPERTY() TObjectPtr<AFlatlineCharacter> Home;
 	UPROPERTY() TObjectPtr<AActor> Chosen; // null: follow the brain

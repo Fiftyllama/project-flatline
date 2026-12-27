@@ -30,7 +30,7 @@ Single source of truth for what is out — deferrals ruled in other docs are col
 
 **Game structure**
 - No progression/meta between rounds (v1)
-- **Vehicles: deferred, not banned.** Ship on foot + logistics transport; proper vehicles (Squad-style) are a designed-for-later milestone (see §3.1)
+- **Vehicles: deferred, not banned.** Idea from the designer (2026-12-27): a brain can be put into a vehicle and drive it. Remote control belongs to the player, not the body (`UOperatorComponent`), so a vehicle can use it. Ship on foot + logistics transport; proper vehicles (Squad-style) are a designed-for-later milestone (see §3.1)
 - MVP roles: Rifleman, Corpsman, Doctor, Squad Leader (chosen on joining a round). No automatic defences — deployed structures are always player-controlled. More roles later (engineer, team commander, etc.)
 - No authored single-player campaign. Bots exist for backfill and solo practice only.
 - MVP content cap: 2 factions, 1 map, 4 weapons — but the map/force systems are built for more
@@ -98,6 +98,8 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **Disconnects:** the body stays in the world, inert, until the player rejoins (rejoin token, persistent server-side state). No bot takeover. (Supersedes Salt Cut's bot handback.)
 - **Recycling (rotating reserve):** at base, a player can recycle themselves, placing their brain in base storage. *(Open: whether a stored interface can be re-bodied later by its owner, and what happens to the body and its kit.)*
 - **Defensive structures (MVP):** deployable, and **never automatic** — every structure must be controlled by a player: the one who deployed it, or a spectating brain (unconscious or in storage). 
+  - **Rulings 2026-12-27, built the same day:** anyone may set one up, not only the buyer or a certain role. It fires only while someone controls it.
+  - *(Assistant's starting choices: a turret takes MG magazines by hand, turns 80 degrees either way and can be shot to pieces; an awake soldier must stand beside it, an unconscious one or a stored brain controls it from anywhere; each base has one fixed turret and one fixed camera. Numbers in `devices.json`.)*
   - **MVP roster:** the main base is inherently a defensive structure (its defences are controlled the same way); **buildable turrets** are the deployable structure. Deploy cost comes from points.
   - **Cameras (MVP):** fixed cameras at the main base, plus buildable cameras (cost from points). Spectating brains can view them.
 

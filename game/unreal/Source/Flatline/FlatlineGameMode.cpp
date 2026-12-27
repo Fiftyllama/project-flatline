@@ -1,6 +1,7 @@
 #include "FlatlineGameMode.h"
 
 #include "Brain.h"
+#include "Device.h"
 #include "Engine/TargetPoint.h"
 #include "EngineUtils.h"
 #include "Flatline.h"
@@ -62,6 +63,23 @@ void AFlatlineGameMode::BeginPlay()
 	}
 	Pool[0] = Pool[1] = Flatline::Content::GetMedicalTables()->StartPoints;
 	SpawnCasualties();
+	SpawnDefences();
+}
+
+void AFlatlineGameMode::SpawnDefences()
+{
+	for (TActorIterator<ADevice> It(GetWorld()); It; ++It) It->Destroy();
+	for (TActorIterator<ABaseZone> It(GetWorld()); It; ++It)
+	{
+		// Beside the gate, over the front wall; and behind the zone, above everything.
+		const FRotator Facing(0, It->Side == 2 ? 180 : 0, 0);
+		const FVector Centre = It->GetActorLocation() * FVector(1, 1, 0);
+		FPackItem Turret = FPackItem::Make(TEXT("turret"));
+		Turret.bMag = true;
+		Turret.Rounds = Flatline::Content::GetMedicalTables()->Weapons[Flatline::Content::GetMedicalTables()->Devices.FindChecked(Turret.Item).Weapon].Magazine;
+		ADevice::Place(*GetWorld(), Turret, It->Side, Centre + Facing.RotateVector(FVector(700, 550, 0)), Facing.Yaw, true);
+		ADevice::Place(*GetWorld(), FPackItem::Make(TEXT("camera")), It->Side, Centre + Facing.RotateVector(FVector(-500, -900, 0)), Facing.Yaw, true);
+	}
 }
 
 void AFlatlineGameMode::SpawnCasualties()
@@ -378,6 +396,7 @@ void AFlatlineGameMode::NewRound()
 	for (TActorIterator<AItemPickup> It(GetWorld()); It; ++It) It->Destroy();
 	for (TActorIterator<ABrainStorage> It(GetWorld()); It; ++It) It->Brains.Reset();
 	SpawnCasualties();
+	SpawnDefences();
 	for (APlayerController* Player : Players)
 	{
 		RestartPlayer(Player);

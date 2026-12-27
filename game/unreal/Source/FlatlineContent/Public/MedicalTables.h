@@ -38,11 +38,12 @@ namespace Flatline::Content
 		bool IsPart() const { return Limb || !Organs.IsEmpty(); }
 		int32 Cools = 0; // organ coolers only: how many organs it keeps fresh
 		int32 Gun = -1;  // guns only: index in Weapons
+		bool bDevice = false; // can be set up: see Devices
 		int32 Holds = 0; // magazines only: rounds
 		FName Calibre;   // magazines and rounds
 		bool IsRounds() const { return !Calibre.IsNone() && Holds == 0; }
 		/** For the shelf it is sorted under. */
-		bool IsArms() const { return Gun >= 0 || !Calibre.IsNone(); }
+		bool IsArms() const { return Gun >= 0 || bDevice || !Calibre.IsNone(); }
 	};
 
 	/** Order matches the "actions" keys in care.json. */
@@ -84,6 +85,19 @@ namespace Flatline::Content
 		}
 	};
 
+	/** A turret or camera. */
+	struct FDeviceSpec
+	{
+		int32 Weapon = -1; // index in Weapons, or none
+		double Health = 0;
+		double YawLimit = 0;
+		double PitchMin = 0;
+		double PitchMax = 0;
+		double HeightCm = 0;
+		double BaseHeightCm = 0;
+		double SetupSec = 0;
+	};
+
 	struct FMedicalTables
 	{
 		Medical::FMedicalConfig Config;
@@ -120,6 +134,7 @@ namespace Flatline::Content
 		int32 BodyPrice = 0;
 		double BodySeconds = 0;
 
+		TMap<FName, FDeviceSpec> Devices;
 		double FillSec = 0; // per round, into a magazine or out of it
 		int32 SquadSize = 0;
 		double IdleSeconds = 0;

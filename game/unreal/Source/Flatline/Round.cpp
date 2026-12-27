@@ -1,5 +1,6 @@
 #include "Round.h"
 
+#include "Device.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -35,6 +36,11 @@ void FRoundRules::Step(double Dt, double HoldSeconds, const int32 (&Attackers)[2
 		Winner = Conscious[0] > 0 ? 1 : Conscious[1] > 0 ? 2 : 3;
 		Why = ERoundEnd::Collapse;
 	}
+}
+
+AFlatlinePlayerState::AFlatlinePlayerState()
+{
+	Operator = CreateDefaultSubobject<UOperatorComponent>(TEXT("Operator"));
 }
 
 void AFlatlinePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

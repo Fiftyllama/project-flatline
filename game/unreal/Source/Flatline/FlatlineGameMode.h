@@ -30,6 +30,8 @@ public:
 private:
 	bool IsRoundMap() const;
 	void SpawnCasualties();
+	/** Each main base has a turret and a camera of its own. */
+	void SpawnDefences();
 	void StepRound(float DeltaSeconds);
 	void NewRound();
 	void StepRoles();

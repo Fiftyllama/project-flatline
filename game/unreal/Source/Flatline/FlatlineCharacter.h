@@ -120,6 +120,10 @@ private:
 
 	class AFlatlineHUD* GetMenu() const;
 	void Haulage(bool bCarry);
+	/** What this player controls a turret or camera with, while they do. */
+	class UOperatorComponent* GetRemote() const;
+	/** Beside one: take or leave it. Unconscious: the side's next one. */
+	void UseDevice();
 	void OnMove(const FInputActionValue& Value);
 	void OnLook(const FInputActionValue& Value);
 	void OnLookStick(const FInputActionValue& Value);

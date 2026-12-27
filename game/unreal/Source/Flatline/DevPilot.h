@@ -13,6 +13,7 @@
  * =attack takes the other side's base on the round map and checks the round's course (other player =defend);
  * =crowd is a real client in the load test: runs about in the middle and logs how often it hears about the others;
  * =items checks guns, magazines, loose rounds and searching a body (other player =still);
+ * =devices checks turrets and cameras (other player =stored);
  * =slots checks role slots and standing in for the quartermaster (a player on its side =buyer, one on the other =still);
  * =tour (single player) walks through stances, shooting and injury, logs measurements and takes screenshots. Not in shipping builds.
  */
@@ -46,6 +47,9 @@ private:
 	void Attack(class AFlatlineCharacter& Me);
 	void Defend(class AFlatlineCharacter& Me);
 	void Slots(class AFlatlineCharacter& Me);
+	void Devices(class AFlatlineCharacter& Me, class AFlatlineCharacter& Body);
+	/** A brain that looks for a turret to fire. */
+	void Stored(class ABrainView& Brain);
 	void Items(class AFlatlineCharacter& Me, class AFlatlineCharacter& Body);
 	int32 Kept = 0;
 	double Fresh = 0;

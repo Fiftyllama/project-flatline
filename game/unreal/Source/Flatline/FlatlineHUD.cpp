@@ -1,6 +1,7 @@
 #include "FlatlineHUD.h"
 
 #include "Brain.h"
+#include "Device.h"
 #include "CareComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -268,6 +269,7 @@ namespace
 	{
 		const Content::FItemSpec& Spec = Content::GetMedicalTables()->Items.FindChecked(Item.Item);
 		if (Spec.Holds > 0) return FString::Printf(TEXT("%d/%d"), Item.Rounds, Spec.Holds);
+		if (Spec.bDevice) return Item.Wear ? FString::Printf(TEXT("%d%% whole"), 100 - Item.Wear) : Item.bMag ? FString::Printf(TEXT("%d rounds"), Item.Rounds) : FString();
 		if (Spec.Gun >= 0) return Item.bMag ? TEXT("loaded") : TEXT("no magazine");
 		return Spec.Stack > 1 ? FString::Printf(TEXT("x%d"), Item.Count) : FString();
 	}
@@ -420,11 +422,44 @@ void AFlatlineHUD::DrawBrain(const ABrainView& Me)
 	{
 		Trend = Me.IsCooled() ? TEXT(" - kept fresh") : TEXT(" - decaying");
 	}
+	const UOperatorComponent* Remote = UOperatorComponent::Of(Me.GetPlayerState());
+	if (Remote && IsValid(Remote->GetUsing()))
+	{
+		DrawDevice(*Remote, FString(Where) + TEXT(" - ") + Condition + Trend, Remote->GetUsing()->GetGun() ? TEXT("Click  fire     T  next") : TEXT("T  next"));
+		return;
+	}
 	Panel(390, 580, 500, 104, FLinearColor(0.012f, 0.02f, 0.025f, 0.85f));
 	Text(410, 592, Where, Pale, 1.1f);
 	Text(410, 622, Condition + Trend, Percent >= 100 ? Amber : Teal);
 	const AFlatlineCharacter* Soldier = Me.IsWatchingBrain() ? nullptr : Cast<AFlatlineCharacter>(Me.GetWatching());
-	Text(410, 652, (Soldier ? FString::Printf(TEXT("Watching %s"), Soldier->GetPlayerState() ? *Soldier->GetPlayerState()->GetPlayerName() : TEXT("a soldier")) : FString(TEXT("Watching your brain"))) + TEXT("     Click  watch someone else"), Pale * 0.8f, 0.9f);
+	Text(410, 652, (Soldier ? FString::Printf(TEXT("Watching %s"), Soldier->GetPlayerState() ? *Soldier->GetPlayerState()->GetPlayerName() : TEXT("a soldier")) : FString(TEXT("Watching your brain"))) + (Me.GetPlace() == EBrainPlace::Storage ? TEXT("     Click  someone else     T  turrets and cameras") : TEXT("     Click  watch someone else")), Pale * 0.8f, 0.9f);
+}
+
+void AFlatlineHUD::DrawDevice(const UOperatorComponent& Remote, const FString& Who, const FString& Keys)
+{
+	const ADevice& Device = *Remote.GetUsing();
+	const float S = Canvas->SizeY / 720.f;
+	const FVector2D Middle(Canvas->SizeX / 2, Canvas->SizeY / 2);
+	const Content::FWeaponSpec* Gun = Device.GetGun();
+	if (Gun)
+	{
+		const FVector Mark = Project(Device.GetEye() + Device.DirectionOf(Remote.GetTurn()) * 10000);
+		DrawLine(Mark.X - 12 * S, Mark.Y, Mark.X - 4 * S, Mark.Y, Pale, 1.5f * S);
+		DrawLine(Mark.X + 4 * S, Mark.Y, Mark.X + 12 * S, Mark.Y, Pale, 1.5f * S);
+		DrawLine(Mark.X, Mark.Y + 4 * S, Mark.X, Mark.Y + 12 * S, Pale, 1.5f * S);
+		if (Remote.GetConfirm() > 0)
+		{
+			for (const float X : { -1.f, 1.f })
+			{
+				for (const float Y : { -1.f, 1.f }) DrawLine(Mark.X + X * 6 * S, Mark.Y + Y * 6 * S, Mark.X + X * 12 * S, Mark.Y + Y * 12 * S, FLinearColor(1, 0.5f, 0.08f), 2.5f * S);
+			}
+		}
+	}
+	Panel(390, 606, 500, 78, FLinearColor(0.012f, 0.02f, 0.025f, 0.85f));
+	const FString Load = !Gun ? FString() : Device.Rounds ? FString::Printf(TEXT("   %d rounds"), Device.Rounds) : FString(TEXT("   EMPTY - someone has to load it"));
+	Text(410, 616, FString::Printf(TEXT("%s%s   %d%% whole%s"), Device.bFixed ? TEXT("Base ") : TEXT(""), *Content::GetMedicalTables()->Items.FindChecked(Device.Item).Name, Device.GetHealthPercent(), *Load), Gun && !Device.Rounds ? Amber : Pale, 1.f);
+	Text(410, 640, Who, Teal, 0.85f);
+	Text(410, 660, Keys, Pale * 0.8f, 0.85f);
 }
 
 void AFlatlineHUD::DrawPain(const AFlatlineCharacter& Me)
@@ -917,6 +952,13 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 				}
 			}
 		}
+		if (Spec.bDevice && !bHeldSlot && Button(150, 504, 248, 30, TEXT("Set up in front of you"), true, FLinearColor(0.045f, 0.075f, 0.09f), 0.8f))
+		{
+			Pack.ServerDeploy(Held);
+			Held = INDEX_NONE;
+			Close(); // stand still and watch
+			return;
+		}
 		if (!InHand->Parts.IsEmpty())
 		{
 			FString Inside;
@@ -945,12 +987,13 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	// An unconscious soldier in front of you can be searched; at a machine, the machine comes first.
 	AFlatlineCharacter* Body = Station ? nullptr : Me.GetCare()->FindPatient();
 	Body = Body && !Body->GetMedical()->IsConscious() ? Body : nullptr;
+	ADevice* Device = Station || Body ? nullptr : Pack.FindDevice();
 	if (Body != Pack.GetSearched().Body && GetWorld()->GetTimeSeconds() > NextSearch)
 	{
 		NextSearch = GetWorld()->GetTimeSeconds() + 1;
 		Pack.ServerSearch(Body);
 	}
-	for (int32 i = 0; i < FMath::Min(Ground.Num(), Station || Body ? 3 : 7); ++i, Y += 38)
+	for (int32 i = 0; i < FMath::Min(Ground.Num(), Station || Body || Device ? 3 : 7); ++i, Y += 38)
 	{
 		if (Button(700, Y, 330, 32, FString::Printf(TEXT("Take  %s  %s"), *ItemSpec(Ground[i]->Stack.Item).Name, *StackStatus(Ground[i]->Stack))))
 		{
@@ -978,6 +1021,21 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 		}
 	};
 	auto Price = [](uint8 Side, int32 Points) { return Side ? FString::Printf(TEXT("  %dp"), Points) : FString(); };
+	if (Device)
+	{
+		const Content::FWeaponSpec* Gun = Device->GetGun();
+		Text(700, 272, FString::Printf(TEXT("%s%s,  %d%% whole%s"), Device->bFixed ? TEXT("Base ") : TEXT(""), *ItemSpec(Device->Item).Name, Device->GetHealthPercent(), Gun ? *FString::Printf(TEXT(",  %d rounds"), Device->Rounds) : TEXT("")), Teal);
+		if (Gun && Button(700, 298, 210, 32, FString::Printf(TEXT("Load %s"), *ItemSpec(Gun->Mag).Name), Pack.Count(Gun->Mag) > 0))
+		{
+			Pack.ServerLoad(Device);
+		}
+		if (!Device->bFixed && Button(918, 298, 210, 32, TEXT("Pack away"), !Device->bManned))
+		{
+			Pack.ServerPackUp(Device);
+			Close();
+			return;
+		}
+	}
 	if (Body)
 	{
 		Text(700, 272, TEXT("Searching the unconscious soldier"), Teal);
@@ -1106,13 +1164,20 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 	const UMedicalComponent* Medical = Me->GetMedical();
 	const UWeaponComponent* Weapon = Me->GetWeapon();
 
-	if (!Medical->IsConscious())
+	const UOperatorComponent* Remote = UOperatorComponent::Of(Me->GetPlayerState());
+	if (Remote && IsValid(Remote->GetUsing()))
+	{
+		const bool bGun = Remote->GetUsing()->GetGun() != nullptr;
+		if (Medical->IsConscious()) DrawDevice(*Remote, TEXT("Your body stands beside it, unprotected"), bGun ? TEXT("Click  fire     R  load     T or walk  leave") : TEXT("T or walk  leave"));
+		else DrawDevice(*Remote, Medical->GetVitals().bSedated ? TEXT("You are under anaesthetic") : TEXT("You are unconscious"), bGun ? TEXT("Click  fire     T  next") : TEXT("T  next"));
+	}
+	else if (!Medical->IsConscious())
 	{
 		const AFlatlineCharacter* Watched = Me->GetWatched();
 		const FString Who = Watched && Watched->GetPlayerState() ? Watched->GetPlayerState()->GetPlayerName() : FString(TEXT("a soldier"));
 		Panel(390, 606, 500, 78, FLinearColor(0.012f, 0.02f, 0.025f, 0.85f));
 		Text(410, 618, Medical->GetVitals().bSedated ? TEXT("You are under anaesthetic") : TEXT("You are unconscious"), Pale, 1.1f);
-		Text(410, 650, Watched ? FString::Printf(TEXT("Watching %s   -   click for the next"), *Who) : FString(TEXT("Click to watch someone else")), Pale * 0.8f, 0.9f);
+		Text(410, 650, Watched ? FString::Printf(TEXT("Watching %s     Click  next     T  turrets and cameras"), *Who) : FString(TEXT("Click  watch someone else     T  turrets and cameras")), Pale * 0.8f, 0.9f);
 	}
 	else
 	{
@@ -1128,6 +1193,18 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 					DrawLine(Aim.X + X * 6 * S, Aim.Y + Y * 6 * S, Aim.X + X * 12 * S, Aim.Y + Y * 12 * S, FLinearColor(1, 0.5f, 0.08f), 2.5f * S);
 				}
 			}
+		}
+		if (const double Left = Me->GetPack()->GetWorkLeft(); Left > 0)
+		{
+			Text(520, 560, FString::Printf(TEXT("Working...  %.1f s   -   keep still"), Left), Teal, 1.f);
+		}
+		else if (!Me->GetPack()->GetNote().IsEmpty())
+		{
+			Text(520, 560, Me->GetPack()->GetNote(), Amber, 1.f);
+		}
+		else if (const ADevice* Near = Page == EPage::None ? Me->GetPack()->FindDevice() : nullptr)
+		{
+			Text(520, 560, FString::Printf(TEXT("T  use the %s%s"), *Content::GetMedicalTables()->Items.FindChecked(Near->Item).Name.ToLower(), Near->bManned ? TEXT(" (someone is using it)") : TEXT("")), Pale * 0.9f, 0.95f);
 		}
 		if (Weapon->GetIndex() == INDEX_NONE)
 		{

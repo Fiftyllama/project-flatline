@@ -41,7 +41,10 @@ class FLATLINE_API AFlatlinePlayerState : public APlayerState
 	GENERATED_BODY()
 
 public:
+	AFlatlinePlayerState();
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	/** Turrets and cameras. */
+	UPROPERTY() TObjectPtr<class UOperatorComponent> Operator;
 	UPROPERTY(Replicated) uint8 Side = 0;
 	/** Their side's shared pool. Only sent to its own members: the enemy's is not known. */
 	UPROPERTY(Replicated) uint16 Pool = 0;

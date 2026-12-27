@@ -1,6 +1,7 @@
 #include "Brain.h"
 
 #include "Components/InputComponent.h"
+#include "Device.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -191,6 +192,11 @@ void ABrainView::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
 
 void ABrainView::LookX(float Value)
 {
+	if (UOperatorComponent* Remote = UOperatorComponent::Of(GetPlayerState()); Remote && Remote->GetUsing())
+	{
+		Remote->Look(FVector2D(Value * 2, 0));
+		return;
+	}
 	if (Controller && Value != 0)
 	{
 		FRotator View = Controller->GetControlRotation();
@@ -201,12 +207,34 @@ void ABrainView::LookX(float Value)
 
 void ABrainView::LookY(float Value)
 {
+	if (UOperatorComponent* Remote = UOperatorComponent::Of(GetPlayerState()); Remote && Remote->GetUsing())
+	{
+		Remote->Look(FVector2D(0, Value * 2));
+		return;
+	}
 	if (Controller && Value != 0)
 	{
 		FRotator View = Controller->GetControlRotation();
 		View.Pitch = FMath::Clamp(FRotator::NormalizeAxis(View.Pitch) + Value * 2, -80.0, 80.0);
 		Controller->SetControlRotation(View);
 	}
+}
+
+void ABrainView::Press()
+{
+	UOperatorComponent* Remote = UOperatorComponent::Of(GetPlayerState());
+	if (Remote && Remote->GetUsing()) Remote->SetTrigger(true);
+	else ServerNext();
+}
+
+void ABrainView::Unpress()
+{
+	if (UOperatorComponent* Remote = UOperatorComponent::Of(GetPlayerState())) Remote->SetTrigger(false);
+}
+
+void ABrainView::NextDevice()
+{
+	if (UOperatorComponent* Remote = UOperatorComponent::Of(GetPlayerState())) Remote->ServerNext();
 }
 
 void ABrainView::SetupPlayerInputComponent(UInputComponent* Input)
@@ -216,8 +244,13 @@ void ABrainView::SetupPlayerInputComponent(UInputComponent* Input)
 	Input->BindAxisKey(EKeys::MouseY, this, &ABrainView::LookY);
 	Input->BindAxisKey(EKeys::Gamepad_RightX, this, &ABrainView::LookX);
 	Input->BindAxisKey(EKeys::Gamepad_RightY, this, &ABrainView::LookY);
-	Input->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABrainView::ServerNext);
-	Input->BindKey(EKeys::Gamepad_RightTrigger, IE_Pressed, this, &ABrainView::ServerNext);
+	for (const FKey& Key : { EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger })
+	{
+		Input->BindKey(Key, IE_Pressed, this, &ABrainView::Press);
+		Input->BindKey(Key, IE_Released, this, &ABrainView::Unpress);
+	}
+	Input->BindKey(EKeys::T, IE_Pressed, this, &ABrainView::NextDevice);
+	Input->BindKey(EKeys::Gamepad_FaceButton_Left, IE_Pressed, this, &ABrainView::NextDevice);
 	Input->BindKey(EKeys::F5, IE_Pressed, this, &ABrainView::ServerNewBody);
 }
 
