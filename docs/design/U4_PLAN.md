@@ -8,16 +8,16 @@ Status: PROPOSED 2026-12-27, order and open questions not yet agreed. Start here
 - U0-U2 done. U3 is built except stretchers (postponed). Its automated tests pass, but nobody has played it by hand.
 - Engine: launcher UE 5.8.4. The server runs inside the editor program; `FlatlineServer` cannot be built without a source-built engine.
 - Networking: Iris. 56 updates a second at 60 players, 33-34 at 120 (simulated players, i7-8700, editor build). Goal: at least 30 at 120.
-- The Linux client compiles. It has never been packaged or run on SteamOS.
+- Packaged clients (2026-12-27, `Tools\package.bat`): Windows Development plays the full round test against the editor server (21 checks) and the role-slot test. Windows Shipping joins a server. Linux Development is packaged but has never been run.
 - There are no bots. The simulated players in `LoadTest.cpp` are a measuring tool.
 
 ## Steps
 0. **Play U3 by hand** and fix what turns up. Rebuild first: `Tools\build-editor.bat`.
-1. **Source-built engine.** Needs the designer: link a GitHub account to Epic. Pin the 5.8.4 tag. *Done when:* the project, unit tests and network tests run on it.
+1. **Source-built engine.** Needs the designer: link a GitHub account to Epic, and make that account's login available to git on this PC (checked 2026-12-27: the Epic repository is not visible from here). Pin the 5.8.4 tag. *Done when:* the project, unit tests and network tests run on it.
 2. **Standalone server** for Windows and Linux: build, package, data tables included, start script and settings file. *Done when:* a packaged client plays a round on a packaged server.
-3. **Release-build check.** Known fault: `UPackComponent::ServerChooseRole` is compiled only outside Shipping, so a Shipping build could not choose roles. Look for others like it, and confirm the development commands are gone.
+3. **Release-build check.** Client side done 2026-12-27, except choosing a role by hand in a Shipping build. Fixed: choosing roles was compiled out of Shipping; a Shipping client ignores the server address the engine normally takes, so it joins with `-FlatlineJoin=address:port`. Every other block left out of Shipping is development-only (injuring, moving, resetting, table reload, test pilots). Still missing: a join screen in the game. Repeat the check on the server once it can be built.
 4. **Measure again** on the real server at 60 and 120, then finish the sending list: shots only to players in earshot or near the bullet. Also measure how a client draws 120 soldiers, which has never been done.
-5. **SteamOS client:** package, run on the device, frame rate, gamepad through every menu. Native Linux first, Proton as fallback.
+5. **SteamOS client:** packaged; next: run on the device, frame rate, gamepad through every menu. Native Linux first, Proton as fallback.
 6. **Bots**, in this order: move and fight; take points and bases; basic first aid and dragging. They only fill empty places and give way to people. No bot takes over a disconnected player's body (ruled).
 7. **Long-run test:** 2-3 hours with bots and simulated players; watch memory, update rate, leftover items and bodies, and disconnects.
 8. **The 2-hour session** with real people on the server. This is the exit.

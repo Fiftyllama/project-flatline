@@ -18,6 +18,8 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 ## Build and test (Windows)
 - `Tools\build-editor.bat` — compiles the editor target (Visual Studio 2022, MSVC 14.44.35230+).
 - `Tools\build-linux.bat` — cross-compiles the Linux/SteamOS game client (UE Linux toolchain v26_clang-20.1.8 in `C:\UnrealToolchains`).
+- `Tools\package.bat [Win64|Linux] [Development|Shipping]` — packages the client into `Saved\Packages\<config>`. Start it with `Flatline.exe -FlatlineJoin=<ip>:<port>` to join a server (7777 is the default port). A plain address works in Development only.
+- `python Tools/net_test.py ... --client <path to the packaged Flatline\Binaries\Win64\Flatline.exe>` — runs a network test with packaged Development clients against the editor server.
 - `Tools\run-tests.bat [Filter]` — runs automation tests headless (default filter `Flatline`). Exits non-zero if any test fails or none run.
 - `Tools\play.bat` — the training range in a window. `play.bat <ip>` joins a host; `play.bat /Game/Maps/Range?listen` hosts.
 - `Tools\play-two.bat` — a dedicated server and two windows on this machine: the training range, or `play-two.bat front` for the two-sided round map.

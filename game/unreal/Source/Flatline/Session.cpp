@@ -24,6 +24,18 @@ FString UFlatlineLocalPlayer::GetGameLoginOptions() const
 	return TEXT("Token=") + Token.TrimStartAndEnd();
 }
 
+void AFlatlineController::BeginPlay()
+{
+	Super::BeginPlay();
+	static bool bTried = false; // once per run: a refused or lost connection lands back on the default map
+	FString Address;
+	if (!bTried && IsLocalController() && GetNetMode() == NM_Standalone && FParse::Value(FCommandLine::Get(), TEXT("FlatlineJoin="), Address))
+	{
+		bTried = true;
+		ClientTravel(Address, TRAVEL_Absolute);
+	}
+}
+
 void AFlatlineController::PawnLeavingGame()
 {
 	AFlatlineGameMode* Game = GetWorld()->GetAuthGameMode<AFlatlineGameMode>();

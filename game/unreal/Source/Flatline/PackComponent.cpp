@@ -1242,7 +1242,6 @@ void UPackComponent::DropStack(const FPackItem& Stack, FVector Offset)
 
 void UPackComponent::ServerChooseRole_Implementation(uint8 NewRole)
 {
-#if !UE_BUILD_SHIPPING
 	if (Content::GetMedicalTables()->Roles.IsValidIndex(NewRole) && CanHandleItems() && CastChecked<AFlatlineCharacter>(GetOwner())->CanChooseRole())
 	{
 		AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(CastChecked<AFlatlineCharacter>(GetOwner())->GetPlayerState());
@@ -1258,5 +1257,4 @@ void UPackComponent::ServerChooseRole_Implementation(uint8 NewRole)
 		}
 		Restock();
 	}
-#endif
 }

@@ -21,6 +21,9 @@ class FLATLINE_API AFlatlineController : public APlayerController
 	GENERATED_BODY()
 
 public:
+	/** Joins the server named with -FlatlineJoin=address[:port]. A Shipping client ignores the plain address the engine normally accepts. */
+	virtual void BeginPlay() override;
+
 	/** In a round the body stays behind instead of vanishing. */
 	virtual void PawnLeavingGame() override;
 };

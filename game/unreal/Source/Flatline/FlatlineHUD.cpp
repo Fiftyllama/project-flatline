@@ -1236,7 +1236,6 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 			Text(700, 340, TEXT("It comes without a brain"), Pale * 0.7f, 0.9f);
 		}
 	}
-#if !UE_BUILD_SHIPPING
 	Text(150, 548, Me.CanChooseRole() ? (Me.GetSide() ? TEXT("Choose your role for this round (replaces your pack)") : TEXT("Change role (replaces your pack)")) : Cast<AFlatlinePlayerState>(Me.GetPlayerState()) && Cast<AFlatlinePlayerState>(Me.GetPlayerState())->bJobChosen ? TEXT("Your role is set for this round") : TEXT("Choose your role at your own base"), Pale * 0.7f, 0.9f);
 	for (int32 i = 0; Me.CanChooseRole() && i < Tables.Roles.Num(); ++i)
 	{
@@ -1247,7 +1246,6 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 			Pack.ServerChooseRole(i);
 		}
 	}
-#endif
 }
 
 void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
