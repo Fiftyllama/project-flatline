@@ -29,4 +29,5 @@ private:
 
 	FRoundRules Round;
 	double RestartAt = 0;
+	double Pool[2] = {};
 };

@@ -214,15 +214,34 @@ void UDevPilot::Attack(AFlatlineCharacter& Me)
 	}
 	const int32 Theirs = 2 - Side;
 	auto ToGoal = [&](double Within) { const FVector To = Goal->GetActorLocation() - Me.GetActorLocation(); if (To.Size2D() > Within) Me.AddMovementInput((FMath::Abs(Me.GetActorLocation().Y) > 60 && To.Size2D() > 2500 ? FVector(To.X, -Me.GetActorLocation().Y * 20, 0) : To).GetSafeNormal2D()); };
+	const AFlatlinePlayerState* Mine = Cast<AFlatlinePlayerState>(Me.GetPlayerState());
+	AResourcePoint* Near = nullptr;
+	for (TActorIterator<AResourcePoint> It(GetWorld()); It; ++It)
+	{
+		Near = !Near || FVector::Dist2D(It->GetActorLocation(), Home->GetActorLocation()) < FVector::Dist2D(Near->GetActorLocation(), Home->GetActorLocation()) ? *It : Near;
+	}
+	if (!Mine || !Near)
+	{
+		return;
+	}
+	const Flatline::Content::FMedicalTables& Tables = *Flatline::Content::GetMedicalTables();
+	const double Ahead = Goal->GetActorLocation().X > 0 ? 1 : -1;
 	const FPilotStep Steps[] = {
 		{ 3, nullptr, nullptr, [&] { Check(TEXT("starts at its own base, round running"), Home->GetActorLocation().X * Me.GetActorLocation().X > 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && State->bRound && State->bBegan && !State->Winner);
-			Check(TEXT("the other player is on the other side"), Partner.IsValid() && Partner->GetSide() == 3 - Side); Check(TEXT("roles can be chosen here"), Me.CanChooseRole()); } },
-		{ 48, nullptr, [&] { ToGoal(100); }, [&] { Check(TEXT("reached the enemy base, clock counting"), Goal->Contains(Me.GetPose().Feet) && State->Held[Theirs] > 0); Check(TEXT("no role change at the enemy base"), !Me.CanChooseRole()); } },
-		{ 9, nullptr, [&] { if (State->Contested[Theirs] && Stock == 0) Stock = State->Held[Theirs]; }, [&] { Check(TEXT("a defender in the zone stops the clock"), State->Contested[Theirs] && Stock > 0 && State->Held[Theirs] == Stock); } },
-		{ 62, nullptr, nullptr, [&] { Check(TEXT("base taken wins the round"), State->Winner == Side && State->Why == ERoundEnd::BaseTaken && State->RestartIn > 0); } },
+			Check(TEXT("the other player is seen on the other side, a kilometre off"), Partner.IsValid() && Partner->GetSide() == 3 - Side && FVector::Dist2D(Partner->GetActorLocation(), Me.GetActorLocation()) > 90000); Check(TEXT("roles can be chosen here"), Me.CanChooseRole());
+			Check(TEXT("own pool known, the enemy's not"), Mine->Pool >= Tables.StartPoints && Mine->IncomePerMin == Tables.BaseIncomePerMin && Partner.IsValid() && Partner->GetPlayerState<AFlatlinePlayerState>()->Pool == 0); } },
+		{ 5, [&] { Me.ServerPlace(&Me, Near->GetActorLocation()); }, nullptr, [&] { Check(TEXT("taking a resource point"), Near->Taker == Side && Near->Held > 0 && Near->Side == 0); } },
+		{ Tables.PointSeconds, nullptr, nullptr, [&] { Check(TEXT("point taken, income up"), Near->Side == Side && Mine->IncomePerMin == Tables.BaseIncomePerMin + Tables.PointIncomePerMin); } },
+		{ 12, [&] { Me.ServerPlace(&Me, Goal->GetActorLocation() - FVector(Ahead * 2500, 0, 0)); MarkYaw = Mine->Pool; }, [&] { if (GetWorld()->GetTimeSeconds() - StepStart > 1) ToGoal(100); }, [&] { Check(TEXT("the point pays after leaving it"), Near->Side == Side && Mine->Pool >= MarkYaw + 4);
+			Check(TEXT("reached the enemy base, clock counting"), Goal->Contains(Me.GetPose().Feet) && State->Held[Theirs] > 0); Check(TEXT("no role change at the enemy base"), !Me.CanChooseRole()); } },
+		{ 11, nullptr, [&] { if (State->Contested[Theirs] && Stock == 0) Stock = State->Held[Theirs]; }, [&] { Check(TEXT("a defender in the zone stops the clock"), State->Contested[Theirs] && Stock > 0 && State->Held[Theirs] == Stock); } },
+		{ 68, nullptr, nullptr, [&] { Check(TEXT("base taken wins the round"), State->Winner == Side && State->Why == ERoundEnd::BaseTaken && State->RestartIn > 0); } },
 	};
 	const FPilotStep After[] = {
-		{ 3, nullptr, nullptr, [&] { Check(TEXT("new round, back at the own base"), !State->Winner && State->Held[Theirs] == 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && Me.GetMedical()->IsConscious()); } },
+		{ 3, nullptr, nullptr, [&] { Check(TEXT("new round, back at the own base"), !State->Winner && State->Held[Theirs] == 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && Me.GetMedical()->IsConscious());
+			Check(TEXT("points and pool start again"), Near->Side == 0 && Mine->Pool < Tables.StartPoints + 5); } },
+		{ 2.5, [&] { Me.ServerPlace(&Me, FVector(-25000 * Ahead, 0, 1)); if (Partner.IsValid()) Me.ServerPlace(Partner.Get(), FVector(25000 * Ahead, 0, 1)); Me.GetWeapon()->Select(1); }, nullptr, nullptr },
+		{ 2, [&] { if (Partner.IsValid()) { Me.GetController()->SetControlRotation((Partner->GetPose().Feet + FVector(0, 0, 130) - Me.GetEyeLocation()).Rotation()); Me.GetWeapon()->SetTrigger(true); Me.GetWeapon()->SetTrigger(false); } }, nullptr, [&] { Check(TEXT("a rifle hits at 500 m"), Partner.IsValid() && Partner->GetMedical()->GetVisible().Bleeding != 0); } },
 		{ 2, [&] { if (Partner.IsValid()) Me.ServerHurt(Partner.Get(), 1, 0, EHurt::Arrest); }, nullptr, [&] { Check(TEXT("nobody left conscious loses"), State->Winner == Side && State->Why == ERoundEnd::Collapse); } },
 	};
 	if (!bSecondRound)

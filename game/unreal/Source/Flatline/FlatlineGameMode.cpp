@@ -39,6 +39,12 @@ void AFlatlineGameMode::BeginPlay()
 		{
 			GetWorld()->SpawnActor<ABrainStorage>(It->GetActorLocation(), It->GetActorRotation());
 		}
+		if (It->ActorHasTag(TEXT("ResourcePoint")))
+		{
+			AResourcePoint* Point = GetWorld()->SpawnActorDeferred<AResourcePoint>(AResourcePoint::StaticClass(), It->GetActorTransform());
+			Point->Label = It->Tags.Num() > 1 ? It->Tags[1].ToString() : FString(TEXT("?"));
+			Point->FinishSpawning(It->GetActorTransform());
+		}
 		if (It->ActorHasTag(TEXT("Base")))
 		{
 			ABaseZone* Zone = GetWorld()->SpawnActorDeferred<ABaseZone>(ABaseZone::StaticClass(), It->GetActorTransform());
@@ -46,6 +52,7 @@ void AFlatlineGameMode::BeginPlay()
 			Zone->FinishSpawning(It->GetActorTransform());
 		}
 	}
+	Pool[0] = Pool[1] = Flatline::Content::GetMedicalTables()->StartPoints;
 	SpawnCasualties();
 }
 
@@ -163,6 +170,39 @@ void AFlatlineGameMode::StepRound(float DeltaSeconds)
 		NewRound();
 	}
 
+	double Income[2] = { Tables.BaseIncomePerMin, Tables.BaseIncomePerMin };
+	for (TActorIterator<AResourcePoint> Point(GetWorld()); Point; ++Point)
+	{
+		int32 Present[2] = {};
+		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+		{
+			if (It->GetSide() && It->GetController() && It->GetMedical()->IsConscious() && Point->Contains(It->GetPose().Feet))
+			{
+				++Present[It->GetSide() - 1];
+			}
+		}
+		if (Round.bBegan && !Round.Winner)
+		{
+			Point->Step(DeltaSeconds, Present);
+		}
+		if (Point->Side)
+		{
+			Income[Point->Side - 1] += Tables.PointIncomePerMin;
+		}
+	}
+	for (int32 i = 0; i < 2; ++i)
+	{
+		Pool[i] += Round.bBegan && !Round.Winner ? Income[i] * DeltaSeconds / 60 : 0;
+	}
+	for (APlayerState* Player : GameState->PlayerArray)
+	{
+		if (AFlatlinePlayerState* Mine = Cast<AFlatlinePlayerState>(Player); Mine && Mine->Side)
+		{
+			Mine->Pool = FMath::Clamp(FMath::FloorToInt(Pool[Mine->Side - 1]), 0, 65535);
+			Mine->IncomePerMin = FMath::RoundToInt(Income[Mine->Side - 1]);
+		}
+	}
+
 	AFlatlineGameState* Shown = GetGameState<AFlatlineGameState>();
 	Shown->bRound = true;
 	Shown->bBegan = Round.bBegan;
@@ -180,6 +220,8 @@ void AFlatlineGameMode::NewRound()
 {
 	UE_LOG(LogFlatline, Log, TEXT("ROUND new"));
 	Round = FRoundRules();
+	Pool[0] = Pool[1] = Flatline::Content::GetMedicalTables()->StartPoints;
+	for (TActorIterator<AResourcePoint> It(GetWorld()); It; ++It) It->Reset();
 	TArray<APlayerController*> Players;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{

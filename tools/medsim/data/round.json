@@ -3,5 +3,6 @@
   "sides": ["Blue", "Ochre"],
   "hold_seconds": 60,
   "zone_radius_cm": 500,
-  "restart_seconds": 20
+  "restart_seconds": 20,
+  "supply": {"_doc": "Resource points. capture_seconds: time in the zone to take one. start: each side's pool at the start. base_per_min: income without any point. point_per_min: income for each point held.", "capture_seconds": 30, "radius_cm": 400, "start": 100, "base_per_min": 10, "point_per_min": 20}
 }

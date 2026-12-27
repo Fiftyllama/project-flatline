@@ -305,12 +305,12 @@ namespace Flatline::Content
 		{
 			Out.OneArmRecoilDeg = T.Number(TEXT("one_arm_recoil_deg"));
 			Out.OneArmReloadMultiplier = T.Positive(TEXT("one_arm_reload_multiplier"));
-			Out.WeaponRangeCm = T.Positive(TEXT("range_cm"));
 			for (const FTable& Row : T.Rows(TEXT("weapons")))
 			{
 				FWeaponSpec& Spec = Out.Weapons.AddDefaulted_GetRef();
 				Spec.Name = Row.String(TEXT("name"));
 				Spec.Magazine = static_cast<int32>(Row.Positive(TEXT("magazine")));
+				Spec.RangeCm = Row.Positive(TEXT("range_cm"));
 				Spec.IntervalSec = Row.Positive(TEXT("interval_s"));
 				Spec.ReloadSec = Row.Positive(TEXT("reload_s"));
 				Spec.bAutomatic = Row.Bool(TEXT("automatic"));
@@ -592,6 +592,12 @@ namespace Flatline::Content
 		Out.HoldSeconds = Round.Positive(TEXT("hold_seconds"));
 		Out.ZoneRadiusCm = Round.Positive(TEXT("zone_radius_cm"));
 		Out.RestartSeconds = Round.Positive(TEXT("restart_seconds"));
+		const FTable Supply = Round.Child(TEXT("supply"));
+		Out.PointSeconds = Supply.Positive(TEXT("capture_seconds"));
+		Out.PointRadiusCm = Supply.Positive(TEXT("radius_cm"));
+		Out.StartPoints = Supply.Number(TEXT("start"));
+		Out.BaseIncomePerMin = Supply.Number(TEXT("base_per_min"));
+		Out.PointIncomePerMin = Supply.Number(TEXT("point_per_min"));
 		const TArray<TSharedPtr<FJsonValue>>* Sides = nullptr;
 		if (!Round.Object || !Round.Object->TryGetArrayField(TEXT("sides"), Sides) || Sides->Num() != 2 || !(*Sides)[0]->TryGetString(Out.Sides[0]) || !(*Sides)[1]->TryGetString(Out.Sides[1]))
 		{

@@ -85,6 +85,8 @@ public:
 	UFUNCTION(Server, Reliable) void ServerResetRange();
 	/** Development only: injure this soldier for tests and practice. */
 	UFUNCTION(Server, Reliable) void ServerHurt(AFlatlineCharacter* Target, uint8 Region, float Damage, uint8 Flags);
+	/** Development only: puts a soldier's feet somewhere, for tests on a large map. */
+	UFUNCTION(Server, Reliable) void ServerPlace(AFlatlineCharacter* Target, FVector Feet);
 	/** Development only: every machine re-reads its data tables. */
 	UFUNCTION(Server, Reliable) void ServerReloadTables();
 	UFUNCTION(NetMulticast, Reliable) void MulticastReloadTables();

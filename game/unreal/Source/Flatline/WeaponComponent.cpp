@@ -255,7 +255,7 @@ void UWeaponComponent::Resolve(const FVector& Origin, const FVector& Direction, 
 {
 	AFlatlineCharacter* Shooter = GetCharacter();
 	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
-	const FVector End = Origin + Direction * Tables.WeaponRangeCm;
+	const FVector End = Origin + Direction * GetSpec().RangeCm;
 
 	FHitResult Wall;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineShot), false, Shooter);

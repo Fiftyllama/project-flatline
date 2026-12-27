@@ -54,7 +54,7 @@ AFlatlineCharacter::AFlatlineCharacter(const FObjectInitializer& Init)
 	PrimaryActorTick.bCanEverTick = true;
 	SetNetUpdateFrequency(60);
 	SetMinNetUpdateFrequency(30);
-	SetNetCullDistanceSquared(FMath::Square(30000.0)); // the whole map: rifles reach across it
+	SetNetCullDistanceSquared(FMath::Square(120000.0)); // the whole map. Revisit against bandwidth with 30 a side (U4)
 	bUseControllerRotationYaw = true;
 	GetCapsuleComponent()->InitCapsuleSize(40, StanceHalfHeights[0]);
 
@@ -545,6 +545,17 @@ void AFlatlineCharacter::ServerHurt_Implementation(AFlatlineCharacter* Target, u
 		{
 			Target->Medical->Treat([](FPatient& Body) { Body.Arrest(); });
 		}
+	}
+#endif
+}
+
+void AFlatlineCharacter::ServerPlace_Implementation(AFlatlineCharacter* Target, FVector Feet)
+{
+#if !UE_BUILD_SHIPPING
+	if (Target)
+	{
+		Target->SetActorLocation(Feet + FVector(0, 0, Target->GetCapsuleComponent()->GetScaledCapsuleHalfHeight() + 3), false, nullptr, ETeleportType::TeleportPhysics);
+		Target->Haul->ClientPutDown(Target->GetActorLocation());
 	}
 #endif
 }

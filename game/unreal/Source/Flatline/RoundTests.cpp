@@ -38,6 +38,26 @@ bool FFlatlineRoundTest::RunTest(const FString& Parameters)
 	Run(Draw, 1, None, None, Both);
 	Run(Draw, 1, None, None, None);
 	TestEqual(TEXT("both at once is a draw"), Draw.Winner, static_cast<uint8>(3));
+
+	FPointRules Point;
+	auto Stand = [&Point](int32 Seconds, int32 First, int32 Second)
+	{
+		const int32 Present[2] = { First, Second };
+		for (int32 i = 0; i < Seconds * 10; ++i) Point.Step(0.1, 30, Present);
+	};
+	Stand(20, 1, 0);
+	TestTrue(TEXT("a point is being taken"), Point.Side == 0 && Point.Taker == 1 && FMath::IsNearlyEqual(Point.Held, 20, 0.2));
+	Stand(60, 1, 1);
+	TestTrue(TEXT("an enemy in it stops the clock"), Point.bContested && Point.Side == 0 && FMath::IsNearlyEqual(Point.Held, 20, 0.2));
+	Stand(11, 1, 0);
+	TestEqual(TEXT("taken"), Point.Side, static_cast<uint8>(1));
+	Stand(300, 0, 0);
+	TestEqual(TEXT("it stays theirs when they leave"), Point.Side, static_cast<uint8>(1));
+	Stand(20, 0, 1);
+	Stand(10, 1, 0);
+	TestTrue(TEXT("the holder drives the clock back"), Point.Side == 1 && Point.Taker == 2 && FMath::IsNearlyEqual(Point.Held, 10, 0.3));
+	Stand(21, 0, 1);
+	TestTrue(TEXT("the enemy can take it"), Point.Side == 2 && Point.Held == 0);
 	return true;
 }
 

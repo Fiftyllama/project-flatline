@@ -1,11 +1,12 @@
 """Builds the greybox round map as an editable level: /Game/Maps/Front. Re-running replaces it.
-Two mirrored bases about 180 m apart with a clear road between them. Run with Tools\\make-front.bat."""
+Two mirrored bases about 1 km apart with a clear road between them, and five resource points. Run with Tools\\make-front.bat."""
 import random
 
 import unreal
 
 MAP = "/Game/Maps/Front"
-BASE_X = 9000
+BASE_X = 50000
+HALF_LENGTH, HALF_WIDTH = 54000, 20000
 levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
 actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 if unreal.EditorAssetLibrary.does_asset_exist(MAP):
@@ -36,9 +37,16 @@ def marker(name, x, y, tags, z, yaw):
     t.set_actor_label(name)
 
 
-box("Ground", 0, 0, -50, 24000, 12000, 50, grid)
-for i, (x, y, sx, sy) in enumerate([(-11990, 0, 20, 12000), (11990, 0, 20, 12000), (0, -5990, 24000, 20), (0, 5990, 24000, 20)]):
+box("Ground", 0, 0, -50, 2 * HALF_LENGTH, 2 * HALF_WIDTH, 50, grid)
+for i, (x, y, sx, sy) in enumerate([(-HALF_LENGTH, 0, 20, 2 * HALF_WIDTH), (HALF_LENGTH, 0, 20, 2 * HALF_WIDTH), (0, -HALF_WIDTH, 2 * HALF_LENGTH, 20), (0, HALF_WIDTH, 2 * HALF_LENGTH, 20)]):
     box(f"Boundary{i}", x, y, 0, sx, sy, 400)
+
+# One resource point near each base, three across the middle. They sit clear of obstacles.
+POINTS = {"A": (-26000, 5000), "B": (0, -11000), "C": (0, 0), "D": (0, 11000), "E": (26000, -5000)}
+for label, (x, y) in POINTS.items():
+    marker(f"Point{label}", x, y, ["ResourcePoint", label], 1, 0)
+    for i, (dx, dy, sx, sy) in enumerate([(520, 260, 60, 260), (-520, -260, 60, 260), (-200, 560, 260, 60), (200, -560, 260, 60)]):
+        box(f"Point{label}Cover{i}", x + dx, y + dy, 0, sx, sy, 100)
 
 for side, s in ((1, 1), (2, -1)):
     n = f"Side{side}_"
@@ -73,23 +81,39 @@ for side, s in ((1, 1), (2, -1)):
         wall(f"ZoneCover{i}", 700, y * 0.33, 60, 220, 100)
         wall(f"GateCover{i}", 1900, y * 0.5, 60, 260, 100)
 
+
+def house(name, x, y):
+    """Four walls, a doorway at each end and a roof."""
+    box(f"{name}_L", x, y - 290, 0, 800, 20, 280)
+    box(f"{name}_R", x, y + 290, 0, 800, 20, 280)
+    for e in (-1, 1):
+        box(f"{name}_E{e}a", x + e * 390, y - 175, 0, 20, 230, 280)
+        box(f"{name}_E{e}b", x + e * 390, y + 175, 0, 20, 230, 280)
+        box(f"{name}_E{e}c", x + e * 390, y, 210, 20, 120, 70)
+    box(f"{name}_Roof", x, y, 280, 800, 600, 20)
+
+
 # Between the bases: the same obstacles for both sides, turned half round. |y| < 350 stays clear as the road.
 random.seed(7)
-kinds = [("Low", 60, 260, 100), ("Low", 260, 60, 100), ("Prone", 60, 300, 45), ("Block", 160, 160, 220), ("Wall", 40, 500, 240), ("Wall", 500, 40, 240), ("Hut", 500, 400, 280)]
+kinds = [("Low", 60, 300, 100)] * 3 + [("Low", 300, 60, 100)] * 2 + [("Block", 200, 200, 240)] * 2 + [("Wall", 40, 600, 240), ("Wall", 600, 40, 240), ("Bank", 160, 2200, 260), ("House", 800, 600, 300), ("House", 800, 600, 300)]
 placed = []
 tries = 0
-while len(placed) < 60 and tries < 5000:
+while len(placed) < 300 and tries < 40000:
     tries += 1
     name, sx, sy, h = random.choice(kinds)
-    x, y = random.uniform(300, 6700), random.choice((-1, 1)) * random.uniform(700, 5400)
-    if all(abs(x - ox) > 450 or abs(y - oy) > 450 for ox, oy in placed):
-        placed.append((x, y))
+    x, y = random.uniform(500, BASE_X - 3500), random.choice((-1, 1)) * random.uniform(400 + sy / 2, HALF_WIDTH - 200 - sy / 2)
+    clear = all(abs(x - ox) > 250 + (sx + osx) / 2 or abs(y - oy) > 250 + (sy + osy) / 2 for ox, oy, osx, osy in placed)
+    clear = clear and all(abs(x - px) > 800 + sx / 2 or abs(y - py) > 800 + sy / 2 for px, py in POINTS.values())
+    if clear and sum(abs(x - ox) < 1500 and abs(y - oy) < 1500 for ox, oy, _, _ in placed) < 3:
+        placed.append((x, y, sx, sy))
         for half in (1, -1):
-            box(f"{name}{len(placed)}_{half}", half * x, half * y, 0, sx, sy, h)
-for i, x in enumerate((0, 2200, 4400)):
-    for half in ((1,) if x == 0 else (1, -1)):
-        box(f"RoadCover{i}_{half}", half * x, half * 420, 0, 260, 80, 100)
-        box(f"RoadCoverB{i}_{half}", half * x + 500, half * -420, 0, 260, 80, 100)
+            if name == "House":
+                house(f"House{len(placed)}_{half}", half * x, half * y)
+            else:
+                box(f"{name}{len(placed)}_{half}", half * x, half * y, 0, sx, sy, h)
+for i, x in enumerate(range(2500, BASE_X - 3500, 2500)):
+    for half in (1, -1):
+        box(f"RoadCover{i}_{half}", half * x, half * 420 * (1 if i % 2 else -1), 0, 260, 80, 100)
 
 sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 900), unreal.Rotator(0, -48, -35))
 sun.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)

@@ -12,6 +12,7 @@ namespace Flatline::Content
 		Medical::FImpactProfile Impact;
 		int32 Magazine = 0;
 		double IntervalSec = 0;
+		double RangeCm = 0;
 		double ReloadSec = 0;
 		bool bAutomatic = false;
 		bool bManualAction = false; // the shooter works the action between shots
@@ -67,7 +68,6 @@ namespace Flatline::Content
 		TArray<FWeaponSpec> Weapons;
 		double OneArmRecoilDeg = 0;
 		double OneArmReloadMultiplier = 1;
-		double WeaponRangeCm = 0;
 
 		FIntPoint PackGrid = FIntPoint::ZeroValue;
 		TMap<FName, FItemSpec> Items;
@@ -94,6 +94,11 @@ namespace Flatline::Content
 		double HoldSeconds = 0;
 		double ZoneRadiusCm = 0;
 		double RestartSeconds = 0;
+		double PointSeconds = 0;       // to take a resource point
+		double PointRadiusCm = 0;
+		double StartPoints = 0;        // in each side's pool
+		double BaseIncomePerMin = 0;   // without holding anything
+		double PointIncomePerMin = 0;  // for each resource point held
 	};
 
 	/** The repo's canonical tables when running from a checkout, otherwise the staged copies. */

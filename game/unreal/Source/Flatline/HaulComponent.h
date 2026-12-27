@@ -45,6 +45,8 @@ public:
 	void LeaveTable();
 	/** Server only. Puts the body down, or straight onto a table. */
 	void Release(AOperatingTable* Onto = nullptr);
+	/** Server moved this body itself: its owner must take the new place as given. */
+	UFUNCTION(Client, Reliable) void ClientPutDown(FVector Location);
 	/** Owning client: this player did something while being moved. */
 	void Struggle();
 	/** Server only: ends being moved, if conscious. */
@@ -58,7 +60,6 @@ public:
 private:
 	UFUNCTION(Server, Reliable) void ServerBreakFree();
 	/** The owner's own machine ends the hold at exactly the server's position; movement corrections alone can be lost. */
-	UFUNCTION(Client, Reliable) void ClientPutDown(FVector Location);
 	/** A clear spot beside this soldier for a body with the given capsule. */
 	FVector FindPutDownSpot(const AFlatlineCharacter& Body) const;
 	void SetHeld(bool bHeld);

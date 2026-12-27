@@ -3,6 +3,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
+#include "Flatline.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MedicalTables.h"
 #include "Net/UnrealNetwork.h"
@@ -40,6 +41,8 @@ void AFlatlinePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AFlatlinePlayerState, Side);
+	DOREPLIFETIME_CONDITION(AFlatlinePlayerState, Pool, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AFlatlinePlayerState, IncomePerMin, COND_OwnerOnly);
 }
 
 uint8 AFlatlinePlayerState::SideOf(const APlayerState* Player)
@@ -60,11 +63,11 @@ void AFlatlineGameState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AFlatlineGameState, RestartIn);
 }
 
-ABaseZone::ABaseZone()
+AZone::AZone()
 {
 	bReplicates = true;
 	bAlwaysRelevant = true;
-	SetNetUpdateFrequency(1);
+	SetNetUpdateFrequency(4);
 	SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
 	Disc = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Disc"));
 	Pole = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("Pole"));
@@ -75,33 +78,44 @@ ABaseZone::ABaseZone()
 	}
 }
 
-void ABaseZone::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+void AZone::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME(ABaseZone, Side);
+	DOREPLIFETIME(AZone, Side);
 }
 
-void ABaseZone::BeginPlay()
+void AZone::BeginPlay()
 {
 	Super::BeginPlay();
-	const double Radius = Content::GetMedicalTables()->ZoneRadiusCm;
+	const double Radius = GetRadius();
 	Disc->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
 	Disc->SetRelativeScale3D(FVector(Radius / 50, Radius / 50, 0.02));
 	Pole->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
 	Pole->SetRelativeLocation(FVector(0, 0, 400));
 	Pole->SetRelativeScale3D(FVector(0.15, 0.15, 8)); // seen over cover from across the map
-	for (UStaticMeshComponent* Mesh : { Disc.Get(), Pole.Get() })
+	Paint = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")), this);
+	Disc->SetMaterial(0, Paint);
+	Pole->SetMaterial(0, Paint);
+	OnRep_Side();
+}
+
+void AZone::OnRep_Side()
+{
+	if (Paint)
 	{
-		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")), this);
-		Material->SetVectorParameterValue(TEXT("Color"), SideColor(Side) * 1.6f);
-		Mesh->SetMaterial(0, Material);
+		Paint->SetVectorParameterValue(TEXT("Color"), Side ? SideColor(Side) * 1.6f : FLinearColor(0.5f, 0.5f, 0.5f));
 	}
 }
 
-bool ABaseZone::Contains(const FVector& Feet) const
+bool AZone::Contains(const FVector& Feet) const
 {
 	const FVector Offset = Feet - GetActorLocation();
-	return Offset.SizeSquared2D() < FMath::Square(Content::GetMedicalTables()->ZoneRadiusCm) && FMath::Abs(Offset.Z) < 300;
+	return Offset.SizeSquared2D() < FMath::Square(GetRadius()) && FMath::Abs(Offset.Z) < 300;
+}
+
+double ABaseZone::GetRadius() const
+{
+	return Content::GetMedicalTables()->ZoneRadiusCm;
 }
 
 ABaseZone* ABaseZone::Find(const UWorld& World, uint8 Side)
@@ -114,6 +128,67 @@ ABaseZone* ABaseZone::Find(const UWorld& World, uint8 Side)
 		}
 	}
 	return nullptr;
+}
+
+// ---- Resource points ----
+
+void FPointRules::Step(double Dt, double CaptureSeconds, const int32 (&Present)[2])
+{
+	bContested = Present[0] > 0 && Present[1] > 0;
+	if (bContested)
+	{
+		return;
+	}
+	const uint8 Here = Present[0] > 0 ? 1 : Present[1] > 0 ? 2 : 0;
+	if (Here && Here != Side && (Held <= 0 || Taker == Here))
+	{
+		Taker = Here;
+		Held += Dt;
+		if (Held >= CaptureSeconds)
+		{
+			Side = Here;
+			Taker = 0;
+			Held = 0;
+		}
+		return;
+	}
+	Held = FMath::Max(0.0, Held - Dt);
+	Taker = Held > 0 ? Taker : 0;
+}
+
+void AResourcePoint::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AResourcePoint, Label);
+	DOREPLIFETIME(AResourcePoint, Taker);
+	DOREPLIFETIME(AResourcePoint, Held);
+	DOREPLIFETIME(AResourcePoint, bContested);
+}
+
+double AResourcePoint::GetRadius() const
+{
+	return Content::GetMedicalTables()->PointRadiusCm;
+}
+
+void AResourcePoint::Step(double Dt, const int32 (&Present)[2])
+{
+	Rules.Step(Dt, Content::GetMedicalTables()->PointSeconds, Present);
+	if (Side != Rules.Side)
+	{
+		Side = Rules.Side;
+		OnRep_Side();
+		UE_LOG(LogFlatline, Log, TEXT("ROUND point %s to side %d"), *Label, Side);
+	}
+	Taker = Rules.Taker;
+	Held = FMath::Clamp(FMath::FloorToInt(Rules.Held), 0, 255);
+	bContested = Rules.bContested;
+}
+
+void AResourcePoint::Reset()
+{
+	Rules = FPointRules();
+	const int32 Nobody[2] = {};
+	Step(0, Nobody);
 }
 
 FLinearColor Flatline::SideColor(uint8 Side)

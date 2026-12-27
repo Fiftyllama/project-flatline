@@ -296,7 +296,39 @@ void AFlatlineHUD::DrawRound()
 		Text(24, 24, FString::Printf(TEXT("You are %s - waiting for the other side"), *SideName(Mine)), Pale, 0.9f);
 		return;
 	}
+	const AFlatlinePlayerState* Me = Cast<AFlatlinePlayerState>(GetOwningPlayerController()->PlayerState);
 	Text(24, 24, FString::Printf(TEXT("You are %s"), *SideName(Mine)), Pale * 0.8f, 0.9f);
+	Text(24, 46, FString::Printf(TEXT("Points %d   +%d / min"), Me ? Me->Pool : 0, Me ? Me->IncomePerMin : 0), Teal, 0.9f);
+
+	// Where things are, at any distance: ours teal, theirs amber, nobody's pale.
+	const FVector Eye = GetOwningPlayerController()->PlayerCameraManager->GetCameraLocation();
+	TArray<FVector2D, TInlineAllocator<8>> Marks;
+	auto Mark = [&](const AZone& Zone, const FString& Name)
+	{
+		FVector At = Project(Zone.GetActorLocation() + FVector(0, 0, 850));
+		if (At.Z > 0 && !IsMenuOpen())
+		{
+			// One above the other when they line up.
+			while (Marks.ContainsByPredicate([&](const FVector2D& Other) { return FMath::Abs(Other.X - At.X) < 130 * Unit && FMath::Abs(Other.Y - At.Y) < 18 * Unit; }))
+			{
+				At.Y -= 18 * Unit;
+			}
+			Marks.Add(FVector2D(At.X, At.Y));
+			const FString Line = FString::Printf(TEXT("%s  %.0f m"), *Name, FVector::Dist2D(Eye, Zone.GetActorLocation()) / 100);
+			DrawText(Line, Zone.Side == 0 ? Pale : Zone.Side == Mine ? Teal : Amber, At.X - 20 * Unit, At.Y - 20 * Unit, GEngine->GetMediumFont(), 0.75f * Unit);
+		}
+	};
+	for (TActorIterator<ABaseZone> It(GetWorld()); It; ++It)
+	{
+		Mark(**It, It->Side == Mine ? TEXT("Base") : TEXT("Enemy base"));
+	}
+	const AFlatlineCharacter* Soldier = Cast<AFlatlineCharacter>(GetOwningPawn());
+	const AResourcePoint* Here = nullptr;
+	for (TActorIterator<AResourcePoint> It(GetWorld()); It; ++It)
+	{
+		Mark(**It, It->Label);
+		Here = Soldier && It->Contains(Soldier->GetPose().Feet) ? *It : Here;
+	}
 	const int32 Needed = FMath::RoundToInt(Content::GetMedicalTables()->HoldSeconds);
 	float Y = 24;
 	for (int32 i = 0; i < 2; ++i)
@@ -311,6 +343,16 @@ void AFlatlineHUD::DrawRound()
 		Panel(454, Y + 24, 372, 6, FLinearColor(0.05f, 0.08f, 0.09f));
 		Panel(454, Y + 24, 372.f * FMath::Min(1.f, static_cast<float>(State->Held[i]) / Needed), 6, bOurs ? Amber : Teal);
 		Y += 52;
+	}
+	if (Here)
+	{
+		const int32 Seconds = FMath::RoundToInt(Content::GetMedicalTables()->PointSeconds);
+		const FString Holding = Here->bContested ? FString(TEXT("CONTESTED")) : Here->Taker ? FString::Printf(TEXT("%s taking it: %d / %d s"), Here->Taker == Mine ? TEXT("you are") : TEXT("the enemy is"), Here->Held, Seconds)
+			: Here->Side == Mine ? FString(TEXT("yours")) : Here->Side ? FString(TEXT("the enemy's")) : FString(TEXT("nobody's"));
+		Panel(440, Y - 6, 400, 44, FLinearColor(0.012f, 0.02f, 0.025f, 0.85f));
+		Text(454, Y, FString::Printf(TEXT("Point %s: %s"), *Here->Label, *Holding), Here->bContested || Here->Taker == 3 - Mine ? Amber : Teal);
+		Panel(454, Y + 24, 372, 6, FLinearColor(0.05f, 0.08f, 0.09f));
+		Panel(454, Y + 24, 372.f * FMath::Min(1.f, static_cast<float>(Here->Held) / Seconds), 6, Here->Taker == Mine ? Teal : Amber);
 	}
 }
 

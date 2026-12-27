@@ -23,6 +23,18 @@ struct FLATLINE_API FRoundRules
 	void Step(double Dt, double HoldSeconds, const int32 (&Attackers)[2], const int32 (&Defenders)[2], const int32 (&Conscious)[2]);
 };
 
+/** Who holds a resource point. It stays with a side until the other one takes it. */
+struct FLATLINE_API FPointRules
+{
+	uint8 Side = 0;
+	uint8 Taker = 0;     // whose time Held is
+	double Held = 0;
+	bool bContested = false;
+
+	/** Present: conscious soldiers of each side in the zone. */
+	void Step(double Dt, double CaptureSeconds, const int32 (&Present)[2]);
+};
+
 UCLASS()
 class FLATLINE_API AFlatlinePlayerState : public APlayerState
 {
@@ -31,6 +43,9 @@ class FLATLINE_API AFlatlinePlayerState : public APlayerState
 public:
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	UPROPERTY(Replicated) uint8 Side = 0;
+	/** Their side's shared pool. Only sent to its own members: the enemy's is not known. */
+	UPROPERTY(Replicated) uint16 Pool = 0;
+	UPROPERTY(Replicated) uint16 IncomePerMin = 0;
 	/** 0 without a player or on the training range. */
 	static uint8 SideOf(const APlayerState* Player);
 };
@@ -53,25 +68,60 @@ public:
 	UPROPERTY(Replicated) uint8 RestartIn = 0;
 };
 
-/** The ground attackers must hold inside a base. */
-UCLASS()
-class FLATLINE_API ABaseZone : public AActor
+/** A marked circle of ground that belongs to a side, or to nobody. */
+UCLASS(Abstract)
+class FLATLINE_API AZone : public AActor
 {
 	GENERATED_BODY()
 
 public:
-	ABaseZone();
+	AZone();
 	virtual void BeginPlay() override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 	bool Contains(const FVector& Feet) const;
-	/** This side's zone, or null. */
-	static ABaseZone* Find(const UWorld& World, uint8 Side);
+	virtual double GetRadius() const { return 0; }
 
-	UPROPERTY(Replicated) uint8 Side = 0;
+	UPROPERTY(ReplicatedUsing = OnRep_Side) uint8 Side = 0;
+	UFUNCTION() void OnRep_Side();
 
 private:
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Disc;
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Pole;
+	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Paint;
+};
+
+/** The ground attackers must hold inside a base. */
+UCLASS()
+class FLATLINE_API ABaseZone : public AZone
+{
+	GENERATED_BODY()
+
+public:
+	virtual double GetRadius() const override;
+	/** This side's zone, or null. */
+	static ABaseZone* Find(const UWorld& World, uint8 Side);
+};
+
+/** Pays points into the pool of the side that holds it. */
+UCLASS()
+class FLATLINE_API AResourcePoint : public AZone
+{
+	GENERATED_BODY()
+
+public:
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+	virtual double GetRadius() const override;
+	/** Server only. */
+	void Step(double Dt, const int32 (&Present)[2]);
+	void Reset();
+
+	UPROPERTY(Replicated) FString Label;
+	UPROPERTY(Replicated) uint8 Taker = 0;
+	UPROPERTY(Replicated) uint8 Held = 0;
+	UPROPERTY(Replicated) bool bContested = false;
+
+private:
+	FPointRules Rules;
 };
 
 namespace Flatline
