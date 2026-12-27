@@ -243,10 +243,6 @@ void UHaulComponent::SetHeld(bool bHeld)
 	// the server must not judge their position, because the bearer decides it.
 	Movement->StopMovementImmediately();
 	Movement->bIgnoreClientMovementErrorChecksAndCorrection = bHeld;
-	if (GetCharacter()->GetLocalRole() == ROLE_SimulatedProxy)
-	{
-		Movement->SetComponentTickEnabled(!bHeld);
-	}
 	if (bHeld)
 	{
 		Movement->DisableMovement();
@@ -259,6 +255,14 @@ void UHaulComponent::SetHeld(bool bHeld)
 
 void UHaulComponent::FollowBearer()
 {
+	// Someone else's held body needs no movement of its own. Checked every frame, because a brain transplant can make the body
+	// yours, or stop it being yours, while it is held.
+	UFlatlineMovement* Movement = GetCharacter()->GetFlatlineMovement();
+	const bool bMoves = !(bHeldLocally && GetCharacter()->GetLocalRole() == ROLE_SimulatedProxy);
+	if (Movement->IsComponentTickEnabled() != bMoves)
+	{
+		Movement->SetComponentTickEnabled(bMoves);
+	}
 	if (Table && !Bearer)
 	{
 		AFlatlineCharacter* Patient = GetCharacter();

@@ -133,6 +133,7 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
 - **Screen vignette comes mainly from pain**, not from damage in general.
 - **Bleeding out blacks you out slowly** — a gradual fade driven by blood loss/OXY, distinct from the pain vignette, so the player can tell "I'm hurting" from "I'm fading".
 - Splints reduce fracture pain (§5).
+- **Treated wounds keep a good part of their initial pain** (ruling 2026-12-27), so pain has to be managed after the bleeding stops. Starting value: 70% (`pain.json` → `dressed_factor`, was 50%). *(Open: whether that pain fades over time; today it lasts as long as the damage does.)*
 - **Effects** (ruling 2026-12-24): pain vignette, slower movement, aim shake, slower handling, forced crouch at high pain, collapse at paincrit — scaled by tier.
 - **Tiers:** CM reference (pain as % of max): none · mild (20) · discomforting (30) · moderate (40) · distressing (60) · severe/softcrit (75) · horrible/paincrit (85). In CM, toxin causes the most pain, burns second, oxygen damage none; overdosing a painkiller doubles its effect. **All 7 tiers adopted** (ruling 2026-12-24); players feel a gradient, not tier names. 
 - **Pain and OXY never share a switch** (ruling 2026-12-24):

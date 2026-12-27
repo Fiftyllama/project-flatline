@@ -9,6 +9,7 @@
  * -FlatlinePilot=shoot aims at the other player's chest and fires; =strafe runs side to side;
  * =medic treats the other player (=idle) through every field care action and logs PASS or FAIL per check;
  * =surgeon does the same for medicines, the operating table and surgery (other player =still);
+ * =transplant moves a limbless player's brain into another body, which that player (=nugget) then has to walk;
  * =attack takes the other side's base on the round map and checks the round's course (other player =defend);
  * =tour (single player) walks through stances, shooting and injury, logs measurements and takes screenshots. Not in shipping builds.
  */
@@ -38,6 +39,7 @@ private:
 	void RunSteps(TConstArrayView<FPilotStep> Steps);
 	void Surgeon(class AFlatlineCharacter& Me, class AFlatlineCharacter& Patient);
 	void Medic(class AFlatlineCharacter& Me, class AFlatlineCharacter& Patient);
+	void Transplant(class AFlatlineCharacter& Me, class AFlatlineCharacter& Patient);
 	void Attack(class AFlatlineCharacter& Me);
 	void Defend(class AFlatlineCharacter& Me);
 	void Check(const TCHAR* What, bool bOk);
@@ -48,6 +50,8 @@ private:
 	FVector Mark = FVector::ZeroVector;
 	double MarkYaw = 0;
 	bool bSecondRound = false;
+	bool bWasBrain = false;
+	TWeakObjectPtr<class AFlatlineCharacter> Donor;
 	void Tour(class AFlatlineCharacter& Me, APlayerController& Player);
 	int32 TourStep = 0;
 	double StepStart = 0;

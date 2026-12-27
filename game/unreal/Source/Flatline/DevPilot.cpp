@@ -47,6 +47,7 @@ void UDevPilot::Tick(float DeltaTime)
 		{
 			NextReport = World->GetTimeSeconds() + 1;
 			UE_LOG(LogFlatline, Log, TEXT("BRAIN place=%d cooled=%d damage=%.2f watching=%s own=%d"), static_cast<int32>(Brain->GetPlace()), Brain->IsCooled(), Brain->GetDamage(), *GetNameSafe(Brain->GetWatching()), Brain->IsWatchingBrain());
+			bWasBrain = true;
 			if (PilotMode() == TEXT("tour"))
 			{
 				++Stock;
@@ -103,6 +104,23 @@ void UDevPilot::Tick(float DeltaTime)
 	if (Mode == TEXT("defend"))
 	{
 		Defend(*Me);
+	}
+	if (Mode == TEXT("transplant") && Other)
+	{
+		Transplant(*Me, *Other);
+	}
+	if (Mode == TEXT("nugget") && bWasBrain && Me->GetMedical()->IsConscious())
+	{
+		// In the new body: get up and walk away from the table.
+		Me->GetHaul()->Struggle();
+		if (!Me->GetHaul()->IsHeld()) Me->AddMovementInput(FVector(0, Me->GetActorLocation().Y < 280 ? 1 : 0, 0));
+		if (Now > NextShot)
+		{
+			NextShot = Now + 0.5;
+			const FOwnVitals& V = Me->GetMedical()->GetVitals();
+			UE_LOG(LogFlatline, Log, TEXT("NEWBODY arms=%d crawl=%d legs=%d blood=%d pain=%d oxy=%d missing=%d tick=%d stance=%d held=%d speed=%.0f weapon=%d"), V.Arms, V.bCrawlOnly, V.LegLoad, V.BloodMl, V.Pain, V.Oxygen, Me->GetMedical()->GetVisible().Missing,
+				Me->GetFlatlineMovement()->IsComponentTickEnabled(), static_cast<int32>(Me->GetFlatlineMovement()->GetStance()), Me->GetHaul()->IsHeld(), Me->GetVelocity().Size2D(), Me->GetWeapon()->GetFeed().Rounds);
+		}
 	}
 	if (Mode == TEXT("surgeon") && Other)
 	{
@@ -177,6 +195,42 @@ void UDevPilot::Check(const TCHAR* What, bool bOk)
 {
 	Failures += bOk ? 0 : 1;
 	UE_LOG(LogFlatline, Log, TEXT("MEDIC %s %s"), bOk ? TEXT("PASS") : TEXT("FAIL"), What);
+}
+
+void UDevPilot::Transplant(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
+{
+	using namespace Flatline::Medical;
+	using EAction = Flatline::Content::ECareAction;
+	if (!Donor.IsValid())
+	{
+		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+		{
+			if (!It->GetPlayerState() && *It != &Patient && FVector::Dist2D(It->GetActorLocation(), FVector::ZeroVector) < 300) Donor = *It;
+		}
+		return;
+	}
+	AFlatlineCharacter& Body = *Donor;
+	UCareComponent& Care = *Me.GetCare();
+	UPackComponent& Pack = *Me.GetPack();
+	const FExamReport& Exam = Care.GetExam();
+	const uint8 Head = static_cast<uint8>(ERegion::Head), Brain = static_cast<uint8>(EOrgan::Brain);
+	auto Do = [&](EAction Action, uint8 Arg = 0, FName Item = NAME_None) { Care.ServerStart(&Body, static_cast<uint8>(Action), Arg, Item); };
+	const FPilotStep Steps[] = {
+		{ 2, [&] { Pack.ServerChooseRole(2); Me.ServerPlace(&Me, FVector(-1250, 0, 1)); Me.ServerPlace(&Patient, FVector(-1190, 100, 1)); Me.ServerPlace(&Body, FVector(-1150, -60, 1)); }, nullptr, nullptr },
+		{ 2, [&] { for (const ERegion Limb : { ERegion::ArmL, ERegion::ArmR, ERegion::LegL, ERegion::LegR }) Me.ServerHurt(&Patient, static_cast<uint8>(Limb), 80, EHurt::Blast); }, nullptr, [&] { Check(TEXT("the player has no limbs left"), Patient.GetMedical()->GetVisible().Missing == 0b1111000); } },
+		{ 2, [&] { Me.ServerHurt(&Patient, Head, 0, EHurt::Extract); }, nullptr, [&] { for (AItemPickup* Pickup : Pack.GetReachablePickups()) { if (Pickup->Stack.Item == TEXT("brain")) Pack.ServerPickUp(Pickup); } } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("carrying the player's brain"), Pack.Count(TEXT("brain")) == 1 && !Patient.GetPlayerState()); } },
+		{ 1.5, [&] { Me.ServerHurt(&Body, Head, 0, EHurt::Extract); }, nullptr, nullptr },
+		{ 1.5, [&] { Me.GetHaul()->ServerHaul(&Body, EHaul::Carry); }, nullptr, [&] { Check(TEXT("carrying the healthy body"), Me.GetHaul()->GetLoad() == &Body); } },
+		{ 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Carry); }, nullptr, [&] { Check(TEXT("healthy body on the table"), Body.GetHaul()->GetTable() != nullptr); Care.ServerExamine(&Body); } },
+		{ 9.5, [&] { Do(EAction::Open, Head); }, nullptr, nullptr },
+		{ 10, [&] { Do(EAction::ReplaceOrgan, Brain, TEXT("brain")); }, nullptr, [&] { Check(TEXT("the player is in the other body"), Body.GetPlayerState() != nullptr && !(Exam.OrgansMissing & (1 << Brain))); } },
+		{ 9, [&] { Do(EAction::Close, Head); }, nullptr, nullptr },
+		{ 6, [&] { Do(EAction::Defib); Mark = Body.GetActorLocation(); }, nullptr, [&] { Check(TEXT("alive, with all limbs"), Body.GetMedical()->IsConscious() && Body.GetMedical()->GetVisible().Missing == 0); } },
+		{ 8, nullptr, nullptr, [&] { Check(TEXT("gets off the table and walks in it"), !Body.GetHaul()->IsHeld() && FVector::Dist2D(Body.GetActorLocation(), Mark) > 250); } },
+		{ 45, nullptr, nullptr, [&] { Check(TEXT("stands upright once its oxygen recovers"), Body.GetFlatlineMovement()->GetStance() == EStance::Stand); } },
+	};
+	RunSteps(Steps);
 }
 
 void UDevPilot::Defend(AFlatlineCharacter& Me)

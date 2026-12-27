@@ -1,9 +1,9 @@
 {
-  "_doc": "Pain is a percentage of the maximum (CM model, 7 tiers). It never affects consciousness or OXY. Tier effects: worst penalty wins against other sources. min_stance: 0 stand, 1 crouch, 2 prone.",
+  "_doc": "Pain is a percentage of the maximum (CM model, 7 tiers). It never affects consciousness or OXY. Tier effects: worst penalty wins against other sources. dressed_factor: share of a wound's pain that stays after it is dressed or sutured. min_stance: 0 stand, 1 crouch, 2 prone.",
   "per_brute": 1.0,
   "per_burn": 1.2,
   "per_toxin": 2.0,
-  "dressed_factor": 0.5,
+  "dressed_factor": 0.7,
   "fracture": 25,
   "splinted_factor": 0.3,
   "rise_per_s": 60,

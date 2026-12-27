@@ -27,6 +27,7 @@ def main():
     p.add_argument("--min-hits", type=float, default=0.9)
     p.add_argument("--medic", action="store_true", help="field care scenario instead of combat")
     p.add_argument("--surgery", action="store_true", help="medicines, operating table and surgery")
+    p.add_argument("--transplant", action="store_true", help="a limbless player's brain goes into another body, which must then work")
     p.add_argument("--round", action="store_true", help="two sides on the Front map: capture, contest, collapse, restart")
     p.add_argument("--shots", action="store_true", help="with --round: the attacker renders and saves pictures to Saved/Round")
     p.add_argument("--fps", type=int, default=120, help="client frame rate, 0 = unlimited")
@@ -54,6 +55,16 @@ def main():
     try:
         start("server", f"/Game/Maps/{'Front' if a.round else 'Range'}", "-server", f"-port={a.port}", f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
         wait("server", f"listening on port {a.port}")
+        if a.transplant:
+            start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=transplant")
+            start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=nugget")
+            wait("medic", "MEDIC done", seconds=180)
+            print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
+            body = re.findall(r"NEWBODY .*", log("patient"))
+            print("\n".join(body[::3]))
+            ok = "failures=0" in log("medic") and bool(body) and "arms=2 crawl=0 legs=0" in body[-1]
+            print("PASS" if ok else "FAIL")
+            return 0 if ok else 1
         if a.round:
             start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=attack", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
             start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=defend")
