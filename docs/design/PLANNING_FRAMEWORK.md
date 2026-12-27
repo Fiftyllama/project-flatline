@@ -20,10 +20,10 @@
 ### Next playtest — dedicated session feedback
 - Keep RO2/RS2 movement. Standard Procedures and Sub Rosa are references for sound and perceived impact, not weapon physics. Use original layered firing sounds, a brief animated kick and recovery, and distinct surface impacts. No simulated weapon rigid bodies or physics-driven handling. Preserve responsive controls and the existing magazine and chamber mechanics.
 - Retain the smaller free-aim bounds. Camera motion begins with the smallest input and gradually takes the full movement at the edge. Avoid a dead zone, a jump at the limit or adding motion twice. Test reversing at either edge with mouse and stick.
-- Trigger response is immediate locally. Only confirmed impacts indicate a player hit. Being struck should normally be noticeable without a lab HUD, but is deliberately not 100% unambiguous — pain is the main warning, and suppressed pain can make a hit easy to miss in chaos (medical v1 §7). Test guest-to-guest, host, bots and solo. Include visible world impacts and distinct firing, fly-by and surface audio.
+- Trigger response is immediate locally. Only confirmed impacts indicate a player hit. Being struck should normally be noticeable without a lab HUD, but is deliberately not 100% unambiguous — pain is the main warning, and suppressed pain can make a hit easy to miss in chaos (medical v1 §7). Test guest-to-guest, host and solo. Include visible world impacts and distinct firing, fly-by and surface audio.
 - Suppression must be distinguishable from a wound. Proposed first pass: brief sound and peripheral effects with recovery, no forced aim displacement. Compare a nearby miss, a blocked shot and a confirmed hit.
-- Medical actions cost time. Show elapsed progress, interruption and completion to both players. Audit bot and hospital timing against player timing. See medical-system-v1.md for revised lethality targets.
-- Dev mode: independently select occupied slots per team and bot fill; allow empty slots. Proposed: disable automatic victory/reset for diagnostic sessions, so one person and two friends can test without a forced round transition. Keep standard rules isolated.
+- Medical actions cost time. Show elapsed progress, interruption and completion to both players. Audit hospital timing against player timing. See medical-system-v1.md for revised lethality targets.
+- Dev mode: independently select occupied slots per team; allow empty slots. Proposed: disable automatic victory/reset for diagnostic sessions, so one person and two friends can test without a forced round transition. Keep standard rules isolated.
 
 ## 2. Anti-scope list (explicit "no" list — every entry is DEFERRED, never deleted; Pillar 0 governs)
 Single source of truth for what is out — deferrals ruled in other docs are collected here (review 2026-12-24).
@@ -32,7 +32,7 @@ Single source of truth for what is out — deferrals ruled in other docs are col
 - No progression/meta between rounds (v1)
 - **Vehicles: deferred, not banned.** Idea from the designer (2026-12-27): a brain can be put into a vehicle and drive it. Remote control belongs to the player, not the body (`UOperatorComponent`), so a vehicle can use it. Ship on foot + logistics transport; proper vehicles (Squad-style) are a designed-for-later milestone (see §3.1)
 - MVP roles: Rifleman, Corpsman, Doctor, Squad Leader (chosen on joining a round). No automatic defences — deployed structures are always player-controlled. More roles later (engineer, team commander, etc.)
-- No authored single-player campaign. Bots exist for backfill and solo practice only.
+- No authored single-player campaign. No bots: every soldier is a player (ruling 2026-12-27, replaces bots for backfill and solo practice).
 - MVP content cap: 2 factions, 1 map, 4 weapons — but the map/force systems are built for more
 
 **Gunplay**
@@ -88,7 +88,6 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **Only the quartermaster spends the pool** (role ruling 2026-12-27). Built the same day: supply machine (one stack per purchase), organ printer (one part at a time, 30 s) and body machine (one body at a time, 2 minutes, comes without a brain and keeps until it gets one). Prices are starting guesses in `tools/medsim/data/supply.json`.
 - **Roles are chosen once per round**, at your own base, and follow the player's brain into a new body.
 - **Resource points generate supply points** into one shared pool; every machine (supply machine, organ printer, body machine) draws from it.
-- Bots need resource-aware goals.
 
 ### 3.2 Long-round obligations (review 2026-12-24 — RATIFIED unless marked)
 - **The brain is the player.** The player's session binds to it. The brain is the only organ that cannot be printed or manufactured: a new brain only enters the round when a player joins (medical v1 §10).
@@ -210,7 +209,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - **U1 — FPS floor + replicated casualty:** RO2/RS2 movement, one weapon with server-authoritative hits and lag compensation, anatomical hit volumes incl. organs, confirmed-hit/suppression feedback. *Exit:* two clients shoot each other; wounds replicate; feel matches or beats Salt Cut.
 - **U2 — Medical loop parity:** wound classes, field care, scanner, grid pack, everything-is-an-item, drag, defib, transfusion, medicines with CM metabolism (chemistry deferred), main-base theatre, brain removal/storage/re-bodying. *Exit:* Salt Cut's evac → surgery → return loop playable in UE.
 - **U3 — Operational layer:** resource points, shared point pool, supply machine, organ printer, body machine, SL map, player-controlled defensive structures, mid-round join, inert disconnect + rejoin. *Exit:* a full round ends by base capture or force collapse, no time cap.
-- **U4 — Scale:** source-built engine, standalone dedicated server, up to 60 per side with bot backfill, SteamOS client (native Linux preferred, Proton fallback). *Exit:* a ~2h session on a dedicated server. Steps: `docs/design/U4_PLAN.md`.
+- **U4 — Scale:** source-built engine, standalone dedicated server, up to 60 per side, players only, SteamOS client (native Linux preferred, Proton fallback). *Exit:* a ~2h session on a dedicated server. Steps: `docs/design/U4_PLAN.md`.
 - **U5 — Playtest with strangers** → feedback loop.
 
 ## 11. Risk register (refreshed 2026-12-24)
@@ -218,7 +217,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 2. **Replication volume at up to 60 per side** (120 players on one server). **Measured 2026-12-27** (`docs/tech/LOAD_TEST.md`): the server holds 40 players at 55-60 updates a second, drops to 28 at 60 players and 11 at 120. The time goes into sending every soldier to every player, not into bandwidth or game rules. **Solved the same day by switching to Iris**, Unreal's newer replication system: 56 updates a second at 60 players and 34 at 120. Near and aimed-at soldiers are sent every update, distant ones a few times a second (ruling 2026-12-27) (per-wound, organ and chemical state; items everywhere) → medical core is server-only; replicate only what is observable (scanner data on demand); set a per-player bandwidth budget in U1.
 3. **Long waits while unconscious or in storage** → spectating brains get cameras and defensive structures; measure downtime per player per round.
 4. **No-time-cap deadlock, or early collapse** → resource-fed point pool forces action; track round-length distribution in playtests.
-5. **Bots on a resource map** → resource-aware bot goals; bots only backfill.
+5. **Too few players for a round** (no bots, ruling 2026-12-27) → rules and map must work from 10 per side; watch it in playtests.
 6. **UE weight for a solo dev** (compile times, toolchain) → medical core unit-testable without the editor; launcher engine until U4.
 7. **Scope creep** → §2 is law.
 
