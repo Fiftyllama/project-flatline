@@ -359,7 +359,29 @@ FLATLINE_TEST(FFlatlinePainTest, "Pain")
 	TestEqual(TEXT("pain follows damage"), P.GetPain(), 30 * C.PainPerBrute, 0.01);
 	P.DressWound(0);
 	P.Tick(30);
-	TestEqual(TEXT("dressing the wound eases it"), P.GetPain(), 30 * C.PainPerBrute * C.PainDressedFactor, 0.01);
+	TestEqual(TEXT("dressing the wound eases it a little"), P.GetPain(), 30 * C.PainPerBrute * FMath::Lerp(C.PainDressedFactor, C.PainSettledFactor, 30 / C.PainSettleSec), 0.05);
+	P.Tick(C.PainSettleSec);
+	const double Floor = 30 * C.PainPerBrute * C.PainSettledFactor;
+	TestEqual(TEXT("it fades"), P.GetPain(), Floor, 0.01);
+	P.Tick(3600);
+	TestEqual(TEXT("but only down to a point"), P.GetPain(), Floor, 0.01);
+	TestTrue(TEXT("surgery removes the wound and its damage"), P.RepairWound(0) && P.GetWounds().IsEmpty() && P.GetRegionDamage(ERegion::Chest) == 0);
+	P.Tick(30);
+	TestEqual(TEXT("and its pain"), P.GetPain(), 0.0);
+
+	FPatient Many = F.Patient();
+	Many.TakeHit(Hit(ERegion::Chest, 20));
+	Many.TakeHit(Hit(ERegion::ArmL, 10));
+	Many.TakeHit(Hit(ERegion::LegR, 10));
+	TestFalse(TEXT("an open wound cannot be repaired yet"), Many.RepairWound(0));
+	Many.Tick(3);
+	TestEqual(TEXT("the worst wound counts in full, the others in part"), Many.GetPain(), (20 + C.PainOtherShare * 20) * C.PainPerBrute, 0.01);
+	FPatient Refitted = F.Patient();
+	FLimbState Bad;
+	Refitted.RemoveLimb(ERegion::ArmL, true, Bad);
+	Bad.Brute = 50;
+	Refitted.AttachLimb(ERegion::ArmL, Bad);
+	TestTrue(TEXT("a damaged limb put back on can be repaired"), Refitted.GetOldDamage(ERegion::ArmL) == 50 && Refitted.RepairOldDamage(ERegion::ArmL) && Refitted.GetRegionDamage(ERegion::ArmL) == 0 && !Refitted.RepairOldDamage(ERegion::ArmL));
 
 	// Ruling: pain never knocks anyone out and never feeds OXY.
 	FPatient Agony = F.Patient();

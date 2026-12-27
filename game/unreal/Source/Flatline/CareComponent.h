@@ -64,6 +64,7 @@ struct FExamReport
 	UPROPERTY() uint8 Tourniquet = 0;
 	UPROPERTY() uint8 Disabled = 0;
 	UPROPERTY() uint8 Missing = 0;   // lost limbs
+	UPROPERTY() uint8 OldDamage = 0; // damage without a wound
 	UPROPERTY() bool bResponsive = true;
 	UPROPERTY() uint8 Opened = 0;    // surgical incisions; organs in an open region are seen directly
 	UPROPERTY() bool bOnTable = false;
@@ -107,7 +108,7 @@ public:
 	/** Actions the patient feels as surgery. */
 	static bool IsCutting(uint8 Action) { return Action == static_cast<uint8>(EAction::Open) || Action == static_cast<uint8>(EAction::RepairOrgan)
 		|| Action == static_cast<uint8>(EAction::RemoveOrgan) || Action == static_cast<uint8>(EAction::ReplaceOrgan)
-		|| IsLimbSurgery(Action); }
+		|| IsLimbSurgery(Action) || Action == static_cast<uint8>(EAction::RepairWound); }
 	static bool IsLimbSurgery(uint8 Action) { return Action == static_cast<uint8>(EAction::RemoveLimb) || Action == static_cast<uint8>(EAction::AttachLimb); }
 
 	bool IsBusy() const { return Job.Patient != nullptr; }

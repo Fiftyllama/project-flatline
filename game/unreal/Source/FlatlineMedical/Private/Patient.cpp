@@ -40,6 +40,10 @@ namespace Flatline::Medical
 		StepTourniquets(Dt);
 		StepFractures(Dt);
 		StepDrugs(Dt);
+		for (FWound& Wound : Wounds)
+		{
+			Wound.TreatedSec += Wound.bDressed ? Dt : 0;
+		}
 		BloodMl = FMath::Max(0.0, BloodMl - GetBleedMlMin() * Dt / 60.0);
 		StepOxygen(Dt);
 
@@ -136,30 +140,26 @@ namespace Flatline::Medical
 
 	double FPatient::GetPainSource() const
 	{
-		// Treated wounds hurt less: a region's pain falls with the share of its wound damage that is dressed.
-		double Total = Toxin * Config->PainPerToxin;
+		// The worst source counts in full and the rest only in part, so many small wounds do not add up to agony.
+		double Worst = 0;
+		double Sum = 0;
+		auto Add = [&](double Source) { Worst = FMath::Max(Worst, Source); Sum += Source; };
+		Add(Toxin * Config->PainPerToxin);
+		Add(bUnderKnife ? Config->SurgeryPain : 0.0);
+		for (const FWound& Wound : Wounds)
+		{
+			const double Settled = FMath::Clamp(Wound.TreatedSec / Config->PainSettleSec, 0.0, 1.0);
+			const double Left = Wound.bDressed ? FMath::Lerp(Config->PainDressedFactor, Config->PainSettledFactor, Settled) : 1.0;
+			Add(Wound.Damage * (Wound.Type == EDamageType::Burn ? Config->PainPerBurn : Config->PainPerBrute) * Left);
+		}
 		for (int32 i = 0; i < NumRegions; ++i)
 		{
 			const FRegionState& Region = Regions[i];
-			double Dressed = 0;
-			double All = 0;
-			for (const FWound& Wound : Wounds)
-			{
-				if (static_cast<int32>(Wound.Region) == i)
-				{
-					All += Wound.Damage;
-					Dressed += Wound.bDressed ? Wound.Damage : 0;
-				}
-			}
-			const double Relief = All > 0 ? FMath::Lerp(1.0, Config->PainDressedFactor, Dressed / All) : 1.0;
-			Total += (Region.Brute * Config->PainPerBrute + Region.Burn * Config->PainPerBurn) * Relief;
-			if (Region.bFractured)
-			{
-				Total += Config->PainFracture * (Region.bSplinted ? Config->PainSplintedFactor : 1.0);
-			}
-			Total += Region.bOpen ? Config->IncisionPain : 0.0;
+			Add(GetOldDamage(static_cast<ERegion>(i)) * Config->PainPerBrute * Config->PainSettledFactor);
+			Add(Region.bFractured ? Config->PainFracture * (Region.bSplinted ? Config->PainSplintedFactor : 1.0) : 0.0);
+			Add(Region.bOpen ? Config->IncisionPain : 0.0);
 		}
-		Total += bUnderKnife ? Config->SurgeryPain : 0.0;
+		const double Total = Worst + Config->PainOtherShare * (Sum - Worst);
 		return FMath::Max(0.0, FMath::Min(Total, 100.0) - GetPainRelief());
 	}
 
@@ -494,6 +494,42 @@ namespace Flatline::Medical
 		}
 		SetOrgan(Organ, FOrganState());
 		return true;
+	}
+
+	bool FPatient::RepairWound(int32 Index)
+	{
+		if (!Wounds.IsValidIndex(Index) || !Wounds[Index].bDressed)
+		{
+			return false;
+		}
+		const FWound Wound = Wounds[Index];
+		FRegionState& Region = Regions[static_cast<int32>(Wound.Region)];
+		double& Channel = Wound.Type == EDamageType::Burn ? Region.Burn : Region.Brute;
+		Channel = FMath::Max(0.0, Channel - Wound.Damage);
+		Wounds.RemoveAt(Index);
+		return true;
+	}
+
+	double FPatient::GetOldDamage(ERegion Region) const
+	{
+		double Known = 0;
+		for (const FWound& Wound : Wounds)
+		{
+			Known += Wound.Region == Region ? Wound.Damage : 0;
+		}
+		const double Old = GetRegionDamage(Region) - Known;
+		return Old > 0.01 ? Old : 0;
+	}
+
+	bool FPatient::RepairOldDamage(ERegion Region)
+	{
+		const double Old = GetOldDamage(Region);
+		FRegionState& State = Regions[static_cast<int32>(Region)];
+		const double FromBrute = FMath::Min(Old, State.Brute);
+		State.Brute -= FromBrute;
+		State.Burn = FMath::Max(0.0, State.Burn - (Old - FromBrute));
+		State.TourniquetDamage = 0;
+		return Old > 0;
 	}
 
 	bool FPatient::RemoveOrgan(EOrgan Organ, FOrganState& OutRemoved)

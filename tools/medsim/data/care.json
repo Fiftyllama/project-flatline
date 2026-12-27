@@ -30,6 +30,7 @@
     "replace_organ": {"name": "Put in organ",             "item": "*organ",      "consumes": true,  "tier": 3, "seconds": 8.0,  "trained_seconds": 8.0},
     "remove_limb":  {"name": "Take off limb",             "item": "surgical_kit", "consumes": false, "tier": 3, "seconds": 10.0, "trained_seconds": 10.0},
     "attach_limb":  {"name": "Attach limb",               "item": "*limb",       "consumes": true,  "tier": 3, "seconds": 15.0, "trained_seconds": 15.0},
+    "repair_wound": {"name": "Repair wound",              "item": "suture",      "consumes": true,  "tier": 3, "seconds": 10.0, "trained_seconds": 10.0},
     "transfuse":    {"name": "Transfuse",                 "item": "*blood",      "consumes": true,  "tier": 2, "seconds": 4.0,  "trained_seconds": 4.0}
   }
 }

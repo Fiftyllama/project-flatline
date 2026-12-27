@@ -621,6 +621,14 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 				if (Me.GetPack()->GetTier() >= Tables.Care[static_cast<int32>(EAction::SetFracture)].Tier) Offer(920, At, 190, EAction::SetFracture, i, TEXT("Set bone"));
 			});
 		}
+		if (Exam.OldDamage & Bit && bCanOperate)
+		{
+			Lines.Add([&, i](float At)
+			{
+				Text(430, At + 7, FString::Printf(TEXT("%s: old damage"), RegionNames[i]), Pale);
+				Offer(740, At, 170, EAction::RepairWound, Content::OldDamageArg + i, TEXT("Repair"));
+			});
+		}
 		if (Exam.Tourniquet & Bit)
 		{
 			Lines.Add([&, i](float At)
@@ -642,6 +650,10 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 			const bool bPackFirst = Wound.bDeep && !Wound.bPacked;
 			const TCHAR* Kind = Wound.bBurn ? TEXT("burn") : Wound.bArterial ? TEXT("ARTERIAL bleed") : Wound.bDeep ? TEXT("deep wound") : TEXT("wound");
 			Text(430, At + 7, FString::Printf(TEXT("%s: %s%s"), RegionNames[Wound.Region], Kind, Wound.bDressed ? (Wound.bArterial ? TEXT(", sutured") : TEXT(", dressed")) : Wound.bPacked ? TEXT(", packed") : TEXT("")), Wound.bDressed ? Pale * 0.7f : Amber);
+			if (Wound.bDressed && bSurgeon && Exam.bOnTable)
+			{
+				Offer(740, At, 170, EAction::RepairWound, i, TEXT("Repair"));
+			}
 			if (!Wound.bDressed)
 			{
 				if (Wound.bArterial)

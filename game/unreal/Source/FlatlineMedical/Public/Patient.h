@@ -17,6 +17,7 @@ namespace Flatline::Medical
 		bool bNeedsPacking = false;
 		bool bPacked = false;
 		bool bDressed = false;
+		double TreatedSec = 0; // since it was dressed or sutured
 	};
 
 	/** A swappable unit: a transplant is an assignment. */
@@ -94,6 +95,11 @@ namespace Flatline::Medical
 		bool Open(ERegion Region);
 		bool Close(ERegion Region);
 		bool RepairOrgan(EOrgan Organ);
+		/** Surgery on a treated wound: the wound and its damage are gone, and its pain with them. */
+		bool RepairWound(int32 Index);
+		/** The same for damage that has no wound of its own. */
+		bool RepairOldDamage(ERegion Region);
+		double GetOldDamage(ERegion Region) const;
 		/** Takes the organ out as it is. The slot stays empty until something is put in. */
 		bool RemoveOrgan(EOrgan Organ, FOrganState& OutRemoved);
 		bool InstallOrgan(EOrgan Organ, const FOrganState& NewOrgan);

@@ -170,6 +170,14 @@ FString UCareComponent::WhyNot(const AFlatlineCharacter* Patient, EAction Action
 		if (Patient == Me) return TEXT("You can't operate on yourself");
 		if (!Patient->GetHaul()->GetTable()) return TEXT("Needs an operating table");
 		return IsLimb(Arg) && Body.IsMissing(Region) == (Action == EAction::AttachLimb) ? FString() : NotNeeded;
+	case EAction::RepairWound:
+	{
+		if (Patient == Me) return TEXT("You can't operate on yourself");
+		if (!Patient->GetHaul()->GetTable()) return TEXT("Needs an operating table");
+		if (Arg >= Content::OldDamageArg) return Arg < Content::OldDamageArg + NumRegions && Body.GetOldDamage(static_cast<ERegion>(Arg - Content::OldDamageArg)) > 0 ? FString() : NotNeeded;
+		if (!Body.GetWounds().IsValidIndex(Arg)) return NotNeeded;
+		return Body.GetWounds()[Arg].bDressed ? FString() : FString(TEXT("Stop the bleeding first"));
+	}
 	case EAction::Close: return Patient != Me && Arg < NumRegions && Body.IsOpen(Region) ? FString() : NotNeeded;
 	case EAction::Transfuse: return bViable ? FString() : NotNeeded;
 	default: return NotNeeded;
@@ -257,7 +265,9 @@ void UCareComponent::Apply()
 	{
 		// The cause is stated, and it is always the same one: the patient felt it.
 		FHit Slip;
-		Slip.Region = Action == EAction::Open || IsLimbSurgery(Done.Action) ? Region : FPatient::RegionOf(static_cast<EOrgan>(Done.Arg));
+		const TArray<FWound>& Wounds = Done.Patient->GetMedical()->GetPatient()->GetWounds();
+		Slip.Region = Action == EAction::RepairWound ? (Done.Arg >= Content::OldDamageArg ? static_cast<ERegion>(Done.Arg - Content::OldDamageArg) : Wounds[Done.Arg].Region)
+			: Action == EAction::Open || IsLimbSurgery(Done.Action) ? Region : FPatient::RegionOf(static_cast<EOrgan>(Done.Arg));
 		Slip.Damage = Tables.FlinchDamage;
 		Done.Patient->GetMedical()->TakeHit(Slip, false);
 		UE_LOG(LogFlatline, Log, TEXT("CARE medic=%s patient=%s action=%s flinched"), *Me->GetName(), *Done.Patient->GetName(), *Spec.Name);
@@ -345,6 +355,26 @@ void UCareComponent::Apply()
 			}
 			break;
 		}
+		case EAction::RepairWound:
+			if (Done.Arg >= Content::OldDamageArg)
+			{
+				Body.RepairOldDamage(static_cast<ERegion>(Done.Arg - Content::OldDamageArg));
+			}
+			else if (Body.RepairWound(Done.Arg))
+			{
+				// The wounds after it moved up by one: keep anyone working on those on the right one.
+				for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+				{
+					FCareJob& Other = It->GetCare()->Job;
+					const EAction Doing = static_cast<EAction>(Other.Action);
+					const bool bOnWound = Doing == EAction::Pack || Doing == EAction::Dress || Doing == EAction::Suture || (Doing == EAction::RepairWound && Other.Arg < Content::OldDamageArg);
+					if (*It != Me && Other.Patient == Done.Patient && bOnWound && Other.Arg > Done.Arg)
+					{
+						--Other.Arg;
+					}
+				}
+			}
+			break;
 		case EAction::Close: Body.Close(Region); break;
 		case EAction::Transfuse: Body.Transfuse(Tables.Items.FindChecked(Done.Item).BloodType, Tables.Config.BloodBagMl); break;
 		case EAction::Check: Result = Body.IsCirculating() ? TEXT("Pulse and breathing") : TEXT("No pulse, not breathing"); break;
@@ -469,7 +499,7 @@ void UCareComponent::SendExam()
 		Seen.bPacked = Wound.bPacked;
 		Seen.bDressed = Wound.bDressed;
 	}
-	Exam.Fractured = Exam.Splinted = Exam.Tourniquet = Exam.Disabled = Exam.Missing = 0;
+	Exam.Fractured = Exam.Splinted = Exam.Tourniquet = Exam.Disabled = Exam.Missing = Exam.OldDamage = 0;
 	for (uint8 i = 0; i < NumRegions; ++i)
 	{
 		const ERegion Region = static_cast<ERegion>(i);
@@ -477,6 +507,7 @@ void UCareComponent::SendExam()
 		Exam.Splinted |= Body.IsSplinted(Region) ? 1 << i : 0;
 		Exam.Tourniquet |= Body.HasTourniquet(Region) ? 1 << i : 0;
 		Exam.Missing |= Body.IsMissing(Region) ? 1 << i : 0;
+		Exam.OldDamage |= Body.GetOldDamage(Region) >= 0.5 ? 1 << i : 0;
 		Exam.Disabled |= IsLimb(i) && Body.GetLimbLoad(Region) >= 1 ? 1 << i : 0;
 	}
 	Exam.bResponsive = Body.IsConscious();

@@ -37,7 +37,10 @@ namespace Flatline::Content
 	};
 
 	/** Order matches the "actions" keys in care.json. */
-	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Suture, Medicate, Open, RepairOrgan, Close, RemoveOrgan, ReplaceOrgan, RemoveLimb, AttachLimb, Count };
+	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Suture, Medicate, Open, RepairOrgan, Close, RemoveOrgan, ReplaceOrgan, RemoveLimb, AttachLimb, RepairWound, Count };
+
+	/** RepairWound: a wound's index, or this plus a region for body damage that has no wound (a limb put back on, a tourniquet left too long). */
+	inline constexpr uint8 OldDamageArg = 100;
 
 	struct FCareSpec
 	{

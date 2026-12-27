@@ -23,7 +23,7 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `Tools\play-two.bat` — a dedicated server and two windows on this machine: the training range, or `play-two.bat front` for the two-sided round map.
 - `python Tools/net_test.py [--lag 100] [--no-lag-compensation]` — headless server and two clients: hit rate, wound replication, no leaked vitals.
 - `python Tools/net_test.py --medic` — two clients run every field-care action, drag, carry, drop and pick up (41 checks).
-- `python Tools/net_test.py --surgery` — medicines, overdose, operating table, organ repair, transplants, organ decay and cooler, supply cabinet, severed limbs, brain transfer and storage (46 checks, about 7 minutes).
+- `python Tools/net_test.py --surgery` — medicines, overdose, operating table, organ repair, transplants, organ decay and cooler, supply cabinet, severed limbs, brain transfer and storage, wound repair (49 checks, about 8 minutes).
 - `python Tools/net_test.py --transplant` — a limbless player's brain goes into another body, which must then get up and walk (8 checks, about 2 minutes).
 - `python Tools/net_test.py --round [--shots]` — two sides on `Front`: resource points and pool, base capture, contest, win, restart, long-range fire, collapse (15 checks, about 3 minutes); `--shots` also saves pictures to `Saved/Round`.
 - `Tools\make-front.bat` — regenerates the round map `/Game/Maps/Front` from `make_front.py` (overwrites manual edits).

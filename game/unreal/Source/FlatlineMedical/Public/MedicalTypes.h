@@ -111,6 +111,9 @@ namespace Flatline::Medical
 		double PainPerBrute = 0;
 		double PainPerBurn = 0;
 		double PainPerToxin = 0;
+		double PainOtherShare = 0;            // of every source but the worst
+		double PainSettledFactor = 0;         // left of a treated wound's pain in the long run
+		double PainSettleSec = 0;
 		double PainDressedFactor = 0;
 		double PainFracture = 0;
 		double PainSplintedFactor = 0;

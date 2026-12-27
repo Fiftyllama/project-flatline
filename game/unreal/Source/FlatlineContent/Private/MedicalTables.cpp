@@ -339,6 +339,9 @@ namespace Flatline::Content
 			C.PainPerBrute = T.Number(TEXT("per_brute"));
 			C.PainPerBurn = T.Number(TEXT("per_burn"));
 			C.PainPerToxin = T.Number(TEXT("per_toxin"));
+			C.PainOtherShare = T.Number(TEXT("other_share"));
+			C.PainSettledFactor = T.Number(TEXT("settled_factor"));
+			C.PainSettleSec = T.Positive(TEXT("settle_min")) * 60;
 			C.PainDressedFactor = T.Number(TEXT("dressed_factor"));
 			C.PainFracture = T.Number(TEXT("fracture"));
 			C.PainSplintedFactor = T.Number(TEXT("splinted_factor"));
@@ -494,7 +497,7 @@ namespace Flatline::Content
 			const TCHAR* Keys[] = { TEXT("pack"), TEXT("dress"), TEXT("tourniquet"), TEXT("release"), TEXT("splint"), TEXT("set_fracture"),
 				TEXT("check"), TEXT("scan"), TEXT("cpr"), TEXT("defib"), TEXT("transfuse"), TEXT("suture"),
 				TEXT("medicate"), TEXT("open"), TEXT("repair_organ"), TEXT("close"),
-				TEXT("remove_organ"), TEXT("replace_organ"), TEXT("remove_limb"), TEXT("attach_limb") };
+				TEXT("remove_organ"), TEXT("replace_organ"), TEXT("remove_limb"), TEXT("attach_limb"), TEXT("repair_wound") };
 			static_assert(UE_ARRAY_COUNT(Keys) == static_cast<int32>(ECareAction::Count));
 			const FTable Actions = T.Child(TEXT("actions"));
 			for (int32 i = 0; i < UE_ARRAY_COUNT(Keys); ++i)
