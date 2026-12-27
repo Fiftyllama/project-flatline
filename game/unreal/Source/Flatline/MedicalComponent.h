@@ -71,6 +71,10 @@ public:
 	void UseCurrentTables();
 	/** Server only, development range: a fresh body. */
 	void ResetBody();
+	/** Server only: called every frame by whoever is treating this body. */
+	void NoteTreated(bool bCutting) { bTreated = true; bCut |= bCutting; }
+	/** Load test: time spent in here by all soldiers, s. */
+	static inline double Spent = 0;
 	/** Server only. Null on clients: they never hold the full physiology. */
 	const Flatline::Medical::FPatient* GetPatient() const { return Patient.GetPtrOrNull(); }
 
@@ -86,4 +90,6 @@ private:
 
 	TOptional<Flatline::Medical::FPatient> Patient;
 	double NextPublish = 0;
+	bool bTreated = false;
+	bool bCut = false;
 };

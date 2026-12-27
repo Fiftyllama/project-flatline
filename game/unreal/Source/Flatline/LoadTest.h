@@ -121,6 +121,7 @@ private:
 	// Per frame, s
 	double T0 = 0, T1 = 0, T2 = 0;
 	double Overhead = 0, Moves = 0, Acks = 0;
+	double Medicine = 0; // when measuring began
 	TArray<double> Work, Receive, Moving, Game, Send;
 	int64 Up = 0, Running = 0;
 	int32 Shots = 0, Frames = 0, Saturated = 0, SaturatedOf = 0;

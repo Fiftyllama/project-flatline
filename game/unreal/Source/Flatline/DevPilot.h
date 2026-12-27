@@ -52,7 +52,8 @@ private:
 	void Crowd(class AFlatlineCharacter& Me);
 	struct FHeard { double Stamp = 0; double At = 0; };
 	TMap<TWeakObjectPtr<class AFlatlineCharacter>, FHeard> Heard;
-	TArray<double> Gaps[3]; // near, middle, far
+	TArray<double> Gaps[4]; // near, middle, far, and the distant one being aimed at
+	TWeakObjectPtr<class AFlatlineCharacter> AimedAt;
 	int32 CrowdFrames = 0;
 	void Check(const TCHAR* What, bool bOk);
 	double HeldSince = 0;

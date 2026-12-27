@@ -12,6 +12,7 @@
 		{ "Name": "ModelingToolsEditorMode", "Enabled": true, "TargetAllowList": [ "Editor" ] },
 		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
 		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "Iris", "Enabled": true },
 		{ "Name": "AndroidFileServer", "Enabled": false }
 	]
 }

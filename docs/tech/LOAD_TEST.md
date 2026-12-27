@@ -25,3 +25,29 @@ Most are simulated in the server: everything is really built and sent, and ackno
 - `MaxPlayers` was the engine's default of 16; now 120.
 
 **Limits of the test:** editor build, not a standalone server; an old CPU; the cost of real network cards and 120 real uploads is not in it; no drawing was measured on the clients.
+
+# After switching to Iris, 2026-12-27
+
+Same test, PC and players. Iris is Unreal's newer replication system: it prepares a soldier's state once for all receivers. Epic's 5.8 release notes call it production-ready; its documentation pages still say experimental. It replaces the Replication Graph plan (a server can use only one of them). Settings: `game/unreal/Config/DefaultEngine.ini`.
+
+| Players | Updates/s before | after | Work per update, ms | of which sending | game | medicine | kB/s per player |
+|---|---|---|---|---|---|---|---|
+| 40 | 55 | 60 | 6.6 | 3.5 | 1.8 | 0.03 | 22 |
+| 60 | 28 | 56 | 13.0 | 6.5 | 3.8 | 0.06 | 29 |
+| 120 | 10-11 | 34 | 28.9 | 17.9 | 5.0 | 0.08 | 37 |
+
+With five real clients on the same PC taking part of the processor, 120 players ran at 27.5.
+
+**Time between updates of a moving soldier at 120 players** (real clients, median / worst 5%):
+
+| Soldier | ms |
+|---|---|
+| Within 100 m | 34-45 / 80-115 |
+| 100-300 m | 100-120 / 140-370 |
+| Beyond 300 m | 100-120 / 365-400 |
+| More than 100 m away and aimed at | 33-48 / 50-100 |
+
+**Who hears about a soldier how often:** every update within 60 m or along the line of aim (8 m wide, out to 900 m); in the view cone less with distance; every third update to 150 m; every tenth beyond.
+
+**Also changed:** a body no longer asks every soldier whether they are treating it (that loop grew with the square of the player count).
+**Limits** are those above. Not yet done: sending shots only to players in earshot or near the bullet; teammate positions for the squad leader's map.

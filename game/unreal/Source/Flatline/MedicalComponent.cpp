@@ -1,7 +1,5 @@
 #include "MedicalComponent.h"
 
-#include "CareComponent.h"
-#include "EngineUtils.h"
 #include "Flatline.h"
 #include "FlatlineCharacter.h"
 #include "FlatlineMovement.h"
@@ -68,18 +66,16 @@ void UMedicalComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAct
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	if (Patient)
 	{
+		const double From = FPlatformTime::Seconds();
 		const AFlatlineCharacter* Character = CastChecked<AFlatlineCharacter>(GetOwner());
 		Patient->bSprinting = Character->GetFlatlineMovement()->IsSprinting();
 		Patient->bMoving = Character->GetVelocity().SizeSquared2D() > FMath::Square(30.f);
-		Patient->bUnderActiveTreatment = Patient->bUnderKnife = false;
-		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
-		{
-			const FCareJob& Job = It->GetCare()->GetJob();
-			Patient->bUnderActiveTreatment |= Job.Patient == Character;
-			Patient->bUnderKnife |= Job.Patient == Character && UCareComponent::IsCutting(Job.Action);
-		}
+		Patient->bUnderActiveTreatment = bTreated;
+		Patient->bUnderKnife = bCut;
+		bTreated = bCut = false;
 		Patient->Tick(DeltaTime);
 		Publish(false);
+		Spent += FPlatformTime::Seconds() - From;
 	}
 }
 

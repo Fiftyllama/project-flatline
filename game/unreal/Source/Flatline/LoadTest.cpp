@@ -10,6 +10,8 @@
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "Iris/ReplicationSystem/NetTokenStore.h"
+#include "Iris/ReplicationSystem/ReplicationSystem.h"
 #include "MedicalComponent.h"
 #include "MedicalTables.h"
 #include "PackComponent.h"
@@ -190,6 +192,14 @@ void ULoadTest::AddBot()
 	UNetDriver* Driver = World->GetNetDriver();
 	ULoadConnection* Connection = NewObject<ULoadConnection>(this);
 	Connection->InitConnection(Driver, USOCK_Open, World->URL, 0);
+	if (UReplicationSystem* Replication = Driver->GetReplicationSystem())
+	{
+		// InitBase does this for real connections; InitConnection does not.
+		const uint32 Id = Connection->GetConnectionHandle().GetParentConnectionId();
+		if (Driver->GetNetTokenStore()) Driver->GetNetTokenStore()->InitRemoteNetTokenStoreState(Id);
+		Replication->AddConnection(Id);
+		Replication->SetConnectionUserData(Id, Connection);
+	}
 	Connection->InitSendBuffer();
 	Connection->Begin(FLine::Make(Random));
 	Driver->AddClientConnection(Connection);
@@ -405,6 +415,7 @@ void ULoadTest::Tick(float DeltaTime)
 void ULoadTest::ResetStats(double Now)
 {
 	MeasureFrom = Now;
+	Medicine = UMedicalComponent::Spent;
 	Up = Running = 0;
 	Frames = Shots = Saturated = SaturatedOf = 0;
 	for (TArray<double>* List : { &Work, &Receive, &Moving, &Game, &Send }) List->Reset();
@@ -442,7 +453,7 @@ void ULoadTest::Report(double Now)
 	{
 		if (Entry.Key.IsValid()) Real += (Entry.Key->OutTotalBytes - Entry.Value) / Seconds / 1000;
 	}
-	UE_LOG(LogCrowd, Display, TEXT("LOAD players=%d real=%d hz=%.1f work=%.1f p95=%.1f max=%.1f receive=%.2f moves=%.2f game=%.2f send=%.2f kbs=%.1f kbs_max=%.1f kbs_real=%.1f saturated=%.0f ping=%.0f-%.0f shots=%.0f up=%.0f moving=%.0f closed=%d"),
-		GetWorld()->GetGameState()->PlayerArray.Num(), RealBytes.Num(), Frames / Seconds, Mean(Work), At(0.95), At(1), Mean(Receive), Mean(Moving), Mean(Game), Mean(Send),
+	UE_LOG(LogCrowd, Display, TEXT("LOAD players=%d real=%d hz=%.1f work=%.1f p95=%.1f max=%.1f receive=%.2f moves=%.2f game=%.2f medicine=%.2f send=%.2f kbs=%.1f kbs_max=%.1f kbs_real=%.1f saturated=%.0f ping=%.0f-%.0f shots=%.0f up=%.0f moving=%.0f closed=%d"),
+		GetWorld()->GetGameState()->PlayerArray.Num(), RealBytes.Num(), Frames / Seconds, Mean(Work), At(0.95), At(1), Mean(Receive), Mean(Moving), Mean(Game), (UMedicalComponent::Spent - Medicine) / FMath::Max(Frames, 1) * 1000, Mean(Send),
 		Connections.IsEmpty() ? 0 : Total / Connections.Num(), Most, RealBytes.IsEmpty() ? 0 : Real / RealBytes.Num(), SaturatedOf ? 100.0 * Saturated / SaturatedOf : 0, LowPing, HighPing, Shots / Seconds, static_cast<double>(Up) / FMath::Max(Frames, 1), static_cast<double>(Running) / FMath::Max(Frames, 1), Closed);
 }

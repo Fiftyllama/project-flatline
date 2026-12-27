@@ -450,6 +450,10 @@ void UCareComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorC
 			}
 		}
 	}
+	if (Job.Seconds > 0 && IsValid(Job.Patient))
+	{
+		Job.Patient->GetMedical()->NoteTreated(IsCutting(Job.Action));
+	}
 	if (Exam.Patient && GetWorld()->GetTimeSeconds() >= NextExam)
 	{
 		NextExam = GetWorld()->GetTimeSeconds() + ExamInterval;

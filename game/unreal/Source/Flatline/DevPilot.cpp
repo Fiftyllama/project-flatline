@@ -318,7 +318,22 @@ void UDevPilot::Crowd(AFlatlineCharacter& Me)
 		Me.ServerPlace(&Me, FVector(Me.GetSide() == 1 ? -2500 : 2500, FMath::FRandRange(-300.0, 300.0), 1));
 	}
 	const double Turn = GetWorld()->GetTimeSeconds() * 0.7;
-	Me.GetController()->SetControlRotation(FRotator(0, FMath::RadiansToDegrees(Turn), 0));
+	// Keeps its sights on someone far away while walking in circles.
+	if (!AimedAt.IsValid() || !AimedAt->GetMedical()->IsConscious() || FVector::Dist(AimedAt->GetActorLocation(), Me.GetActorLocation()) < 10000)
+	{
+		AimedAt = nullptr;
+		double Farthest = 10000;
+		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+		{
+			const double Distance = FVector::Dist(It->GetActorLocation(), Me.GetActorLocation());
+			if (Distance > Farthest && It->GetMedical()->IsConscious())
+			{
+				Farthest = Distance;
+				AimedAt = *It;
+			}
+		}
+	}
+	Me.GetController()->SetControlRotation(AimedAt.IsValid() ? (AimedAt->GetActorLocation() - Me.GetEyeLocation()).Rotation() : FRotator(0, FMath::RadiansToDegrees(Turn), 0));
 	Me.AddMovementInput(FVector(FMath::Cos(Turn), FMath::Sin(Turn), 0));
 	++CrowdFrames;
 	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
@@ -335,7 +350,7 @@ void UDevPilot::Crowd(AFlatlineCharacter& Me)
 			const double Distance = FVector::Dist(It->GetActorLocation(), Me.GetActorLocation());
 			if (Last.Stamp > 0 && It->GetVelocity().SizeSquared2D() > 10000)
 			{
-				Gaps[Distance < 10000 ? 0 : Distance < 30000 ? 1 : 2].Add(Now - Last.At);
+				Gaps[AimedAt == *It ? 3 : Distance < 10000 ? 0 : Distance < 30000 ? 1 : 2].Add(Now - Last.At);
 			}
 			Last = { Stamp, Now };
 		}
@@ -349,7 +364,7 @@ void UDevPilot::Crowd(AFlatlineCharacter& Me)
 			Line += FString::Printf(TEXT(" %d/%.0f/%.0f"), List.Num(), List.IsEmpty() ? 0 : List[List.Num() / 2] * 1000, List.IsEmpty() ? 0 : List[List.Num() * 95 / 100] * 1000);
 			List.Reset();
 		}
-		UE_LOG(LogFlatline, Log, TEXT("CROWD others=%d fps=%.0f ping=%.0f gaps n/median/p95 near%s"), Heard.Num(), CrowdFrames / (Now - HeldSince), Me.GetPlayerState()->GetPingInMilliseconds(), *Line);
+		UE_LOG(LogFlatline, Log, TEXT("CROWD others=%d fps=%.0f ping=%.0f gaps n/median/p95 near, middle, far, aimed at%s"), Heard.Num(), CrowdFrames / (Now - HeldSince), Me.GetPlayerState()->GetPingInMilliseconds(), *Line);
 		CrowdFrames = 0;
 		HeldSince = Now;
 	}

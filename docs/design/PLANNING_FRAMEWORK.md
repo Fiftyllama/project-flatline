@@ -160,7 +160,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 
 ### 6.2 Everything is an item
 - **All equipment is a physical item:** weapons, magazines, medicine, tools, parts. Items live in the grid pack, can be dropped, picked up, looted and handed over. (Supersedes Salt Cut's per-weapon magazine counts and the "replenish reserves near home" shortcut.)
-- **Weapons and ammunition as items** (rulings and built 2026-12-27; next are the network sending fix, then turrets):
+- **Weapons and ammunition as items** (rulings and built 2026-12-27):
   - Two weapon slots: one long gun, one sidearm. Spare guns take pack space.
   - Guns, magazines, bullet packs and loose bullets are items. A gun remembers its magazine and chambered round; a magazine keeps its own count and is refilled by hand, which takes time.
   - Two calibres to start with: pistol/SMG and rifle/MG. Guns of one calibre share bullets, not magazines.
@@ -210,7 +210,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 
 ## 11. Risk register (refreshed 2026-12-24)
 1. **Treatment input churn in first person** → per-procedure durations are data; playtests flag churn; cut interaction steps, never consequence depth.
-2. **Replication volume at up to 60 per side** (120 players on one server). **Measured 2026-12-27** (`docs/tech/LOAD_TEST.md`): the server holds 40 players at 55-60 updates a second, drops to 28 at 60 players and 11 at 120. The time goes into sending every soldier to every player, not into bandwidth or game rules. Sending by distance has to come before 60+ players (per-wound, organ and chemical state; items everywhere) → medical core is server-only; replicate only what is observable (scanner data on demand); set a per-player bandwidth budget in U1.
+2. **Replication volume at up to 60 per side** (120 players on one server). **Measured 2026-12-27** (`docs/tech/LOAD_TEST.md`): the server holds 40 players at 55-60 updates a second, drops to 28 at 60 players and 11 at 120. The time goes into sending every soldier to every player, not into bandwidth or game rules. **Solved the same day by switching to Iris**, Unreal's newer replication system: 56 updates a second at 60 players and 34 at 120. Near and aimed-at soldiers are sent every update, distant ones a few times a second (ruling 2026-12-27) (per-wound, organ and chemical state; items everywhere) → medical core is server-only; replicate only what is observable (scanner data on demand); set a per-player bandwidth budget in U1.
 3. **Long waits while unconscious or in storage** → spectating brains get cameras and defensive structures; measure downtime per player per round.
 4. **No-time-cap deadlock, or early collapse** → resource-fed point pool forces action; track round-length distribution in playtests.
 5. **Bots on a resource map** → resource-aware bot goals; bots only backfill.
