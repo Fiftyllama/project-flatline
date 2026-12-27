@@ -190,6 +190,21 @@ void UFlatlineMovement::UpdateFromCompressedFlags(uint8 Flags)
 	bWantsSprint = (Flags & FSavedMove_Character::FLAG_Custom_2) != 0;
 }
 
+void UFlatlineMovement::ReceiveTestMove(float Stamp, const FVector& Accel, const FRotator& Look, uint8 Flags)
+{
+#if !UE_BUILD_SHIPPING
+	bIgnoreClientMovementErrorChecksAndCorrection = true; // there is no client whose position could differ
+	FCharacterNetworkMoveData Move;
+	Move.TimeStamp = Stamp;
+	Move.Acceleration = Accel;
+	Move.ControlRotation = Look;
+	Move.CompressedMoveFlags = Flags;
+	Move.Location = UpdatedComponent->GetComponentLocation();
+	Move.MovementMode = PackNetworkMovementMode();
+	ServerMove_PerformMovement(Move);
+#endif
+}
+
 bool UFlatlineMovement::ClientUpdatePositionAfterServerUpdate()
 {
 	// Replaying old moves overwrites the player's current intent; put it back.

@@ -11,6 +11,7 @@
  * =surgeon does the same for medicines, the operating table and surgery (other player =still);
  * =transplant moves a limbless player's brain into another body, which that player (=nugget) then has to walk;
  * =attack takes the other side's base on the round map and checks the round's course (other player =defend);
+ * =crowd is a real client in the load test: runs about in the middle and logs how often it hears about the others;
  * =slots checks role slots and standing in for the quartermaster (a player on its side =buyer, one on the other =still);
  * =tour (single player) walks through stances, shooting and injury, logs measurements and takes screenshots. Not in shipping builds.
  */
@@ -44,6 +45,11 @@ private:
 	void Attack(class AFlatlineCharacter& Me);
 	void Defend(class AFlatlineCharacter& Me);
 	void Slots(class AFlatlineCharacter& Me);
+	void Crowd(class AFlatlineCharacter& Me);
+	struct FHeard { double Stamp = 0; double At = 0; };
+	TMap<TWeakObjectPtr<class AFlatlineCharacter>, FHeard> Heard;
+	TArray<double> Gaps[3]; // near, middle, far
+	int32 CrowdFrames = 0;
 	void Check(const TCHAR* What, bool bOk);
 	double HeldSince = 0;
 	int32 Failures = 0;

@@ -202,7 +202,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 
 ## 11. Risk register (refreshed 2026-12-24)
 1. **Treatment input churn in first person** → per-procedure durations are data; playtests flag churn; cut interaction steps, never consequence depth.
-2. **Replication volume at up to 60 per side** (120 players on one server; every soldier is currently sent to everyone on the whole map, which will not hold at that size) (per-wound, organ and chemical state; items everywhere) → medical core is server-only; replicate only what is observable (scanner data on demand); set a per-player bandwidth budget in U1.
+2. **Replication volume at up to 60 per side** (120 players on one server). **Measured 2026-12-27** (`docs/tech/LOAD_TEST.md`): the server holds 40 players at 55-60 updates a second, drops to 28 at 60 players and 11 at 120. The time goes into sending every soldier to every player, not into bandwidth or game rules. Sending by distance has to come before 60+ players (per-wound, organ and chemical state; items everywhere) → medical core is server-only; replicate only what is observable (scanner data on demand); set a per-player bandwidth budget in U1.
 3. **Long waits while unconscious or in storage** → spectating brains get cameras and defensive structures; measure downtime per player per round.
 4. **No-time-cap deadlock, or early collapse** → resource-fed point pool forces action; track round-length distribution in playtests.
 5. **Bots on a resource map** → resource-aware bot goals; bots only backfill.

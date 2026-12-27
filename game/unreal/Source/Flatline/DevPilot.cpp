@@ -102,6 +102,10 @@ void UDevPilot::Tick(float DeltaTime)
 		}
 		Attack(*Me);
 	}
+	if (Mode == TEXT("crowd"))
+	{
+		Crowd(*Me);
+	}
 	if (Mode == TEXT("slots"))
 	{
 		Slots(*Me);
@@ -293,6 +297,53 @@ void UDevPilot::Defend(AFlatlineCharacter& Me)
 	if (bGoIn ? Out.Size2D() > 350 : HeldSince > 0 && Out.Size2D() < 900)
 	{
 		Me.AddMovementInput(Out.GetSafeNormal2D() * (bGoIn ? 1 : -1));
+	}
+}
+
+void UDevPilot::Crowd(AFlatlineCharacter& Me)
+{
+	const double Now = FPlatformTime::Seconds();
+	if (Stock == 0)
+	{
+		Stock = 1;
+		HeldSince = Now;
+		Me.ServerPlace(&Me, FVector(Me.GetSide() == 1 ? -2500 : 2500, FMath::FRandRange(-300.0, 300.0), 1));
+	}
+	const double Turn = GetWorld()->GetTimeSeconds() * 0.7;
+	Me.GetController()->SetControlRotation(FRotator(0, FMath::RadiansToDegrees(Turn), 0));
+	Me.AddMovementInput(FVector(FMath::Cos(Turn), FMath::Sin(Turn), 0));
+	++CrowdFrames;
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It == &Me)
+		{
+			continue;
+		}
+		const double Stamp = It->GetReplicatedServerLastTransformUpdateTimeStamp();
+		FHeard& Last = Heard.FindOrAdd(*It);
+		// Only while it moves: nothing is sent about a body that lies still.
+		if (Stamp != Last.Stamp)
+		{
+			const double Distance = FVector::Dist(It->GetActorLocation(), Me.GetActorLocation());
+			if (Last.Stamp > 0 && It->GetVelocity().SizeSquared2D() > 10000)
+			{
+				Gaps[Distance < 10000 ? 0 : Distance < 30000 ? 1 : 2].Add(Now - Last.At);
+			}
+			Last = { Stamp, Now };
+		}
+	}
+	if (Now > HeldSince + 5)
+	{
+		FString Line;
+		for (TArray<double>& List : Gaps)
+		{
+			List.Sort();
+			Line += FString::Printf(TEXT(" %d/%.0f/%.0f"), List.Num(), List.IsEmpty() ? 0 : List[List.Num() / 2] * 1000, List.IsEmpty() ? 0 : List[List.Num() * 95 / 100] * 1000);
+			List.Reset();
+		}
+		UE_LOG(LogFlatline, Log, TEXT("CROWD others=%d fps=%.0f ping=%.0f gaps n/median/p95 near%s"), Heard.Num(), CrowdFrames / (Now - HeldSince), Me.GetPlayerState()->GetPingInMilliseconds(), *Line);
+		CrowdFrames = 0;
+		HeldSince = Now;
 	}
 }
 

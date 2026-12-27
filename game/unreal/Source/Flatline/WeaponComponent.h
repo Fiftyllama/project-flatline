@@ -62,6 +62,7 @@ public:
 	float GetConfirm() const { return Confirm; }
 
 private:
+	friend class ULoadTest;
 	void Fire();
 	/** Rules shared by client prediction and the server. Updates the feed and the timer when it returns true. */
 	bool Consume(double Slack);

@@ -25,6 +25,7 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `python Tools/net_test.py --medic` — two clients run every field-care action, drag, carry, drop and pick up (41 checks).
 - `python Tools/net_test.py --surgery` — medicines, overdose, operating table, organ repair, transplants, organ decay and cooler, supply cabinet, severed limbs, brain transfer and storage, wound repair (49 checks, about 8 minutes).
 - `python Tools/net_test.py --transplant` — the body machine grows a body, a limbless player's brain goes into it, and it must then get up and walk (10 checks, about 5 minutes).
+- `python Tools/load_test.py` — fills the server to 120 players, each with their own ping, jitter and loss (about 5 minutes; results in `docs/tech/LOAD_TEST.md`).
 - `python Tools/net_test.py --slots` — three players: role slots, squads and the interim quartermaster (16 checks, about 4 minutes).
 - `python Tools/net_test.py --round [--shots]` — two sides on `Front`: quartermaster and machines, resource points and pool, base capture, contest, win, restart, long-range fire, collapse (21 checks, about 4 minutes); `--shots` also saves pictures to `Saved/Round`.
 - `Tools\make-front.bat` — regenerates the round map `/Game/Maps/Front` from `make_front.py` (overwrites manual edits).

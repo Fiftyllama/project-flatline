@@ -34,6 +34,9 @@ public:
 	/** Applies a stance replicated to another player's copy. */
 	void ApplyRemoteStance(EStance NewStance);
 
+	/** Load test only: a move as if it had come from this player's client. */
+	void ReceiveTestMove(float Stamp, const FVector& Accel, const FRotator& Look, uint8 Flags);
+
 	virtual float GetMaxSpeed() const override;
 	virtual bool CanAttemptJump() const override;
 	virtual void UpdateCharacterStateBeforeMovement(float DeltaSeconds) override;
