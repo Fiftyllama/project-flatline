@@ -9,6 +9,7 @@
  * -FlatlinePilot=shoot aims at the other player's chest and fires; =strafe runs side to side;
  * =medic treats the other player (=idle) through every field care action and logs PASS or FAIL per check;
  * =surgeon does the same for medicines, the operating table and surgery (other player =still);
+ * =attack takes the other side's base on the round map and checks the round's course (other player =defend);
  * =tour (single player) walks through stances, shooting and injury, logs measurements and takes screenshots. Not in shipping builds.
  */
 /** One step of a scripted run: Enter once, Hold every frame, Leave when the time is up. */
@@ -37,6 +38,8 @@ private:
 	void RunSteps(TConstArrayView<FPilotStep> Steps);
 	void Surgeon(class AFlatlineCharacter& Me, class AFlatlineCharacter& Patient);
 	void Medic(class AFlatlineCharacter& Me, class AFlatlineCharacter& Patient);
+	void Attack(class AFlatlineCharacter& Me);
+	void Defend(class AFlatlineCharacter& Me);
 	void Check(const TCHAR* What, bool bOk);
 	double HeldSince = 0;
 	int32 Failures = 0;
@@ -44,6 +47,7 @@ private:
 	TWeakObjectPtr<class AFlatlineCharacter> Partner; // stays the same body when its player leaves it
 	FVector Mark = FVector::ZeroVector;
 	double MarkYaw = 0;
+	bool bSecondRound = false;
 	void Tour(class AFlatlineCharacter& Me, APlayerController& Player);
 	int32 TourStep = 0;
 	double StepStart = 0;

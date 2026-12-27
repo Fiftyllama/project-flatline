@@ -619,7 +619,7 @@ void UPackComponent::ServerPickUp_Implementation(AItemPickup* Pickup)
 void UPackComponent::ServerChooseRole_Implementation(uint8 NewRole)
 {
 #if !UE_BUILD_SHIPPING
-	if (Content::GetMedicalTables()->Roles.IsValidIndex(NewRole) && CanHandleItems())
+	if (Content::GetMedicalTables()->Roles.IsValidIndex(NewRole) && CanHandleItems() && CastChecked<AFlatlineCharacter>(GetOwner())->CanChooseRole())
 	{
 		Role = NewRole;
 		Restock();

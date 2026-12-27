@@ -43,6 +43,8 @@ private:
 	void DrawMedical(AFlatlineCharacter& Me);
 	void DrawPack(AFlatlineCharacter& Me);
 	void DrawTabs();
+	void DrawRound();
+	void DrawFriend(const AFlatlineCharacter& Me);
 	void DrawBrain(const class ABrainView& Me);
 
 	/** Coordinates in a centred 1280 x 720 space. Returns true when pressed this frame. */

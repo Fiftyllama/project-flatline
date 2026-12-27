@@ -12,6 +12,7 @@
 #include "MedicalComponent.h"
 #include "Misc/CommandLine.h"
 #include "PackComponent.h"
+#include "Round.h"
 #include "UnrealClient.h"
 #include "WeaponComponent.h"
 
@@ -89,6 +90,20 @@ void UDevPilot::Tick(float DeltaTime)
 	}
 	Other = Partner.Get();
 
+	if (Mode == TEXT("attack"))
+	{
+		static const bool bShots = FParse::Param(FCommandLine::Get(), TEXT("RoundShots"));
+		if (bShots && Now > NextShot)
+		{
+			NextShot = Now + 6;
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Round") / FString::Printf(TEXT("%03d.png"), FMath::RoundToInt(Now)), true, false);
+		}
+		Attack(*Me);
+	}
+	if (Mode == TEXT("defend"))
+	{
+		Defend(*Me);
+	}
 	if (Mode == TEXT("surgeon") && Other)
 	{
 		Surgeon(*Me, *Other);
@@ -162,6 +177,71 @@ void UDevPilot::Check(const TCHAR* What, bool bOk)
 {
 	Failures += bOk ? 0 : 1;
 	UE_LOG(LogFlatline, Log, TEXT("MEDIC %s %s"), bOk ? TEXT("PASS") : TEXT("FAIL"), What);
+}
+
+void UDevPilot::Defend(AFlatlineCharacter& Me)
+{
+	// Stays out of the zone until the enemy has held it for a while, steps in to stop the clock, then leaves again.
+	const AFlatlineGameState* State = GetWorld()->GetGameState<AFlatlineGameState>();
+	const ABaseZone* Zone = Me.GetSide() ? ABaseZone::Find(*GetWorld(), Me.GetSide()) : nullptr;
+	if (!State || !Zone)
+	{
+		return;
+	}
+	const double Now = GetWorld()->GetTimeSeconds();
+	const int32 Mine = Me.GetSide() - 1;
+	if (HeldSince == 0 && State->Held[Mine] >= 8)
+	{
+		HeldSince = Now;
+	}
+	const FVector Out = Zone->GetActorLocation() - Me.GetActorLocation();
+	const bool bGoIn = HeldSince > 0 && Now < HeldSince + 14;
+	if (bGoIn ? Out.Size2D() > 350 : HeldSince > 0 && Out.Size2D() < 900)
+	{
+		Me.AddMovementInput(Out.GetSafeNormal2D() * (bGoIn ? 1 : -1));
+	}
+}
+
+void UDevPilot::Attack(AFlatlineCharacter& Me)
+{
+	const AFlatlineGameState* State = GetWorld()->GetGameState<AFlatlineGameState>();
+	const uint8 Side = Me.GetSide();
+	const ABaseZone* Home = Side ? ABaseZone::Find(*GetWorld(), Side) : nullptr;
+	const ABaseZone* Goal = Side ? ABaseZone::Find(*GetWorld(), 3 - Side) : nullptr;
+	if (!State || !Home || !Goal)
+	{
+		return;
+	}
+	const int32 Theirs = 2 - Side;
+	auto ToGoal = [&](double Within) { const FVector To = Goal->GetActorLocation() - Me.GetActorLocation(); if (To.Size2D() > Within) Me.AddMovementInput((FMath::Abs(Me.GetActorLocation().Y) > 60 && To.Size2D() > 2500 ? FVector(To.X, -Me.GetActorLocation().Y * 20, 0) : To).GetSafeNormal2D()); };
+	const FPilotStep Steps[] = {
+		{ 3, nullptr, nullptr, [&] { Check(TEXT("starts at its own base, round running"), Home->GetActorLocation().X * Me.GetActorLocation().X > 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && State->bRound && State->bBegan && !State->Winner);
+			Check(TEXT("the other player is on the other side"), Partner.IsValid() && Partner->GetSide() == 3 - Side); Check(TEXT("roles can be chosen here"), Me.CanChooseRole()); } },
+		{ 48, nullptr, [&] { ToGoal(100); }, [&] { Check(TEXT("reached the enemy base, clock counting"), Goal->Contains(Me.GetPose().Feet) && State->Held[Theirs] > 0); Check(TEXT("no role change at the enemy base"), !Me.CanChooseRole()); } },
+		{ 9, nullptr, [&] { if (State->Contested[Theirs] && Stock == 0) Stock = State->Held[Theirs]; }, [&] { Check(TEXT("a defender in the zone stops the clock"), State->Contested[Theirs] && Stock > 0 && State->Held[Theirs] == Stock); } },
+		{ 62, nullptr, nullptr, [&] { Check(TEXT("base taken wins the round"), State->Winner == Side && State->Why == ERoundEnd::BaseTaken && State->RestartIn > 0); } },
+	};
+	const FPilotStep After[] = {
+		{ 3, nullptr, nullptr, [&] { Check(TEXT("new round, back at the own base"), !State->Winner && State->Held[Theirs] == 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && Me.GetMedical()->IsConscious()); } },
+		{ 2, [&] { if (Partner.IsValid()) Me.ServerHurt(Partner.Get(), 1, 0, EHurt::Arrest); }, nullptr, [&] { Check(TEXT("nobody left conscious loses"), State->Winner == Side && State->Why == ERoundEnd::Collapse); } },
+	};
+	if (!bSecondRound)
+	{
+		if (TourStep < UE_ARRAY_COUNT(Steps))
+		{
+			RunSteps(Steps);
+		}
+		else if (!State->Winner)
+		{
+			bSecondRound = true;
+			TourStep = 0;
+			bEntered = false;
+		}
+	}
+	else
+	{
+		RunSteps(After);
+	}
 }
 
 void UDevPilot::Medic(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)

@@ -34,6 +34,7 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 	virtual void PawnClientRestart() override;
+	virtual void PossessedBy(AController* NewController) override;
 	/** Somebody else watching this soldier sees them from outside. */
 	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
 	/** A body that is down or being moved does not turn with its player's view. */
@@ -94,6 +95,13 @@ public:
 	/** Development only: takes the brain out of the body in front, or your own. */
 	void LoseBrain();
 
+	/** 1 or 2; 0 on the training range. A body belongs to whoever's brain is in it. */
+	uint8 GetSide() const { return Side; }
+	/** The round has started: development shortcuts that would undo it are off. */
+	bool IsInRound() const;
+	/** Roles are chosen at your own base. */
+	bool CanChooseRole() const;
+
 	/** Training casualty that walks side to side. Server only. */
 	bool bPatrol = false;
 
@@ -130,6 +138,7 @@ private:
 
 	UPROPERTY(ReplicatedUsing = OnRep_Stance) EStance RemoteStance = EStance::Stand;
 	UPROPERTY(Replicated) int8 Lean = 0;
+	UPROPERTY(Replicated) uint8 Side = 0;
 
 	struct FPoseSample { double Time; Flatline::Medical::FBodyPose Pose; };
 	TArray<FPoseSample> History;

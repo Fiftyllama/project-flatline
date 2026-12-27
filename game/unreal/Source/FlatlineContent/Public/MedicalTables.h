@@ -89,6 +89,11 @@ namespace Flatline::Content
 		double DragSpeed = 1;
 		double CarrySpeed = 1;
 		TArray<FRoleSpec> Roles;
+
+		FString Sides[2];
+		double HoldSeconds = 0;
+		double ZoneRadiusCm = 0;
+		double RestartSeconds = 0;
 	};
 
 	/** The repo's canonical tables when running from a checkout, otherwise the staged copies. */

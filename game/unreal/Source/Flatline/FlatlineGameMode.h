@@ -2,9 +2,13 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/GameModeBase.h"
+#include "Round.h"
 #include "FlatlineGameMode.generated.h"
 
-/** Training range: spawns players, and a casualty at every actor tagged "Casualty" ("Patrol" makes it walk). */
+/**
+ * Builds the level's fixtures from tagged target points. A map with "Base" points is played as a round between two sides;
+ * any other is the training range, with a casualty at every "Casualty" point ("Patrol" makes it walk).
+ */
 UCLASS()
 class FLATLINE_API AFlatlineGameMode : public AGameModeBase
 {
@@ -13,4 +17,16 @@ class FLATLINE_API AFlatlineGameMode : public AGameModeBase
 public:
 	AFlatlineGameMode();
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
+	virtual bool ShouldSpawnAtStartSpot(AController* Player) override { return false; }
+
+private:
+	bool IsRoundMap() const;
+	void SpawnCasualties();
+	void StepRound(float DeltaSeconds);
+	void NewRound();
+
+	FRoundRules Round;
+	double RestartAt = 0;
 };

@@ -20,10 +20,12 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `Tools\build-linux.bat` — cross-compiles the Linux/SteamOS game client (UE Linux toolchain v26_clang-20.1.8 in `C:\UnrealToolchains`).
 - `Tools\run-tests.bat [Filter]` — runs automation tests headless (default filter `Flatline`). Exits non-zero if any test fails or none run.
 - `Tools\play.bat` — the training range in a window. `play.bat <ip>` joins a host; `play.bat /Game/Maps/Range?listen` hosts.
-- `Tools\play-two.bat` — a dedicated server and two windows on this machine.
+- `Tools\play-two.bat` — a dedicated server and two windows on this machine: the training range, or `play-two.bat front` for the two-sided round map.
 - `python Tools/net_test.py [--lag 100] [--no-lag-compensation]` — headless server and two clients: hit rate, wound replication, no leaked vitals.
-- `python Tools/net_test.py --medic` — two clients run every field-care action, drag, carry, drop and pick up (40 checks).
+- `python Tools/net_test.py --medic` — two clients run every field-care action, drag, carry, drop and pick up (41 checks).
 - `python Tools/net_test.py --surgery` — medicines, overdose, operating table, organ repair, transplants, organ decay and cooler, supply cabinet, severed limbs, brain transfer and storage (46 checks, about 7 minutes).
+- `python Tools/net_test.py --round [--shots]` — two sides on `Front`: capture, contest, win, restart, collapse (9 checks, about 3 minutes); `--shots` also saves pictures to `Saved/Round`.
+- `Tools\make-front.bat` — regenerates the round map `/Game/Maps/Front` from `make_front.py` (overwrites manual edits).
 - `Tools\make-range.bat` — regenerates the level `/Game/Maps/Range` from `make_range.py` (overwrites manual edits).
 - Open `Flatline.uproject` in UE 5.8 to use the editor. For networked testing use Play → Net Mode → **Play As Client** (runs an in-process dedicated server).
 

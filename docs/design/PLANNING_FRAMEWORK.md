@@ -74,6 +74,7 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **Scale target: 15–30 players per side** — enough that medics and doctors are a full-time job. Salt Cut's 4v4 is an alpha test size only.
 
 ### 3.1 Front model: objectives are resources, not territory (RATIFIED — option C)
+- **Map size:** larger maps are possible now that the game is on UE (designer, 2026-12-27); size not yet ruled.
 - **Map:** two main bases at opposite ends; the front lives between them and is emergent — where the forces actually are, not a scripted capture chain.
 - **Contested points are resources:** holding them feeds your medical throughput and resupply; losing them thins your treatment capacity and therefore your front. The front moves because of what each side can hold and keep supplied.
 - **MVP (ruling 2026-12-24): simple capture points generating a single resource, "points".** No point types yet (supply caches, aid stations, FOB sites are later variants).
@@ -101,8 +102,9 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **Pacing valves:** lulls come from the front's elasticity and the resource map (§3.1).
 
 ## 4. Win conditions (RATIFIED)
-- **Take the enemy base**, or
+- **Take the enemy base:** hold a zone inside it for 60 seconds; any conscious defender in the zone stops the clock (ruling 2026-12-27; starting value), or
 - **Collapse the enemy force:** a side is eliminated when none of its members is conscious — everyone is unconscious, in arrest, or dead. Consciousness is the test, regardless of location (a conscious patient in the hospital still counts as effective).
+- **Friendly fire is on, at full damage** (ruling 2026-12-27). Griefing is a U5 question.
 - **No time cap, no territory count, no attrition tickets** — lives themselves are the counter. "People, not tickets."
 - *Open edge case (flagged):* with no time cap, what breaks a genuine deadlock (both sides dug in, nobody pushes)? The resource map is the intended pressure — starved supply should force action — but this needs a playtest check.
 
@@ -208,6 +210,6 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 2. ~~Create the UE 5.8.4 C++ project in `game/unreal`.~~ Done.
 3. ~~Medical core module + port the physiology test assertions.~~ Done: blood, wounds, OXY, toxin, organs, revival. Pain, fractures and splints added in U2. Medicines and organ surgery too.
 4. U1: movement, four greybox weapons, anatomical hits, lag compensation and wound replication run on a training range. Accepted by the designer "for now" (2026-12-26). Still open: SteamOS run, packaged build.
-5. U2 (in progress), slice 1 done: grid pack and dropped items, medical menu with three reading layers, timed and interruptible care, bone and artery hit volumes, fractures and splints, pain tiers, live table reload, CPR/defib/transfusion, drag and carry. Slice 2 done: painkillers, anaesthetic, antitoxin, overdoses, operating table, organ repair. Slice 3 done: organ removal, transplants, decay, organ cooler. Slice 4 done: severed limbs, stumps, limb removal and attachment. Slice 5 done: brains taken out, stored, repaired and put into a body, with their player spectating. The body machine moved to U3 (ruling 2026-12-27). Slice 6 done: while unconscious or under anaesthetic, click to watch any conscious soldier from outside; your own view returns on waking. U2 needs a hand-played evac → surgery → return run by the designer. Stretchers moved to late U3. U3 build order (agreed 2026-12-27): (1) teams, bases and a round that ends, (2) resource points and point pool, (3) supply machine, body machine, organ printer, (4) turrets and cameras manned by downed players and stored brains, (5) SL map, mid-round join, rejoin after disconnect.
+5. U2 (in progress), slice 1 done: grid pack and dropped items, medical menu with three reading layers, timed and interruptible care, bone and artery hit volumes, fractures and splints, pain tiers, live table reload, CPR/defib/transfusion, drag and carry. Slice 2 done: painkillers, anaesthetic, antitoxin, overdoses, operating table, organ repair. Slice 3 done: organ removal, transplants, decay, organ cooler. Slice 4 done: severed limbs, stumps, limb removal and attachment. Slice 5 done: brains taken out, stored, repaired and put into a body, with their player spectating. The body machine moved to U3 (ruling 2026-12-27). Slice 6 done: while unconscious or under anaesthetic, click to watch any conscious soldier from outside; your own view returns on waking. Designer accepted U2 (2026-12-27). Stretchers moved to late U3. U3 build order (agreed 2026-12-27): (1) teams, bases and a round that ends (built 2026-12-27: map `Front`, rules in `tools/medsim/data/round.json`; the clock runs back when attackers leave; roles change only at the own base; spectating is own side only), (2) resource points and point pool, (3) supply machine, body machine, organ printer, (4) turrets and cameras manned by downed players and stored brains, (5) SL map, mid-round join, rejoin after disconnect.
 6. Draft the wound type matrix (§5.5).
 7. ~~Merge reviewed docs to `main`.~~ Done.

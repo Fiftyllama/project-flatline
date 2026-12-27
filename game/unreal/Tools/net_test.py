@@ -27,6 +27,8 @@ def main():
     p.add_argument("--min-hits", type=float, default=0.9)
     p.add_argument("--medic", action="store_true", help="field care scenario instead of combat")
     p.add_argument("--surgery", action="store_true", help="medicines, operating table and surgery")
+    p.add_argument("--round", action="store_true", help="two sides on the Front map: capture, contest, collapse, restart")
+    p.add_argument("--shots", action="store_true", help="with --round: the attacker renders and saves pictures to Saved/Round")
     p.add_argument("--fps", type=int, default=120, help="client frame rate, 0 = unlimited")
     p.add_argument("--port", type=int, default=7787)
     a = p.parse_args()
@@ -40,7 +42,7 @@ def main():
         if name != "server":
             args = (*args, f"-ExecCmds=t.MaxFPS {a.fps}")  # headless clients otherwise run at 1000+ fps and overflow the saved moves
         out = open(LOGS / f"{name}.log", "w")
-        running.append(subprocess.Popen([EDITOR, str(ROOT / "Flatline.uproject"), *args, f"-PktLag={a.lag}", *COMMON], stdout=out, stderr=subprocess.STDOUT))
+        running.append(subprocess.Popen([EDITOR, str(ROOT / "Flatline.uproject"), *args, f"-PktLag={a.lag}", *(c for c in COMMON if c != "-nullrhi" or "-RoundShots" not in args)], stdout=out, stderr=subprocess.STDOUT))
 
     def wait(name, text, count=1, seconds=120):
         end = time.time() + seconds
@@ -50,8 +52,18 @@ def main():
             time.sleep(0.5)
 
     try:
-        start("server", "/Game/Maps/Range", "-server", f"-port={a.port}", f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
+        start("server", f"/Game/Maps/{'Front' if a.round else 'Range'}", "-server", f"-port={a.port}", f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
         wait("server", f"listening on port {a.port}")
+        if a.round:
+            start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=attack", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
+            start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=defend")
+            wait("medic", "MEDIC done", seconds=300)
+            time.sleep(1)
+            print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
+            print("\n".join(re.findall(r"ROUND .*", log("server"))))
+            ok = "failures=0" in log("medic")
+            print("PASS" if ok else "FAIL")
+            return 0 if ok else 1
         if a.medic or a.surgery:
             start("medic", f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={'surgeon' if a.surgery else 'medic'}")
             start("patient", f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={'still' if a.surgery else 'idle'}")

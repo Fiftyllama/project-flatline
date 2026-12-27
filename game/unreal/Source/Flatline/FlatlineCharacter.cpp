@@ -24,6 +24,7 @@
 #include "MedicalTables.h"
 #include "Net/UnrealNetwork.h"
 #include "PackComponent.h"
+#include "Round.h"
 #include "WeaponComponent.h"
 
 using namespace Flatline;
@@ -53,6 +54,7 @@ AFlatlineCharacter::AFlatlineCharacter(const FObjectInitializer& Init)
 	PrimaryActorTick.bCanEverTick = true;
 	SetNetUpdateFrequency(60);
 	SetMinNetUpdateFrequency(30);
+	SetNetCullDistanceSquared(FMath::Square(30000.0)); // the whole map: rifles reach across it
 	bUseControllerRotationYaw = true;
 	GetCapsuleComponent()->InitCapsuleSize(40, StanceHalfHeights[0]);
 
@@ -74,6 +76,7 @@ void AFlatlineCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(AFlatlineCharacter, RemoteStance, COND_SimulatedOnly);
 	DOREPLIFETIME_CONDITION(AFlatlineCharacter, Lean, COND_SkipOwner);
+	DOREPLIFETIME(AFlatlineCharacter, Side);
 }
 
 void AFlatlineCharacter::BeginPlay()
@@ -131,6 +134,26 @@ void AFlatlineCharacter::Tick(float DeltaSeconds)
 	UpdateBody();
 }
 
+// ---- Side ----
+
+void AFlatlineCharacter::PossessedBy(AController* NewController)
+{
+	Super::PossessedBy(NewController);
+	Side = AFlatlinePlayerState::SideOf(NewController->PlayerState);
+}
+
+bool AFlatlineCharacter::IsInRound() const
+{
+	const AFlatlineGameState* State = GetWorld()->GetGameState<AFlatlineGameState>();
+	return State && State->bBegan;
+}
+
+bool AFlatlineCharacter::CanChooseRole() const
+{
+	const ABaseZone* Base = Side ? ABaseZone::Find(*GetWorld(), Side) : nullptr;
+	return !Base || FVector::Dist2D(Base->GetActorLocation(), Pose.Feet) < 2500;
+}
+
 // ---- Watching others while unconscious ----
 
 void AFlatlineCharacter::ServerWatchNext_Implementation()
@@ -143,7 +166,7 @@ void AFlatlineCharacter::ServerWatchNext_Implementation()
 	TArray<AActor*> All = { this };
 	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
 	{
-		if (*It != this && It->Medical->IsConscious())
+		if (*It != this && It->Medical->IsConscious() && It->Side == Side)
 		{
 			All.Add(*It);
 		}
@@ -432,7 +455,7 @@ void AFlatlineCharacter::UpdateBody()
 		BodyParts[i]->SetWorldTransform(FTransform(Place.GetRotation(), Place.GetLocation(), Size / 100));
 
 		const uint8 Bit = 1 << static_cast<int32>(*Volume.Region);
-		FLinearColor Color = *Volume.Region == ERegion::Head ? FLinearColor(0.42f, 0.27f, 0.18f) : FLinearColor(0.19f, 0.18f, 0.11f);
+		FLinearColor Color = *Volume.Region == ERegion::Head ? FLinearColor(0.42f, 0.27f, 0.18f) : SideColor(Side);
 		if (Look.Dressed & Bit) Color = FLinearColor(0.75f, 0.7f, 0.55f);
 		if (Look.Splinted & Bit) Color = FLinearColor(0.1f, 0.2f, 0.5f);
 		if (Look.Tourniquet & Bit) Color = FLinearColor(0.02f, 0.02f, 0.025f);
@@ -475,6 +498,10 @@ void AFlatlineCharacter::ResetSoldier()
 void AFlatlineCharacter::ServerResetRange_Implementation()
 {
 #if !UE_BUILD_SHIPPING
+	if (IsInRound())
+	{
+		return;
+	}
 	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
 	{
 		if (*It == this || !It->GetController())

@@ -587,6 +587,16 @@ namespace Flatline::Content
 		ReadItems(LoadTable(Dir, TEXT("items"), OutErrors), Out);
 		ReadCare(LoadTable(Dir, TEXT("care"), OutErrors), Out);
 		ReadRoles(LoadTable(Dir, TEXT("roles"), OutErrors), Out);
+
+		const FTable Round = LoadTable(Dir, TEXT("round"), OutErrors);
+		Out.HoldSeconds = Round.Positive(TEXT("hold_seconds"));
+		Out.ZoneRadiusCm = Round.Positive(TEXT("zone_radius_cm"));
+		Out.RestartSeconds = Round.Positive(TEXT("restart_seconds"));
+		const TArray<TSharedPtr<FJsonValue>>* Sides = nullptr;
+		if (!Round.Object || !Round.Object->TryGetArrayField(TEXT("sides"), Sides) || Sides->Num() != 2 || !(*Sides)[0]->TryGetString(Out.Sides[0]) || !(*Sides)[1]->TryGetString(Out.Sides[1]))
+		{
+			OutErrors.Add(TEXT("round.sides: expected two names"));
+		}
 		return OutErrors.IsEmpty();
 	}
 

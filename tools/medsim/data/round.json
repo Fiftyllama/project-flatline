@@ -1,0 +1,7 @@
+{
+  "_doc": "Round rules (PLANNING_FRAMEWORK.md section 4). hold_seconds: how long attackers must hold the zone in a base; a conscious defender in it stops the clock, and it runs back when no attacker is left. zone_radius_cm: size of that zone. restart_seconds: pause between a result and the next round. sides: placeholder names.",
+  "sides": ["Blue", "Ochre"],
+  "hold_seconds": 60,
+  "zone_radius_cm": 500,
+  "restart_seconds": 20
+}

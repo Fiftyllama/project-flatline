@@ -13,6 +13,7 @@
 #include "MedicalComponent.h"
 #include "MedicalTables.h"
 #include "Net/UnrealNetwork.h"
+#include "Round.h"
 
 using namespace Flatline;
 using namespace Flatline::Medical;
@@ -117,7 +118,7 @@ void ABrainView::ServerNext_Implementation()
 	TArray<AActor*> All = { nullptr };
 	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
 	{
-		if (It->GetMedical()->IsConscious() && *It != Holder)
+		if (It->GetMedical()->IsConscious() && *It != Holder && It->GetSide() == AFlatlinePlayerState::SideOf(GetPlayerState()))
 		{
 			All.Add(*It);
 		}
@@ -130,6 +131,10 @@ void ABrainView::ServerNewBody_Implementation()
 {
 #if !UE_BUILD_SHIPPING
 	AController* Player = GetController();
+	if (const AFlatlineGameState* State = GetWorld()->GetGameState<AFlatlineGameState>(); State && State->bBegan)
+	{
+		return;
+	}
 	if (IsValid(Home) && !Home->GetController())
 	{
 		Home->ResetSoldier();

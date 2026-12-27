@@ -13,6 +13,7 @@
 #include "MedicalComponent.h"
 #include "MedicalTables.h"
 #include "PackComponent.h"
+#include "Round.h"
 #include "WeaponComponent.h"
 
 using namespace Flatline;
@@ -199,6 +200,7 @@ void AFlatlineHUD::DrawHUD()
 	Super::DrawHUD();
 	AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn());
 	Unit = FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 720.f);
+	DrawRound();
 	if (const ABrainView* Brain = Cast<ABrainView>(GetOwningPawn()))
 	{
 		if (Page != EPage::None)
@@ -213,6 +215,7 @@ void AFlatlineHUD::DrawHUD()
 	}
 	DrawPain(*Me);
 	DrawOverlay(*Me);
+	DrawFriend(*Me);
 	if (Page == EPage::None)
 	{
 		return;
@@ -266,6 +269,76 @@ namespace
 		}
 		const int32 Percent = FMath::CeilToInt(100 * Part.Damage / Tables.Config.Organs[static_cast<int32>(Tables.Items.FindChecked(Part.Item).Organs[0])].DestroyedAt);
 		return Percent <= 0 ? FString(TEXT("fresh")) : Percent >= 100 ? FString(TEXT("ruined")) : FString::Printf(TEXT("%d%% damaged"), Percent);
+	}
+}
+
+void AFlatlineHUD::DrawRound()
+{
+	const AFlatlineGameState* State = GetWorld()->GetGameState<AFlatlineGameState>();
+	if (!State || !State->bRound)
+	{
+		return;
+	}
+	const uint8 Mine = AFlatlinePlayerState::SideOf(GetOwningPlayerController()->PlayerState);
+	if (State->Winner)
+	{
+		const FString Title = State->Winner == 3 ? FString(TEXT("Draw")) : SideName(State->Winner) + TEXT(" wins");
+		const FString Why = State->Why == ERoundEnd::BaseTaken ? SideName(State->Winner == 1 ? 2 : 1) + TEXT("'s base was taken")
+			: State->Winner == 3 ? FString(TEXT("Nobody is left conscious on either side")) : SideName(State->Winner == 1 ? 2 : 1) + TEXT(" has nobody left conscious");
+		Panel(390, 90, 500, 112, FLinearColor(0.012f, 0.02f, 0.025f, 0.9f));
+		Text(410, 102, Title + (State->Winner == Mine ? TEXT(" - your side") : TEXT("")), State->Winner == Mine ? Teal : Amber, 1.4f);
+		Text(410, 142, Why, Pale);
+		Text(410, 170, FString::Printf(TEXT("New round in %d s"), State->RestartIn), Pale * 0.8f, 0.9f);
+		return;
+	}
+	if (!State->bBegan)
+	{
+		Text(24, 24, FString::Printf(TEXT("You are %s - waiting for the other side"), *SideName(Mine)), Pale, 0.9f);
+		return;
+	}
+	Text(24, 24, FString::Printf(TEXT("You are %s"), *SideName(Mine)), Pale * 0.8f, 0.9f);
+	const int32 Needed = FMath::RoundToInt(Content::GetMedicalTables()->HoldSeconds);
+	float Y = 24;
+	for (int32 i = 0; i < 2; ++i)
+	{
+		if (State->Held[i] == 0 && !State->Contested[i])
+		{
+			continue;
+		}
+		const bool bOurs = i + 1 == Mine;
+		Panel(440, Y - 6, 400, 44, FLinearColor(0.012f, 0.02f, 0.025f, 0.85f));
+		Text(454, Y, FString::Printf(TEXT("%s: %d / %d s%s"), bOurs ? TEXT("Enemies hold your base") : TEXT("Holding the enemy base"), State->Held[i], Needed, State->Contested[i] ? TEXT("   CONTESTED") : TEXT("")), bOurs ? Amber : Teal);
+		Panel(454, Y + 24, 372, 6, FLinearColor(0.05f, 0.08f, 0.09f));
+		Panel(454, Y + 24, 372.f * FMath::Min(1.f, static_cast<float>(State->Held[i]) / Needed), 6, bOurs ? Amber : Teal);
+		Y += 52;
+	}
+}
+
+void AFlatlineHUD::DrawFriend(const AFlatlineCharacter& Me)
+{
+	// Friendly fire is on, so a teammate under the sights is named.
+	if (!Me.GetSide() || !Me.GetMedical()->IsConscious() || IsMenuOpen())
+	{
+		return;
+	}
+	const FVector Eye = Me.GetEyeLocation();
+	const FVector Aim = Me.GetAimDirection();
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+	{
+		const FVector Chest = It->GetPose().Feet + FVector(0, 0, It->GetPose().Stature * 0.6);
+		const FVector To = Chest - Eye;
+		const double Along = FVector::DotProduct(To, Aim);
+		if (*It == &Me || It->GetSide() != Me.GetSide() || Along < 0 || (To - Aim * Along).Size() > 80 + Along * 0.01)
+		{
+			continue;
+		}
+		FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineFriend), false, &Me);
+		if (!GetWorld()->LineTraceTestByChannel(Eye, Chest, ECC_Visibility, Params))
+		{
+			const FVector At = Project(Eye + Aim * 5000);
+			DrawText(It->GetPlayerState() ? It->GetPlayerState()->GetPlayerName() : FString(TEXT("Friendly")), Teal, At.X + 16 * Unit, At.Y + 10 * Unit, GEngine->GetMediumFont(), Unit);
+			return;
+		}
 	}
 }
 
@@ -787,7 +860,7 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	}
 	if (bCabinet)
 	{
-		Text(700, 272, TEXT("Supply cabinet (free on the range)"), Teal);
+		Text(700, 272, TEXT("Supply cabinet (free for now)"), Teal);
 		int32 i = 0;
 		for (const auto& Item : Tables.Items)
 		{
@@ -803,8 +876,8 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 		}
 	}
 #if !UE_BUILD_SHIPPING
-	Text(150, 548, TEXT("Training range: change role (replaces your pack)"), Pale * 0.7f, 0.9f);
-	for (int32 i = 0; i < Tables.Roles.Num(); ++i)
+	Text(150, 548, Me.CanChooseRole() ? TEXT("Change role (replaces your pack)") : TEXT("Change role at your own base"), Pale * 0.7f, 0.9f);
+	for (int32 i = 0; Me.CanChooseRole() && i < Tables.Roles.Num(); ++i)
 	{
 		if (Button(150 + i * 170, 574, 160, 34, Tables.Roles[i].Name, i != Pack.GetRole()))
 		{
