@@ -2,7 +2,7 @@
   "_doc": "What a quartermaster can buy from the shared pool. items: price of one full stack at the supply machine. printed: price of one part at the organ printer. print_seconds / body_seconds: time one job takes. Free, and open to every role, on the training range. Brains cannot be bought.",
   "items": {
     "dressing": 4, "packing": 4, "tourniquet": 4, "splint": 4, "suture": 8, "surgical_kit": 20, "nanopaste": 15,
-    "painstop": 5, "toradol": 10, "oxikodon": 15, "somnalin": 15, "dyloven": 8, "cooler": 15, "scanner": 20, "setting_kit": 15,
+    "painstop": 5, "toradol": 10, "oxikodon": 15, "somnalin": 15, "dyloven": 8, "dexalin": 10, "cooler": 15, "scanner": 20, "setting_kit": 15,
     "defib": 30, "blood_o_neg": 10, "blood_a_pos": 10,
     "pistol": 10, "smg": 20, "rifle": 20, "mg": 40, "mag_pistol": 2, "mag_smg": 4, "mag_rifle": 2, "mag_mg": 6, "pack_small": 5, "pack_rifle": 5
   },

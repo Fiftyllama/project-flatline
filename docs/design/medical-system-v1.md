@@ -124,7 +124,9 @@ Each lung supplies one healthy brain's baseline demand. One registered organ hit
   - **Organ damage is treated, never fixed, by drugs** — Peridaxon-style symptom suppression only. Fixing an organ is surgery (§10).
   - Channel healers map directly: Dexalin lineage → OXY, Dylovene lineage → toxin, epinephrine lineage → revival support.
 - **Chemistry is deferred; medicines are bought ready-made** (ruling 2026-12-26). They come from the supply machine for points (U3); until then from role kits and a free cabinet on the range. **Overdoses stay for now, to be revisited.**
-- **First medicines in the game** (`drugs.json` → `medicines`): Pain-Stop (mild, anyone), Toradol-S (medium) and Oxikodon (strong) for corpsmen, Somnalin (anaesthetic, doctor), Dyloven (antitoxin, corpsman). Only the strongest painkiller counts. Overdose limits follow CM; rates are playtest values. An overdose poisons, a critical one also stops the breathing.
+- **First medicines in the game** (`drugs.json` → `medicines`): Pain-Stop (mild, anyone), Toradol-S (medium) and Oxikodon (strong) for corpsmen, Somnalin (anaesthetic, doctor), Dyloven (antitoxin, corpsman), Deksalin (oxygen, corpsman). Only the strongest painkiller counts. Overdose limits follow CM; rates are playtest values. An overdose poisons, a critical one also stops the breathing.
+- **Deksalin treats OXY directly, for a while** (ruling 2026-12-27). It heals OXY as long as it is in the blood, even without working lungs, and cures no cause. It needs a pulse and cannot lift a blood-loss blackout. *(Starting values: 12 OXY/s for a minute per dose; a third dose in quick succession is an overdose and poisons.)*
+- **Dyloven purges every other chemical in the blood**, medicine or not, besides clearing toxin (ruling 2026-12-27). Painkillers, anaesthetic and Deksalin go too, so a patient can wake up or feel surgery. *(Starting value: 30 units a minute of each, about 50 per dose.)*
 - No pharmacy mixing in v1 (deferred; anti-scope). Drawing doses from bottles is not crafting.
 - Canonical drug table: to be transcribed from CM when chemistry is scheduled; no research pass scheduled now.
 

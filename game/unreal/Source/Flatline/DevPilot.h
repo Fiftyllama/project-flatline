@@ -48,6 +48,7 @@ private:
 	void Slots(class AFlatlineCharacter& Me);
 	void Items(class AFlatlineCharacter& Me, class AFlatlineCharacter& Body);
 	int32 Kept = 0;
+	double Fresh = 0;
 	void Crowd(class AFlatlineCharacter& Me);
 	struct FHeard { double Stamp = 0; double At = 0; };
 	TMap<TWeakObjectPtr<class AFlatlineCharacter>, FHeard> Heard;

@@ -70,6 +70,17 @@ namespace Flatline::Medical
 			return; // nothing moves without a pulse
 		}
 		const double Minutes = Dt / 60.0;
+		double Purge = 0;
+		FName Purger;
+		for (const auto& Entry : Drugs)
+		{
+			const FDrugRules* Drug = Config->Drugs.Find(Entry.Key);
+			if (Drug && Drug->PurgePerMin > Purge)
+			{
+				Purge = Drug->PurgePerMin;
+				Purger = Entry.Key;
+			}
+		}
 		for (auto It = Drugs.CreateIterator(); It; ++It)
 		{
 			const FDrugRules* Drug = Config->Drugs.Find(It.Key());
@@ -80,7 +91,8 @@ namespace Flatline::Medical
 			}
 			const EDose Dose = GetDose(It.Key());
 			AddToxin((Drug->ToxPerMin + (Dose == EDose::Critical ? Drug->CriticalToxPerMin : Dose == EDose::Overdose ? Drug->OverdoseToxPerMin : 0.0)) * Minutes);
-			It.Value() -= Drug->WearsOffPerMin * Minutes;
+			OxygenDamage = FMath::Clamp(OxygenDamage + Drug->OxyPerSec * Dt, 0.0, Config->OxyArrest);
+			It.Value() -= (Drug->WearsOffPerMin + (It.Key() == Purger ? 0.0 : Purge)) * Minutes;
 			if (It.Value() <= 0)
 			{
 				It.RemoveCurrent();

@@ -521,6 +521,23 @@ FLATLINE_TEST(FFlatlineDrugTest, "Medicines")
 	Od.Tick(60);
 	TestTrue(TEXT("antitoxin clears it faster"), Cured.GetToxin() < Od.GetToxin());
 
+	TestTrue(TEXT("and purges other medicines"), Cured.GetDrugs().FindRef(Strong) < Od.GetDrugs().FindRef(Strong) - 10);
+	TestTrue(TEXT("but not itself faster"), FMath::IsNearlyEqual(Cured.GetDrugs().FindRef(Antitoxin), 10 - F.Config->Drugs[Antitoxin].WearsOffPerMin, 0.2));
+
+	const FName Oxygen(TEXT("dexalin"));
+	FPatient NoLungs = F.Patient();
+	NoLungs.DamageOrgan(EOrgan::LungL, 100);
+	NoLungs.DamageOrgan(EOrgan::LungR, 100);
+	NoLungs.AddOxygenDamage(200);
+	FPatient Helped = NoLungs;
+	Helped.GiveDrug(Oxygen, 10);
+	Helped.Tick(20);
+	NoLungs.Tick(20);
+	TestTrue(TEXT("oxygen medicine heals OXY even without lungs"), Helped.GetOxygenDamage() < 200 && NoLungs.GetOxygenDamage() > 300);
+	const double Low = Helped.GetOxygenDamage();
+	Helped.Tick(60);
+	TestTrue(TEXT("only for a while"), Helped.GetDrugs().IsEmpty() && Helped.GetOxygenDamage() > Low);
+
 	FPatient Critical = F.Patient();
 	Critical.GiveDrug(Strong, 60);
 	Critical.Tick(150);

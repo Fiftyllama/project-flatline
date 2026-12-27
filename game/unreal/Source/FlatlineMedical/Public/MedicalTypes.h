@@ -57,6 +57,8 @@ namespace Flatline::Medical
 		double PainRelief = 0;        // points of pain hidden; only the strongest drug counts
 		double SedatesAt = 0;         // units that put a patient under; 0 = never
 		double ToxPerMin = 0;         // negative clears toxin
+		double OxyPerSec = 0;         // negative heals OXY
+		double PurgePerMin = 0;       // units of every other drug it clears
 		double OverdoseToxPerMin = 0;
 		double OverdoseOxyPerSec = 0;
 		double CriticalToxPerMin = 0; // replaces the overdose rate

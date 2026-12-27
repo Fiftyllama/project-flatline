@@ -388,6 +388,8 @@ namespace Flatline::Content
 				Drug.PainRelief = Row.Number(TEXT("pain_relief"));
 				Drug.SedatesAt = Row.Number(TEXT("sedates_at"));
 				Drug.ToxPerMin = Row.Number(TEXT("tox_per_min"));
+				Drug.OxyPerSec = Row.Number(TEXT("oxy_per_s"));
+				Drug.PurgePerMin = Row.Number(TEXT("purge_per_min"));
 				Drug.OverdoseToxPerMin = Row.Number(TEXT("overdose_tox_per_min"));
 				Drug.OverdoseOxyPerSec = Row.Number(TEXT("overdose_oxy_per_s"));
 				Drug.CriticalToxPerMin = Row.Number(TEXT("critical_tox_per_min"));

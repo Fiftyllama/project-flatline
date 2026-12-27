@@ -708,8 +708,8 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 	{
 		if (!Item.Value.Drug.IsNone() && Me.GetPack()->Count(Item.Key) > 0 && Me.GetPack()->GetTier() >= Tables.Config.Drugs[Item.Value.Drug].Tier)
 		{
-			Offer(DrugX, 422, 138, EAction::Medicate, 0, Item.Value.Name, Item.Key);
-			DrugX += 144;
+			Offer(DrugX, 422, 114, EAction::Medicate, 0, Item.Value.Name, Item.Key);
+			DrugX += 120; // six fit
 		}
 	}
 

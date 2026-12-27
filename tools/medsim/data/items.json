@@ -14,6 +14,7 @@
     "oxikodon":    {"name": "Oxikodon",       "size": [1, 1], "stack": 4, "drug": "oxikodon", "dose": 10},
     "somnalin":    {"name": "Somnalin",       "size": [1, 1], "stack": 4, "drug": "somnalin", "dose": 10},
     "dyloven":     {"name": "Dyloven",        "size": [1, 1], "stack": 4, "drug": "dyloven",  "dose": 10},
+    "dexalin":     {"name": "Deksalin",       "size": [1, 1], "stack": 4, "drug": "dexalin",  "dose": 10},
     "cooler":      {"name": "Organ cooler",   "size": [2, 2], "stack": 1, "cools": 4},
     "brain":       {"name": "Brain",          "size": [1, 1], "stack": 1, "organ": "brain"},
     "heart":       {"name": "Heart",          "size": [1, 1], "stack": 1, "organ": "heart"},
