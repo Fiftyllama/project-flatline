@@ -46,6 +46,9 @@ public:
 	/** Their side's shared pool. Only sent to its own members: the enemy's is not known. */
 	UPROPERTY(Replicated) uint16 Pool = 0;
 	UPROPERTY(Replicated) uint16 IncomePerMin = 0;
+	/** Skills live in the brain, so the role follows the player into any body. In a round it is chosen once. */
+	UPROPERTY(Replicated) uint8 Job = 0;
+	UPROPERTY(Replicated) bool bJobChosen = false;
 	/** 0 without a player or on the training range. */
 	static uint8 SideOf(const APlayerState* Player);
 };

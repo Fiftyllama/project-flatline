@@ -67,7 +67,9 @@ for side, s in ((1, 1), (2, -1)):
     wall("Theatre_R", -1450, 500, 500, 20)
     point("OperatingTable", -1350, 0, ["OperatingTable"])
     point("BrainStorage", -1500, -420, ["BrainStorage"])
-    point("SupplyCabinet", -1500, 420, ["SupplyCabinet"])
+    point("SupplyCabinet", -1500, 420, ["SupplyCabinet", f"Side{side}"])
+    point("OrganPrinter", -1650, 230, ["OrganPrinter", f"Side{side}"], 0, 0)
+    point("BodyMachine", -1650, -230, ["BodyMachine", f"Side{side}"], 0, 0)
     point("Zone", 600, 0, ["Base", f"Side{side}"], 1, 0)
     for i in range(8):
         x, y = at(-800 + 150 * (i // 4 - 1), -450 + 300 * (i % 4))

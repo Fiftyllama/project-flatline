@@ -19,6 +19,8 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual AActor* ChoosePlayerStart_Implementation(AController* Player) override;
+	/** Takes points from a side's pool, or refuses if there are not enough. */
+	bool Spend(uint8 Side, int32 Price);
 	virtual bool ShouldSpawnAtStartSpot(AController* Player) override { return false; }
 
 private:

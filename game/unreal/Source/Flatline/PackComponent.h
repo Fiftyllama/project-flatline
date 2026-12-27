@@ -104,13 +104,20 @@ public:
 	int32 GetRole() const { return Role; }
 	int32 GetTier() const;
 	TArray<AItemPickup*> GetReachablePickups() const;
-	bool IsAtCabinet() const;
+	class ASupplyCabinet* FindCabinet() const;
+	bool IsAtCabinet() const { return FindCabinet() != nullptr; }
+	/** The closest thing in reach that has its own panel: supply machine, brain storage, printer or body machine. */
+	AActor* FindStation() const;
+	/** Why this soldier cannot buy something at that price from this side's machine, or empty. */
+	FString WhyNotBuy(uint8 MachineSide, int32 Price) const;
 	/** Brain storage in reach, or null. */
 	class ABrainStorage* FindStorage() const;
 
 	/** Server only. */
 	bool Take(FName Item) { return FPackGrid::Take(Items, Item); }
 	void Restock();
+	void SetRole(uint8 NewRole) { Role = NewRole; }
+	void Clear() { Items.Reset(); }
 	/** A player's brain is never deleted with the pack around it. */
 	void DropMinds();
 	/** Cooler, then pack, then the ground. */
@@ -128,6 +135,8 @@ public:
 	UFUNCTION(Server, Reliable) void ServerPickUp(AItemPickup* Pickup);
 	/** A loose organ goes into a cooler; a cooler gives up the last organ put in. */
 	UFUNCTION(Server, Reliable) void ServerCooler(uint8 Index);
+	/** Starts the printer or the body machine. */
+	UFUNCTION(Server, Reliable) void ServerOrder(class AMachine* Machine, FName Item);
 	/** One stack from a supply cabinet in reach. */
 	UFUNCTION(Server, Reliable) void ServerTakeSupply(FName Item);
 	/** Every brain carried goes into the storage in reach. */

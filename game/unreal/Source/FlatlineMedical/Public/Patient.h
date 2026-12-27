@@ -120,6 +120,8 @@ namespace Flatline::Medical
 		bool bMoving = false;
 		bool bUnderActiveTreatment = false;
 		bool bUnderKnife = false;
+		/** A grown body waiting for its first brain: nothing changes in it, so its revival window does not run out. */
+		bool bPreserved = false;
 		double ExternalOxyPerSec = 0;
 
 		// State

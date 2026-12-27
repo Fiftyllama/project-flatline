@@ -27,7 +27,7 @@ namespace Flatline::Medical
 
 	void FPatient::Tick(double DeltaSeconds)
 	{
-		while (DeltaSeconds > 0 && Vital != EVitalState::UnviableBody)
+		while (DeltaSeconds > 0 && Vital != EVitalState::UnviableBody && !bPreserved)
 		{
 			const double Dt = FMath::Min(DeltaSeconds, MaxStepSec);
 			Step(Dt);
@@ -553,6 +553,7 @@ namespace Flatline::Medical
 			return false;
 		}
 		SetOrgan(Organ, NewOrgan);
+		bPreserved &= Organ != EOrgan::Brain;
 		return true;
 	}
 

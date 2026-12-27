@@ -61,6 +61,7 @@ namespace Flatline::Content
 		FString Name;
 		int32 Tier = 1;
 		TArray<TPair<FName, int32>> Kit;
+		bool bSpends = false; // buys from the shared pool
 	};
 
 	struct FMedicalTables
@@ -92,6 +93,12 @@ namespace Flatline::Content
 		double DragSpeed = 1;
 		double CarrySpeed = 1;
 		TArray<FRoleSpec> Roles;
+
+		TMap<FName, int32> Prices;  // supply machine, per full stack
+		TMap<FName, int32> Printed; // organ printer, per part
+		double PrintSeconds = 0;
+		int32 BodyPrice = 0;
+		double BodySeconds = 0;
 
 		FString Sides[2];
 		double HoldSeconds = 0;

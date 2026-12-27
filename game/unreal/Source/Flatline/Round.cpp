@@ -41,6 +41,8 @@ void AFlatlinePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(AFlatlinePlayerState, Side);
+	DOREPLIFETIME(AFlatlinePlayerState, Job);
+	DOREPLIFETIME(AFlatlinePlayerState, bJobChosen);
 	DOREPLIFETIME_CONDITION(AFlatlinePlayerState, Pool, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AFlatlinePlayerState, IncomePerMin, COND_OwnerOnly);
 }

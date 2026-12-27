@@ -5,7 +5,12 @@
 #include "EngineUtils.h"
 #include "FlatlineCharacter.h"
 #include "HaulComponent.h"
+#include "GameFramework/GameStateBase.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "MedicalComponent.h"
+#include "MedicalTables.h"
+#include "Net/UnrealNetwork.h"
+#include "PackComponent.h"
 
 namespace
 {
@@ -76,4 +81,94 @@ void ASupplyCabinet::BeginPlay()
 {
 	Super::BeginPlay();
 	ShapeBox(*Mesh, CabinetSize, FLinearColor(0.7f, 0.68f, 0.6f));
+}
+
+void ASupplyCabinet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(ASupplyCabinet, Side);
+}
+
+// ---- Organ printer and body machine ----
+
+AMachine::AMachine()
+{
+	PrimaryActorTick.bCanEverTick = true;
+	PrimaryActorTick.TickInterval = 0.25f;
+	bReplicates = true;
+	bAlwaysRelevant = true;
+	SetNetUpdateFrequency(4);
+	Mesh = MakeBox(*this);
+}
+
+void AMachine::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME(AMachine, Kind);
+	DOREPLIFETIME(AMachine, Side);
+	DOREPLIFETIME(AMachine, Making);
+	DOREPLIFETIME(AMachine, DoneAt);
+}
+
+void AMachine::BeginPlay()
+{
+	Super::BeginPlay();
+	ShapeBox(*Mesh, Kind == EMachine::Printer ? FVector(50, 100, 130) : FVector(60, 120, 230), Kind == EMachine::Printer ? FLinearColor(0.2f, 0.32f, 0.12f) : FLinearColor(0.12f, 0.16f, 0.34f));
+}
+
+float AMachine::GetSecondsLeft() const
+{
+	const AGameStateBase* State = GetWorld()->GetGameState();
+	return IsBusy() && State ? FMath::Max(0.0, DoneAt - State->GetServerWorldTimeSeconds()) : 0;
+}
+
+void AMachine::Start(FName Item)
+{
+	const Flatline::Content::FMedicalTables& Tables = *Flatline::Content::GetMedicalTables();
+	Making = Item;
+	DoneAt = GetWorld()->GetGameState()->GetServerWorldTimeSeconds() + (Kind == EMachine::Printer ? Tables.PrintSeconds : Tables.BodySeconds);
+}
+
+void AMachine::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+	if (HasAuthority() && IsBusy() && GetSecondsLeft() <= 0)
+	{
+		Finish();
+		Making = NAME_None;
+	}
+}
+
+void AMachine::Finish()
+{
+	const FVector Out = GetActorLocation() + GetActorForwardVector() * 95;
+	if (Kind == EMachine::Printer)
+	{
+		FOrganPart Part;
+		Part.Item = Making;
+		FPackItem Stack;
+		Stack.Item = Making;
+		Stack.Count = 1;
+		Stack.Parts = { Part };
+		const FTransform At(Out + FVector(0, 0, 5));
+		AItemPickup* Pickup = GetWorld()->SpawnActorDeferred<AItemPickup>(AItemPickup::StaticClass(), At);
+		Pickup->Stack = Stack;
+		Pickup->FinishSpawning(At);
+		return;
+	}
+	// A whole body without a brain, lying in front of the machine.
+	using namespace Flatline::Medical;
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	AFlatlineCharacter* Body = GetWorld()->SpawnActor<AFlatlineCharacter>(Out + FVector(0, 0, 95), FRotator(0, GetActorRotation().Yaw + 90, 0), Params);
+	Body->GetPack()->Clear();
+	Body->SetBodySide(Side);
+	Body->GetMedical()->Treat([](FPatient& Patient)
+	{
+		FOrganState None;
+		Patient.Open(ERegion::Head);
+		Patient.RemoveOrgan(EOrgan::Brain, None);
+		Patient.Close(ERegion::Head);
+		Patient.bPreserved = true;
+	});
 }

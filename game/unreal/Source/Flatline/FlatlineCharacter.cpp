@@ -140,6 +140,10 @@ void AFlatlineCharacter::PossessedBy(AController* NewController)
 {
 	Super::PossessedBy(NewController);
 	Side = AFlatlinePlayerState::SideOf(NewController->PlayerState);
+	if (const AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(NewController->PlayerState))
+	{
+		Pack->SetRole(Player->Job);
+	}
 }
 
 bool AFlatlineCharacter::IsInRound() const
@@ -151,7 +155,8 @@ bool AFlatlineCharacter::IsInRound() const
 bool AFlatlineCharacter::CanChooseRole() const
 {
 	const ABaseZone* Base = Side ? ABaseZone::Find(*GetWorld(), Side) : nullptr;
-	return !Base || FVector::Dist2D(Base->GetActorLocation(), Pose.Feet) < 2500;
+	const AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(GetPlayerState());
+	return !Base || (Player && !Player->bJobChosen && FVector::Dist2D(Base->GetActorLocation(), Pose.Feet) < 2500);
 }
 
 // ---- Watching others while unconscious ----

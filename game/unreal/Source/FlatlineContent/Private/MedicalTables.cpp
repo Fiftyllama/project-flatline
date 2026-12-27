@@ -531,6 +531,7 @@ namespace Flatline::Content
 			{
 				FRoleSpec& Role = Out.Roles.AddDefaulted_GetRef();
 				Role.Name = Row.String(TEXT("name"));
+				Row.Object && Row.Object->TryGetBoolField(TEXT("spends"), Role.bSpends);
 				Role.Tier = static_cast<int32>(Row.Positive(TEXT("tier")));
 				const FTable Kit = Row.Child(TEXT("kit"));
 				if (!Kit.Object)
@@ -590,6 +591,31 @@ namespace Flatline::Content
 		ReadItems(LoadTable(Dir, TEXT("items"), OutErrors), Out);
 		ReadCare(LoadTable(Dir, TEXT("care"), OutErrors), Out);
 		ReadRoles(LoadTable(Dir, TEXT("roles"), OutErrors), Out);
+
+		const FTable Market = LoadTable(Dir, TEXT("supply"), OutErrors);
+		auto ReadPrices = [&](const TCHAR* Key, TMap<FName, int32>& Prices, bool bParts)
+		{
+			const FTable List = Market.Child(Key);
+			if (!List.Object)
+			{
+				return;
+			}
+			for (const auto& Pair : List.Object->Values)
+			{
+				const FString Name(*Pair.Key);
+				const FItemSpec* Item = Out.Items.Find(FName(*Name));
+				if (!Item || Item->IsPart() != bParts || Item->Organs.Contains(Medical::EOrgan::Brain))
+				{
+					OutErrors.Add(FString::Printf(TEXT("supply.%s: '%s' cannot be sold here"), Key, *Name));
+				}
+				Prices.Add(FName(*Name), static_cast<int32>(List.Positive(*Name)));
+			}
+		};
+		ReadPrices(TEXT("items"), Out.Prices, false);
+		ReadPrices(TEXT("printed"), Out.Printed, true);
+		Out.PrintSeconds = Market.Positive(TEXT("print_seconds"));
+		Out.BodyPrice = static_cast<int32>(Market.Positive(TEXT("body_price")));
+		Out.BodySeconds = Market.Positive(TEXT("body_seconds"));
 
 		const FTable Round = LoadTable(Dir, TEXT("round"), OutErrors);
 		Out.HoldSeconds = Round.Positive(TEXT("hold_seconds"));

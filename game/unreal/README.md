@@ -24,8 +24,8 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `python Tools/net_test.py [--lag 100] [--no-lag-compensation]` — headless server and two clients: hit rate, wound replication, no leaked vitals.
 - `python Tools/net_test.py --medic` — two clients run every field-care action, drag, carry, drop and pick up (41 checks).
 - `python Tools/net_test.py --surgery` — medicines, overdose, operating table, organ repair, transplants, organ decay and cooler, supply cabinet, severed limbs, brain transfer and storage, wound repair (49 checks, about 8 minutes).
-- `python Tools/net_test.py --transplant` — a limbless player's brain goes into another body, which must then get up and walk (8 checks, about 2 minutes).
-- `python Tools/net_test.py --round [--shots]` — two sides on `Front`: resource points and pool, base capture, contest, win, restart, long-range fire, collapse (15 checks, about 3 minutes); `--shots` also saves pictures to `Saved/Round`.
+- `python Tools/net_test.py --transplant` — the body machine grows a body, a limbless player's brain goes into it, and it must then get up and walk (10 checks, about 5 minutes).
+- `python Tools/net_test.py --round [--shots]` — two sides on `Front`: quartermaster and machines, resource points and pool, base capture, contest, win, restart, long-range fire, collapse (21 checks, about 4 minutes); `--shots` also saves pictures to `Saved/Round`.
 - `Tools\make-front.bat` — regenerates the round map `/Game/Maps/Front` from `make_front.py` (overwrites manual edits).
 - `Tools\make-range.bat` — regenerates the level `/Game/Maps/Range` from `make_range.py` (overwrites manual edits).
 - Open `Flatline.uproject` in UE 5.8 to use the editor. For networked testing use Play → Net Mode → **Play As Client** (runs an in-process dedicated server).

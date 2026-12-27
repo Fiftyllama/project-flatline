@@ -13,6 +13,7 @@
 #include "Misc/CommandLine.h"
 #include "PackComponent.h"
 #include "Round.h"
+#include "Theatre.h"
 #include "UnrealClient.h"
 #include "WeaponComponent.h"
 
@@ -109,6 +110,11 @@ void UDevPilot::Tick(float DeltaTime)
 	{
 		Transplant(*Me, *Other);
 	}
+	if (Mode == TEXT("nugget") && !bWasBrain && Stock == 0)
+	{
+		Stock = 1;
+		Me->GetPack()->ServerChooseRole(2);
+	}
 	if (Mode == TEXT("nugget") && bWasBrain && Me->GetMedical()->IsConscious())
 	{
 		// In the new body: get up and walk away from the table.
@@ -201,32 +207,42 @@ void UDevPilot::Transplant(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 {
 	using namespace Flatline::Medical;
 	using EAction = Flatline::Content::ECareAction;
-	if (!Donor.IsValid())
+	AMachine* Grower = nullptr;
+	for (TActorIterator<AMachine> It(GetWorld()); It; ++It)
 	{
-		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
-		{
-			if (!It->GetPlayerState() && *It != &Patient && FVector::Dist2D(It->GetActorLocation(), FVector::ZeroVector) < 300) Donor = *It;
-		}
+		Grower = It->Kind == EMachine::Bodies ? *It : Grower;
+	}
+	if (!Grower)
+	{
 		return;
 	}
-	AFlatlineCharacter& Body = *Donor;
+	const double Growing = Flatline::Content::GetMedicalTables()->BodySeconds;
+	AFlatlineCharacter& Body = Donor.IsValid() ? *Donor : Patient; // the grown body, once there is one
 	UCareComponent& Care = *Me.GetCare();
 	UPackComponent& Pack = *Me.GetPack();
 	const FExamReport& Exam = Care.GetExam();
 	const uint8 Head = static_cast<uint8>(ERegion::Head), Brain = static_cast<uint8>(EOrgan::Brain);
 	auto Do = [&](EAction Action, uint8 Arg = 0, FName Item = NAME_None) { Care.ServerStart(&Body, static_cast<uint8>(Action), Arg, Item); };
 	const FPilotStep Steps[] = {
-		{ 2, [&] { Pack.ServerChooseRole(2); Me.ServerPlace(&Me, FVector(-1250, 0, 1)); Me.ServerPlace(&Patient, FVector(-1190, 100, 1)); Me.ServerPlace(&Body, FVector(-1150, -60, 1)); }, nullptr, nullptr },
+		{ 2, [&] { Pack.ServerChooseRole(2); Me.ServerPlace(&Me, Grower->GetActorLocation() + FVector(150, 0, 1)); }, nullptr, [&] { Pack.ServerOrder(Grower, TEXT("body")); } },
+		{ Growing + 3, nullptr, nullptr, [&]
+		{
+			for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+			{
+				if (!It->GetPlayerState() && *It != &Patient && FVector::Dist2D(It->GetActorLocation(), Grower->GetActorLocation()) < 200) Donor = *It;
+			}
+			Check(TEXT("the machine grew a body"), Donor.IsValid() && !Donor->GetMedical()->IsConscious() && Donor->GetMedical()->GetVisible().Missing == 0 && !Grower->IsBusy());
+		} },
+		{ 2, [&] { Me.ServerPlace(&Me, FVector(-1250, 0, 1)); Me.ServerPlace(&Patient, FVector(-1190, 100, 1)); Me.ServerPlace(&Body, FVector(-1150, -60, 1)); }, nullptr, nullptr },
 		{ 2, [&] { for (const ERegion Limb : { ERegion::ArmL, ERegion::ArmR, ERegion::LegL, ERegion::LegR }) Me.ServerHurt(&Patient, static_cast<uint8>(Limb), 80, EHurt::Blast); }, nullptr, [&] { Check(TEXT("the player has no limbs left"), Patient.GetMedical()->GetVisible().Missing == 0b1111000); } },
 		{ 2, [&] { Me.ServerHurt(&Patient, Head, 0, EHurt::Extract); }, nullptr, [&] { for (AItemPickup* Pickup : Pack.GetReachablePickups()) { if (Pickup->Stack.Item == TEXT("brain")) Pack.ServerPickUp(Pickup); } } },
 		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("carrying the player's brain"), Pack.Count(TEXT("brain")) == 1 && !Patient.GetPlayerState()); } },
-		{ 1.5, [&] { Me.ServerHurt(&Body, Head, 0, EHurt::Extract); }, nullptr, nullptr },
 		{ 1.5, [&] { Me.GetHaul()->ServerHaul(&Body, EHaul::Carry); }, nullptr, [&] { Check(TEXT("carrying the healthy body"), Me.GetHaul()->GetLoad() == &Body); } },
 		{ 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Carry); }, nullptr, [&] { Check(TEXT("healthy body on the table"), Body.GetHaul()->GetTable() != nullptr); Care.ServerExamine(&Body); } },
 		{ 9.5, [&] { Do(EAction::Open, Head); }, nullptr, nullptr },
 		{ 10, [&] { Do(EAction::ReplaceOrgan, Brain, TEXT("brain")); }, nullptr, [&] { Check(TEXT("the player is in the other body"), Body.GetPlayerState() != nullptr && !(Exam.OrgansMissing & (1 << Brain))); } },
 		{ 9, [&] { Do(EAction::Close, Head); }, nullptr, nullptr },
-		{ 6, [&] { Do(EAction::Defib); Mark = Body.GetActorLocation(); }, nullptr, [&] { Check(TEXT("alive, with all limbs"), Body.GetMedical()->IsConscious() && Body.GetMedical()->GetVisible().Missing == 0); } },
+		{ 6, [&] { Do(EAction::Defib); Mark = Body.GetActorLocation(); }, nullptr, [&] { Check(TEXT("still a doctor"), Body.GetPack()->GetRole() == 2 && Body.GetPack()->GetTier() == 3); Check(TEXT("alive, with all limbs"), Body.GetMedical()->IsConscious() && Body.GetMedical()->GetVisible().Missing == 0); } },
 		{ 8, nullptr, nullptr, [&] { Check(TEXT("gets off the table and walks in it"), !Body.GetHaul()->IsHeld() && FVector::Dist2D(Body.GetActorLocation(), Mark) > 250); } },
 		{ 45, nullptr, nullptr, [&] { Check(TEXT("stands upright once its oxygen recovers"), Body.GetFlatlineMovement()->GetStance() == EStance::Stand); } },
 	};
@@ -279,13 +295,45 @@ void UDevPilot::Attack(AFlatlineCharacter& Me)
 		return;
 	}
 	const Flatline::Content::FMedicalTables& Tables = *Flatline::Content::GetMedicalTables();
+	UPackComponent& Pack = *Me.GetPack();
+	const int32 Buyer = Tables.Roles.IndexOfByPredicate([](const auto& Role) { return Role.bSpends; });
+	ASupplyCabinet* Shop = nullptr;
+	AMachine* Printer = nullptr;
+	AMachine* Grower = nullptr;
+	for (TActorIterator<ASupplyCabinet> It(GetWorld()); It; ++It) Shop = It->Side == Side ? *It : Shop;
+	for (TActorIterator<AMachine> It(GetWorld()); It; ++It)
+	{
+		if (It->Side == Side) (It->Kind == EMachine::Printer ? Printer : Grower) = *It;
+	}
+	if (!Shop || !Printer || !Grower)
+	{
+		return;
+	}
+	auto Snap = [&](const TCHAR* Name)
+	{
+		if (FParse::Param(FCommandLine::Get(), TEXT("RoundShots")))
+		{
+			FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Round") / Name, true, false);
+		}
+	};
+	AFlatlineHUD* Menu = CastChecked<AFlatlineHUD>(CastChecked<APlayerController>(Me.GetController())->GetHUD());
+	auto Beside = [&](const AActor* Machine) { Me.ServerPlace(&Me, Machine->GetActorLocation() + FVector(Home->GetActorLocation().X > Machine->GetActorLocation().X ? 140 : -140, 0, 1)); };
 	const double Ahead = Goal->GetActorLocation().X > 0 ? 1 : -1;
 	const FPilotStep Steps[] = {
 		{ 3, nullptr, nullptr, [&] { Check(TEXT("starts at its own base, round running"), Home->GetActorLocation().X * Me.GetActorLocation().X > 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && State->bRound && State->bBegan && !State->Winner);
 			Check(TEXT("the other player is seen on the other side, a kilometre off"), Partner.IsValid() && Partner->GetSide() == 3 - Side && FVector::Dist2D(Partner->GetActorLocation(), Me.GetActorLocation()) > 90000); Check(TEXT("roles can be chosen here"), Me.CanChooseRole());
 			Check(TEXT("own pool known, the enemy's not"), Mine->Pool >= Tables.StartPoints && Mine->IncomePerMin == Tables.BaseIncomePerMin && Partner.IsValid() && Partner->GetPlayerState<AFlatlinePlayerState>()->Pool == 0); } },
+		{ 1.5, [&] { Beside(Shop); }, nullptr, [&] { Pack.ServerTakeSupply(TEXT("dressing")); } },
+		{ 1.5, [&] { MarkYaw = Mine->Pool; Menu->OpenPack(); }, nullptr, [&] { Snap(TEXT("shop_rifleman.png")); Check(TEXT("a rifleman cannot spend points"), Pack.Count(TEXT("dressing")) == 4 && Mine->Pool >= Tables.StartPoints); Pack.ServerChooseRole(Buyer); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("quartermaster chosen, and only once"), Pack.GetRole() == Buyer && !Me.CanChooseRole()); MarkYaw = Mine->Pool; Pack.ServerTakeSupply(TEXT("dressing")); } },
+		{ 1.5, nullptr, nullptr, [&] { Snap(TEXT("shop_buyer.png")); Check(TEXT("bought supplies from the pool"), Pack.Count(TEXT("dressing")) == 8 && FMath::Abs(MarkYaw - Tables.Prices[TEXT("dressing")] - Mine->Pool) <= 1); } },
+		{ 1.5, [&] { Beside(Printer); }, nullptr, [&] { Snap(TEXT("printer.png")); MarkYaw = Mine->Pool; Pack.ServerOrder(Printer, TEXT("lung")); } },
+		{ 1.5, nullptr, nullptr, [&] { Snap(TEXT("printing.png")); Check(TEXT("printing a lung, paid for"), Printer->IsBusy() && FMath::Abs(MarkYaw - Tables.Printed[TEXT("lung")] - Mine->Pool) <= 1); Beside(Grower); } },
+		{ 1.5, nullptr, nullptr, [&] { MarkYaw = Mine->Pool; Pack.ServerOrder(Grower, TEXT("body")); } },
+		{ 1.5, nullptr, nullptr, [&] { Snap(TEXT("bodies.png")); Menu->Close(); Check(TEXT("a body costs more than is left"), !Grower->IsBusy() && Mine->Pool >= MarkYaw); } },
 		{ 5, [&] { Me.ServerPlace(&Me, Near->GetActorLocation()); }, nullptr, [&] { Check(TEXT("taking a resource point"), Near->Taker == Side && Near->Held > 0 && Near->Side == 0); } },
 		{ Tables.PointSeconds, nullptr, nullptr, [&] { Check(TEXT("point taken, income up"), Near->Side == Side && Mine->IncomePerMin == Tables.BaseIncomePerMin + Tables.PointIncomePerMin); } },
+		{ 2, [&] { Beside(Printer); }, nullptr, [&] { Check(TEXT("the lung is ready"), !Printer->IsBusy() && Pack.GetReachablePickups().ContainsByPredicate([](const AItemPickup* Pickup) { return Pickup->Stack.Item == TEXT("lung"); })); } },
 		{ 12, [&] { Me.ServerPlace(&Me, Goal->GetActorLocation() - FVector(Ahead * 2500, 0, 0)); MarkYaw = Mine->Pool; }, [&] { if (GetWorld()->GetTimeSeconds() - StepStart > 1) ToGoal(100); }, [&] { Check(TEXT("the point pays after leaving it"), Near->Side == Side && Mine->Pool >= MarkYaw + 4);
 			Check(TEXT("reached the enemy base, clock counting"), Goal->Contains(Me.GetPose().Feet) && State->Held[Theirs] > 0); Check(TEXT("no role change at the enemy base"), !Me.CanChooseRole()); } },
 		{ 11, nullptr, [&] { if (State->Contested[Theirs] && Stock == 0) Stock = State->Held[Theirs]; }, [&] { Check(TEXT("a defender in the zone stops the clock"), State->Contested[Theirs] && Stock > 0 && State->Held[Theirs] == Stock); } },
@@ -293,7 +341,7 @@ void UDevPilot::Attack(AFlatlineCharacter& Me)
 	};
 	const FPilotStep After[] = {
 		{ 3, nullptr, nullptr, [&] { Check(TEXT("new round, back at the own base"), !State->Winner && State->Held[Theirs] == 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && Me.GetMedical()->IsConscious());
-			Check(TEXT("points and pool start again"), Near->Side == 0 && Mine->Pool < Tables.StartPoints + 5); } },
+			Check(TEXT("points, pool and roles start again"), Me.CanChooseRole() && Pack.GetRole() == 0 && Near->Side == 0 && Mine->Pool < Tables.StartPoints + 5); } },
 		{ 2.5, [&] { Me.ServerPlace(&Me, FVector(-25000 * Ahead, 0, 1)); if (Partner.IsValid()) Me.ServerPlace(Partner.Get(), FVector(25000 * Ahead, 0, 1)); Me.GetWeapon()->Select(1); }, nullptr, nullptr },
 		{ 2, [&] { if (Partner.IsValid()) { Me.GetController()->SetControlRotation((Partner->GetPose().Feet + FVector(0, 0, 130) - Me.GetEyeLocation()).Rotation()); Me.GetWeapon()->SetTrigger(true); Me.GetWeapon()->SetTrigger(false); } }, nullptr, [&] { Check(TEXT("a rifle hits at 500 m"), Partner.IsValid() && Partner->GetMedical()->GetVisible().Bleeding != 0); } },
 		{ 2, [&] { if (Partner.IsValid()) Me.ServerHurt(Partner.Get(), 1, 0, EHurt::Arrest); }, nullptr, [&] { Check(TEXT("nobody left conscious loses"), State->Winner == Side && State->Why == ERoundEnd::Collapse); } },

@@ -9,7 +9,9 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MedicalComponent.h"
 #include "MedicalTables.h"
+#include "FlatlineGameMode.h"
 #include "Net/UnrealNetwork.h"
+#include "Round.h"
 #include "Theatre.h"
 
 using namespace Flatline;
@@ -508,34 +510,104 @@ TArray<AItemPickup*> UPackComponent::GetReachablePickups() const
 	return Found;
 }
 
-bool UPackComponent::IsAtCabinet() const
+ASupplyCabinet* UPackComponent::FindCabinet() const
 {
 	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
 	for (TActorIterator<ASupplyCabinet> It(GetWorld()); It; ++It)
 	{
 		if (FVector::Dist2D(It->GetActorLocation(), Me->GetPose().Feet) < Content::GetMedicalTables()->CareReachCm)
 		{
-			return true;
+			return *It;
 		}
 	}
-	return false;
+	return nullptr;
+}
+
+AActor* UPackComponent::FindStation() const
+{
+	const FVector Feet = CastChecked<AFlatlineCharacter>(GetOwner())->GetPose().Feet;
+	AActor* Best = nullptr;
+	double Nearest = Content::GetMedicalTables()->CareReachCm;
+	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+	{
+		if (!It->IsA<ASupplyCabinet>() && !It->IsA<ABrainStorage>() && !It->IsA<AMachine>())
+		{
+			continue;
+		}
+		const double Distance = FVector::Dist2D(It->GetActorLocation(), Feet);
+		if (Distance < Nearest)
+		{
+			Nearest = Distance;
+			Best = *It;
+		}
+	}
+	return Best;
+}
+
+FString UPackComponent::WhyNotBuy(uint8 MachineSide, int32 Price) const
+{
+	if (MachineSide == 0)
+	{
+		return FString(); // training range
+	}
+	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	const AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(Me->GetPlayerState());
+	if (!Player || Me->GetSide() != MachineSide) return TEXT("This belongs to the enemy");
+	if (!Content::GetMedicalTables()->Roles[Role].bSpends) return TEXT("Only a quartermaster can spend points");
+	return Player->Pool < Price ? TEXT("Not enough points") : FString();
+}
+
+void UPackComponent::ServerOrder_Implementation(AMachine* Machine, FName Item)
+{
+	AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	Me->GetHaul()->BreakFree();
+	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+	if (!Machine || Machine->IsBusy() || !CanHandleItems() || FVector::Dist2D(Machine->GetActorLocation(), Me->GetPose().Feet) >= Tables.CareReachCm)
+	{
+		return;
+	}
+	const int32* Price = Machine->Kind == EMachine::Bodies ? (Item == TEXT("body") ? &Tables.BodyPrice : nullptr) : Tables.Printed.Find(Item);
+	if (Price && WhyNotBuy(Machine->Side, *Price).IsEmpty() && (Machine->Side == 0 || GetWorld()->GetAuthGameMode<AFlatlineGameMode>()->Spend(Machine->Side, *Price)))
+	{
+		Machine->Start(Item);
+	}
 }
 
 void UPackComponent::ServerTakeSupply_Implementation(FName Item)
 {
 	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
-	if (CanHandleItems() && IsAtCabinet() && Content::GetMedicalTables()->Items.Contains(Item) && Item != TEXT("brain")) // no machine or shelf makes brains
+	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+	const ASupplyCabinet* Cabinet = FindCabinet();
+	if (!CanHandleItems() || !Cabinet || !Tables.Items.Contains(Item) || Item == TEXT("brain")) // no machine or shelf makes brains
 	{
-		if (!SpecOf(Item).IsPart())
+		return;
+	}
+	if (Cabinet->Side)
+	{
+		const int32* Price = Tables.Prices.Find(Item);
+		if (!Price || !WhyNotBuy(Cabinet->Side, *Price).IsEmpty() || !GetWorld()->GetAuthGameMode<AFlatlineGameMode>()->Spend(Cabinet->Side, *Price))
 		{
-			FPackGrid::Add(Items, Item, SpecOf(Item).Stack);
+			return;
 		}
-		else
+		// What does not fit lands on the ground: it has been paid for.
+		if (const int32 Left = FPackGrid::Add(Items, Item, SpecOf(Item).Stack))
 		{
-			FOrganPart Fresh;
-			Fresh.Item = Item;
-			FPackGrid::StoreOrgan(Items, Fresh);
+			FPackItem Rest;
+			Rest.Item = Item;
+			Rest.Count = Left;
+			Drop(Rest);
 		}
+		return;
+	}
+	if (!SpecOf(Item).IsPart())
+	{
+		FPackGrid::Add(Items, Item, SpecOf(Item).Stack);
+	}
+	else
+	{
+		FOrganPart Fresh;
+		Fresh.Item = Item;
+		FPackGrid::StoreOrgan(Items, Fresh);
 	}
 }
 
@@ -622,6 +694,11 @@ void UPackComponent::ServerChooseRole_Implementation(uint8 NewRole)
 	if (Content::GetMedicalTables()->Roles.IsValidIndex(NewRole) && CanHandleItems() && CastChecked<AFlatlineCharacter>(GetOwner())->CanChooseRole())
 	{
 		Role = NewRole;
+		if (AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(CastChecked<AFlatlineCharacter>(GetOwner())->GetPlayerState()))
+		{
+			Player->Job = NewRole;
+			Player->bJobChosen = true;
+		}
 		Restock();
 	}
 #endif

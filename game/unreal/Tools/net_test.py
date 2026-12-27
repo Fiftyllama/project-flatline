@@ -58,7 +58,7 @@ def main():
         if a.transplant:
             start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=transplant")
             start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=nugget")
-            wait("medic", "MEDIC done", seconds=180)
+            wait("medic", "MEDIC done", seconds=330)
             print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
             body = re.findall(r"NEWBODY .*", log("patient"))
             print("\n".join(body[::3]))

@@ -25,6 +25,7 @@ AFlatlineGameMode::AFlatlineGameMode()
 void AFlatlineGameMode::BeginPlay()
 {
 	Super::BeginPlay();
+	auto SideOf = [](const AActor& Point) -> uint8 { return Point.ActorHasTag(TEXT("Side1")) ? 1 : Point.ActorHasTag(TEXT("Side2")) ? 2 : 0; };
 	for (TActorIterator<ATargetPoint> It(GetWorld()); It; ++It)
 	{
 		if (It->ActorHasTag(TEXT("OperatingTable")))
@@ -33,7 +34,14 @@ void AFlatlineGameMode::BeginPlay()
 		}
 		if (It->ActorHasTag(TEXT("SupplyCabinet")))
 		{
-			GetWorld()->SpawnActor<ASupplyCabinet>(It->GetActorLocation(), It->GetActorRotation());
+			GetWorld()->SpawnActor<ASupplyCabinet>(It->GetActorLocation(), It->GetActorRotation())->Side = SideOf(**It);
+		}
+		if (It->ActorHasTag(TEXT("OrganPrinter")) || It->ActorHasTag(TEXT("BodyMachine")))
+		{
+			AMachine* Machine = GetWorld()->SpawnActorDeferred<AMachine>(AMachine::StaticClass(), It->GetActorTransform());
+			Machine->Kind = It->ActorHasTag(TEXT("OrganPrinter")) ? EMachine::Printer : EMachine::Bodies;
+			Machine->Side = SideOf(**It);
+			Machine->FinishSpawning(It->GetActorTransform());
 		}
 		if (It->ActorHasTag(TEXT("BrainStorage")))
 		{
@@ -127,6 +135,16 @@ AActor* AFlatlineGameMode::ChoosePlayerStart_Implementation(AController* Player)
 }
 
 // ---- Round ----
+
+bool AFlatlineGameMode::Spend(uint8 Side, int32 Price)
+{
+	if ((Side != 1 && Side != 2) || Pool[Side - 1] < Price)
+	{
+		return false;
+	}
+	Pool[Side - 1] -= Price;
+	return true;
+}
 
 void AFlatlineGameMode::Tick(float DeltaSeconds)
 {
@@ -222,6 +240,15 @@ void AFlatlineGameMode::NewRound()
 	Round = FRoundRules();
 	Pool[0] = Pool[1] = Flatline::Content::GetMedicalTables()->StartPoints;
 	for (TActorIterator<AResourcePoint> It(GetWorld()); It; ++It) It->Reset();
+	for (TActorIterator<AMachine> It(GetWorld()); It; ++It) It->Reset();
+	for (APlayerState* Player : GameState->PlayerArray)
+	{
+		if (AFlatlinePlayerState* Mine = Cast<AFlatlinePlayerState>(Player))
+		{
+			Mine->Job = 0;
+			Mine->bJobChosen = false;
+		}
+	}
 	TArray<APlayerController*> Players;
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{

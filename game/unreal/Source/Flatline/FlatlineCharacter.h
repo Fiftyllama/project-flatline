@@ -99,9 +99,11 @@ public:
 
 	/** 1 or 2; 0 on the training range. A body belongs to whoever's brain is in it. */
 	uint8 GetSide() const { return Side; }
+	/** Server only: a new body before it has a player. */
+	void SetBodySide(uint8 NewSide) { Side = NewSide; }
 	/** The round has started: development shortcuts that would undo it are off. */
 	bool IsInRound() const;
-	/** Roles are chosen at your own base. */
+	/** In a round, roles are chosen once, at your own base. */
 	bool CanChooseRole() const;
 
 	/** Training casualty that walks side to side. Server only. */

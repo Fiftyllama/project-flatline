@@ -14,6 +14,7 @@
 #include "MedicalTables.h"
 #include "PackComponent.h"
 #include "Round.h"
+#include "Theatre.h"
 #include "WeaponComponent.h"
 
 using namespace Flatline;
@@ -883,8 +884,8 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	Text(700, 126, TEXT("On the ground"), Teal);
 	float Y = 150;
 	const TArray<AItemPickup*> Ground = Pack.GetReachablePickups();
-	const bool bCabinet = Pack.IsAtCabinet();
-	for (int32 i = 0; i < FMath::Min(Ground.Num(), bCabinet || Pack.FindStorage() ? 3 : 7); ++i, Y += 38)
+	AActor* Station = Pack.FindStation();
+	for (int32 i = 0; i < FMath::Min(Ground.Num(), Station ? 3 : 7); ++i, Y += 38)
 	{
 		if (Button(700, Y, 330, 32, FString::Printf(TEXT("Take  %s  x%d"), *ItemSpec(Ground[i]->Stack.Item).Name, Ground[i]->Stack.Count)))
 		{
@@ -895,7 +896,13 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	{
 		Text(700, Y + 6, TEXT("Nothing in reach"), Pale * 0.7f, 0.9f);
 	}
-	if (const ABrainStorage* Storage = Pack.FindStorage())
+	auto Refusal = [&](uint8 Side)
+	{
+		const FString Why = Pack.WhyNotBuy(Side, 0);
+		if (!Why.IsEmpty()) Text(900, 272, Why, Amber, 0.8f);
+	};
+	auto Price = [](uint8 Side, int32 Points) { return Side ? FString::Printf(TEXT("  %dp"), Points) : FString(); };
+	if (const ABrainStorage* Storage = Cast<ABrainStorage>(Station))
 	{
 		Text(700, 272, TEXT("Brain storage"), Teal);
 		if (Button(700, 298, 330, 32, TEXT("Store the brains you carry"), Pack.Count(TEXT("brain")) > 0))
@@ -912,25 +919,63 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 			}
 		}
 	}
-	if (bCabinet)
+	else if (const ASupplyCabinet* Cabinet = Cast<ASupplyCabinet>(Station))
 	{
-		Text(700, 272, TEXT("Supply cabinet (free for now)"), Teal);
+		Text(700, 272, Cabinet->Side ? TEXT("Supply machine") : TEXT("Supply machine (free on the range)"), Teal);
+		Refusal(Cabinet->Side);
 		int32 i = 0;
 		for (const auto& Item : Tables.Items)
 		{
-			if (Item.Key == TEXT("brain"))
+			const int32* Cost = Tables.Prices.Find(Item.Key);
+			if (Item.Key == TEXT("brain") || (Cabinet->Side && !Cost))
 			{
 				continue;
 			}
-			if (Button(700 + (i % 3) * 149, 298 + (i / 3) * 30, 144, 26, Item.Value.Stack > 1 ? FString::Printf(TEXT("%s x%d"), *Item.Value.Name, Item.Value.Stack) : Item.Value.Name, true, FLinearColor(0.045f, 0.075f, 0.09f), 0.75f))
+			const FString Label = (Item.Value.Stack > 1 ? FString::Printf(TEXT("%s x%d"), *Item.Value.Name, Item.Value.Stack) : Item.Value.Name) + Price(Cabinet->Side, Cost ? *Cost : 0);
+			if (Button(700 + (i % 3) * 149, 298 + (i / 3) * 30, 144, 26, Label, Pack.WhyNotBuy(Cabinet->Side, Cost ? *Cost : 0).IsEmpty(), FLinearColor(0.045f, 0.075f, 0.09f), 0.72f))
 			{
 				Pack.ServerTakeSupply(Item.Key);
 			}
 			++i;
 		}
 	}
+	else if (AMachine* Machine = Cast<AMachine>(Station))
+	{
+		const bool bPrinter = Machine->Kind == EMachine::Printer;
+		Text(700, 272, bPrinter ? TEXT("Organ printer") : TEXT("Body machine"), Teal);
+		if (Machine->IsBusy())
+		{
+			const float Total = bPrinter ? Tables.PrintSeconds : Tables.BodySeconds;
+			const FString What = bPrinter ? ItemSpec(Machine->Making).Name.ToLower() : FString(TEXT("a body"));
+			Text(700, 304, FString::Printf(TEXT("Making %s   -   %d s left"), *What, FMath::CeilToInt(Machine->GetSecondsLeft())), Pale);
+			Panel(700, 332, 430, 10, FLinearColor(0.05f, 0.08f, 0.09f));
+			Panel(700, 332, 430 * (1 - Machine->GetSecondsLeft() / Total), 10, Teal);
+		}
+		else if (bPrinter)
+		{
+			Refusal(Machine->Side);
+			int32 i = 0;
+			for (const auto& Entry : Tables.Printed)
+			{
+				if (Button(700 + (i % 3) * 149, 298 + (i / 3) * 38, 144, 32, ItemSpec(Entry.Key).Name + Price(Machine->Side, Entry.Value), Pack.WhyNotBuy(Machine->Side, Entry.Value).IsEmpty(), FLinearColor(0.045f, 0.075f, 0.09f), 0.8f))
+				{
+					Pack.ServerOrder(Machine, Entry.Key);
+				}
+				++i;
+			}
+		}
+		else
+		{
+			Refusal(Machine->Side);
+			if (Button(700, 298, 330, 32, FString::Printf(TEXT("Grow a body (%.0f s)"), Tables.BodySeconds) + Price(Machine->Side, Tables.BodyPrice), Pack.WhyNotBuy(Machine->Side, Tables.BodyPrice).IsEmpty()))
+			{
+				Pack.ServerOrder(Machine, TEXT("body"));
+			}
+			Text(700, 340, TEXT("It comes without a brain"), Pale * 0.7f, 0.9f);
+		}
+	}
 #if !UE_BUILD_SHIPPING
-	Text(150, 548, Me.CanChooseRole() ? TEXT("Change role (replaces your pack)") : TEXT("Change role at your own base"), Pale * 0.7f, 0.9f);
+	Text(150, 548, Me.CanChooseRole() ? (Me.GetSide() ? TEXT("Choose your role for this round (replaces your pack)") : TEXT("Change role (replaces your pack)")) : Cast<AFlatlinePlayerState>(Me.GetPlayerState()) && Cast<AFlatlinePlayerState>(Me.GetPlayerState())->bJobChosen ? TEXT("Your role is set for this round") : TEXT("Choose your role at your own base"), Pale * 0.7f, 0.9f);
 	for (int32 i = 0; Me.CanChooseRole() && i < Tables.Roles.Num(); ++i)
 	{
 		if (Button(150 + i * 170, 574, 160, 34, Tables.Roles[i].Name, i != Pack.GetRole()))
@@ -984,7 +1029,7 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 			}
 		}
 		const FString Hint = Me->GetHaul()->IsHauling() ? (Me->GetHaul()->FindFreeTable() ? TEXT("G  lay on the table") : TEXT("G  let go")) : Me->GetHaul()->GetTable() ? TEXT("On the operating table - act to get up") : Me->GetHaul()->GetBearer() ? (Me->GetMedical()->IsConscious() ? TEXT("You are being moved - act to get free") : TEXT("")) : !IsMenuOpen() && Me->GetCare()->FindPatient()
-			? TEXT("M  examine     G  drag     H  carry") : !IsMenuOpen() && Me->GetPack()->IsAtCabinet() ? TEXT("I  take supplies") : !IsMenuOpen() && Me->GetPack()->FindStorage() ? TEXT("I  brain storage") : !IsMenuOpen() && Me->GetHaul()->FindFreeTable() ? TEXT("G  lie down on the table") : TEXT("");
+			? TEXT("M  examine     G  drag     H  carry") : !IsMenuOpen() && Me->GetPack()->FindStation() ? TEXT("I  use this machine") : !IsMenuOpen() && Me->GetHaul()->FindFreeTable() ? TEXT("G  lie down on the table") : TEXT("");
 		DrawText(Hint, Pale, Canvas->SizeX * 0.5f - 90 * S, Canvas->SizeY * 0.72f, Font, S);
 		if (Me->GetFlatlineMovement()->IsStandBlocked())
 		{
