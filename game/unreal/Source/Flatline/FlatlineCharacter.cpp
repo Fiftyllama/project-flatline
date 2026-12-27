@@ -78,6 +78,8 @@ void AFlatlineCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME_CONDITION(AFlatlineCharacter, RemoteStance, COND_SimulatedOnly);
 	DOREPLIFETIME_CONDITION(AFlatlineCharacter, Lean, COND_SkipOwner);
 	DOREPLIFETIME(AFlatlineCharacter, Side);
+	DOREPLIFETIME(AFlatlineCharacter, AbsentName);
+	DOREPLIFETIME(AFlatlineCharacter, AbsentSquad);
 }
 
 void AFlatlineCharacter::BeginPlay()
@@ -146,6 +148,24 @@ void AFlatlineCharacter::PossessedBy(AController* NewController)
 		Pack->SetRole(Player->Job);
 	}
 	Weapon->ResetWeapons();
+	SetAbsent(FString(), FString(), 0);
+}
+
+void AFlatlineCharacter::SetAbsent(const FString& Name, const FString& Token, uint8 Squad)
+{
+	AbsentName = Name;
+	AbsentToken = Token;
+	AbsentSquad = Squad;
+	AbsentSince = GetWorld()->GetTimeSeconds();
+	if (IsAbsent())
+	{
+		// Whatever they were doing ends; the body keeps its stance.
+		Care->ServerCancel();
+		Haul->Release();
+		Pack->StopFilling();
+		GetFlatlineMovement()->bWantsSprint = false;
+		GetFlatlineMovement()->StopMovementImmediately();
+	}
 }
 
 bool AFlatlineCharacter::IsInRound() const
@@ -693,7 +713,7 @@ void AFlatlineCharacter::BuildInput()
 		{ TEXT("Reload"), EKeys::R, EKeys::Gamepad_DPad_Left }, { TEXT("Cycle"), EKeys::F, EKeys::Gamepad_DPad_Right },
 		{ TEXT("NextWeapon"), EKeys::MouseScrollDown, EKeys::Gamepad_FaceButton_Left }, { TEXT("Details"), EKeys::F3, EKeys::Gamepad_DPad_Up },
 		{ TEXT("Medical"), EKeys::M, EKeys::Gamepad_DPad_Down }, { TEXT("Pack"), EKeys::I, EKeys::Gamepad_Special_Right },
-		{ TEXT("Drag"), EKeys::G, EKeys::Gamepad_RightThumbstick }, { TEXT("Carry"), EKeys::H, EKeys::Invalid }, { TEXT("Device"), EKeys::T, EKeys::Invalid }, { TEXT("CloseMenu"), EKeys::BackSpace, EKeys::Invalid },
+		{ TEXT("Drag"), EKeys::G, EKeys::Gamepad_RightThumbstick }, { TEXT("Carry"), EKeys::H, EKeys::Invalid }, { TEXT("Device"), EKeys::T, EKeys::Invalid }, { TEXT("Map"), EKeys::N, EKeys::Invalid }, { TEXT("CloseMenu"), EKeys::BackSpace, EKeys::Invalid },
 		{ TEXT("MenuUp"), EKeys::Up, EKeys::Invalid }, { TEXT("MenuDown"), EKeys::Down, EKeys::Invalid },
 		{ TEXT("MenuLeft"), EKeys::Left, EKeys::Invalid }, { TEXT("MenuRight"), EKeys::Right, EKeys::Invalid }, { TEXT("MenuAccept"), EKeys::Enter, EKeys::Invalid },
 		{ TEXT("ReloadTables"), EKeys::F6, EKeys::Invalid }, { TEXT("LoseLimb"), EKeys::F7, EKeys::Invalid }, { TEXT("LoseBrain"), EKeys::F8, EKeys::Invalid },
@@ -741,6 +761,7 @@ void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	auto Act = [this](auto&& Function) { return [this, Function] { Haul->Struggle(); Function(); }; };
 	Down(TEXT("Fire"), Or([](AFlatlineHUD& Menu) { Menu.Click(); }, Act([this] { if (UOperatorComponent* Remote = GetRemote()) Remote->SetTrigger(true); else if (Medical->IsConscious()) Weapon->SetTrigger(true); else ServerWatchNext(); })));
 	Up(TEXT("Fire"), [this] { Weapon->SetTrigger(false); if (UOperatorComponent* Remote = GetRemote()) Remote->SetTrigger(false); });
+	Down(TEXT("Map"), Or([](AFlatlineHUD& Menu) { Menu.MapButton(); }, [this] { if (AFlatlineHUD* Menu = GetMenu()) Menu->MapButton(); }));
 	Down(TEXT("Device"), Or([](AFlatlineHUD&) {}, Act([this] { UseDevice(); })));
 	Down(TEXT("Focus"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { Weapon->bFocus = true; })));
 	Up(TEXT("Focus"), [this] { Weapon->bFocus = false; });

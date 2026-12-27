@@ -120,6 +120,28 @@ void UDevPilot::Tick(float DeltaTime)
 	{
 		Devices(*Me, *Other);
 	}
+	if (Mode == TEXT("leader"))
+	{
+		Leader(*Me);
+	}
+	if (Mode == TEXT("leaver") && Stock == 0 && Me->CanChooseRole() && Me->GetSide())
+	{
+		Stock = 1;
+		Me->GetPack()->ServerChooseRole(2);
+		HeldSince = Now;
+	}
+	if (Mode == TEXT("leaver"))
+	{
+		// The first game fires a few rounds; the later ones must know how many are left.
+		const bool bFire = Stock == 1 && Now > HeldSince + 4 && Now < HeldSince + 6;
+		if (bFire) Player->SetControlRotation(FRotator(70, 90, 0));
+		Me->GetWeapon()->SetTrigger(bFire && FMath::Fmod(Now, 0.4) < 0.2);
+		if (Now > NextReport)
+		{
+			NextReport = Now + 1;
+			UE_LOG(LogFlatline, Log, TEXT("LEAVER rounds=%d,%d items=%d conscious=%d"), Me->GetPack()->GetGun(0).Rounds, Me->GetPack()->GetGun(1).Rounds, Me->GetPack()->GetItems().Num(), Me->GetMedical()->IsConscious());
+		}
+	}
 	if (Mode == TEXT("slots"))
 	{
 		Slots(*Me);
@@ -503,6 +525,67 @@ void UDevPilot::Devices(AFlatlineCharacter& Me, AFlatlineCharacter& Body)
 		{ 3.5, nullptr, nullptr, [&] { Check(TEXT("camera packed away again"), !Lens && Pack.Count(TEXT("camera")) == Kept + 1); } },
 	};
 	RunSteps(Steps);
+}
+
+void UDevPilot::Leader(AFlatlineCharacter& Me)
+{
+	using namespace Flatline::Medical;
+	const TArray<Flatline::Content::FRoleSpec>& Roles = Flatline::Content::GetMedicalTables()->Roles;
+	const int32 Lead = Roles.IndexOfByPredicate([](const auto& Role) { return Role.bMap; });
+	AFlatlineHUD* Menu = CastChecked<AFlatlineHUD>(CastChecked<APlayerController>(Me.GetController())->GetHUD());
+	auto Snap = [](const TCHAR* Name) { if (FParse::Param(FCommandLine::Get(), TEXT("RoundShots"))) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Round") / Name, true, false); };
+	int32 Enemies = 0;
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+	{
+		const AFlatlinePlayerState* Theirs = Cast<AFlatlinePlayerState>(It->GetPlayerState());
+		if (*It != &Me && !Donor.IsValid() && Theirs && Theirs->Side == Me.GetSide() && Theirs->bJobChosen) Donor = *It;
+		Enemies += Theirs && Theirs->Side && Theirs->Side != Me.GetSide() && It->GetMedical()->IsConscious() && It->GetWeapon()->GetIndex() != INDEX_NONE;
+	}
+	AFlatlineCharacter* Mate = Donor.Get();
+	const AFlatlinePlayerState* MateState = Mate ? Cast<AFlatlinePlayerState>(Mate->GetPlayerState()) : nullptr;
+	auto Back = [&] { return Mate && !Mate->IsAbsent() && MateState && MateState->Job == 2; };
+	auto Gone = [&] { return Mate && Mate->IsAbsent() && !MateState; };
+	const uint8 Arm = static_cast<uint8>(ERegion::ArmL);
+
+	// Each step waits for something the other games do.
+	struct FWait { const TCHAR* Name; TFunction<bool()> Until; TFunction<void()> Then; double Settle = 0; };
+	const FWait Steps[] = {
+		{ TEXT("own body"), [&] { return Me.GetSide() != 0 && Me.CanChooseRole(); }, [&] { Me.GetPack()->ServerChooseRole(Lead); }, 2 },
+		{ TEXT("squad mate joins"), Back, [&] { Me.ServerPlace(Mate, Me.GetPose().Feet + FVector(250, 0, 1)); Me.GetController()->SetControlRotation(FRotator(-10, 0, 0)); Menu->MapButton(); }, 3 },
+		{ TEXT("map opens"), [&] { return Menu->IsMenuOpen(); }, [&] { Snap(TEXT("map.png")); }, 3 },
+		{ TEXT("mate disconnects, body stays"), Gone, [&] { Check(TEXT("still conscious, named"), Mate->GetMedical()->IsConscious() && !Mate->GetAbsentName().IsEmpty() && Mate->GetAbsentSquad() == 1); Snap(TEXT("map_absent.png")); Me.ServerHurt(Mate, Arm, 25, 0); }, 3 },
+		{ TEXT("can be hurt"), [&] { return Mate && Mate->GetMedical()->GetVisible().Bleeding != 0; }, [&] { Menu->Close(); }, 2 },
+		{ TEXT("seen from the front"), [&] { return !Menu->IsMenuOpen(); }, [&] { Snap(TEXT("absent.png")); UE_LOG(LogFlatline, Log, TEXT("MEDIC want back")); }, 2 },
+		{ TEXT("back in the same body, same role, still wounded"), [&] { return Back() && Mate->GetMedical()->GetVisible().Bleeding != 0; }, [&] { Before = MateState; UE_LOG(LogFlatline, Log, TEXT("MEDIC want crash")); }, 8 },
+		{ TEXT("back again before the server noticed"), [&] { return Back() && MateState != Before.Get(); }, [&] { UE_LOG(LogFlatline, Log, TEXT("MEDIC want gone")); }, 0 },
+		{ TEXT("disconnects a third time"), Gone, [&] { Me.ServerHurt(Mate, 0, 0, EHurt::Extract); }, 3 },
+		{ TEXT("brain out: the empty body is nobody's"), [&] { return Mate && !Mate->IsAbsent() && !Mate->GetMedical()->IsConscious(); }, [&] { Enemies0 = Enemies; UE_LOG(LogFlatline, Log, TEXT("MEDIC want brain")); }, 2 },
+		{ TEXT("newcomer walks out of the body machine, armed"), [&] { return Enemies > Enemies0; }, nullptr, 0 },
+	};
+	const double Now = GetWorld()->GetTimeSeconds();
+	if (TourStep >= UE_ARRAY_COUNT(Steps))
+	{
+		if (TourStep++ == UE_ARRAY_COUNT(Steps)) UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=%d"), Failures);
+		return;
+	}
+	const FWait& Step = Steps[TourStep];
+	if (!bEntered)
+	{
+		bEntered = true;
+		StepStart = Now;
+	}
+	if (Now < StepStart + Step.Settle)
+	{
+		return;
+	}
+	const bool bThere = Step.Until();
+	if (bThere || Now > StepStart + 200)
+	{
+		Check(Step.Name, bThere);
+		if (Step.Then && (Mate || TourStep == 0)) Step.Then();
+		++TourStep;
+		bEntered = false;
+	}
 }
 
 void UDevPilot::Slots(AFlatlineCharacter& Me)

@@ -120,6 +120,90 @@ void AFlatlineHUD::PackButton()
 	}
 }
 
+void AFlatlineHUD::MapButton()
+{
+	const AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn());
+	const bool bWasMap = Page == EPage::Map;
+	Close();
+	if (!bWasMap && Me && Me->GetMedical()->IsConscious())
+	{
+		Me->GetWeapon()->SetTrigger(false);
+		OpenPage(EPage::Map);
+	}
+}
+
+void AFlatlineHUD::DrawMap(const AFlatlineCharacter& Me)
+{
+	DrawTabs();
+	if (Page != EPage::Map)
+	{
+		return;
+	}
+	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+	const AFlatlinePlayerState* Mine = Cast<AFlatlinePlayerState>(Me.GetPlayerState());
+	const uint8 Side = Me.GetSide();
+	Text(150, 78, FString::Printf(TEXT("Squad %d"), Mine ? Mine->Squad : 0), Pale, 1.4f);
+	if (!Mine || !Side || !Tables.Roles[Me.GetPack()->GetRole()].bMap)
+	{
+		Text(150, 150, Side ? TEXT("Only a squad leader has the map") : TEXT("There is no map on the training range"), Pale * 0.8f);
+		return;
+	}
+
+	// The own base is on the left, whichever side this is.
+	constexpr float Left = 150, Top = 124, Wide = 980;
+	const float High = Wide * Tables.MapCm.Y / Tables.MapCm.X;
+	const double Turned = Side == 2 ? -1 : 1;
+	auto Place = [&](const FVector& At) { return FVector2D(Left + Wide * (Turned * At.X / Tables.MapCm.X + 0.5), Top + High * (Turned * At.Y / Tables.MapCm.Y + 0.5)); };
+	Panel(Left, Top, Wide, High, FLinearColor(0.03f, 0.05f, 0.06f));
+	for (double X = 10000; X < Tables.MapCm.X; X += 10000) Panel(Left + Wide * X / Tables.MapCm.X, Top, 1, High, FLinearColor(0.06f, 0.09f, 0.1f)); // every 100 m
+	for (double Y = 10000; Y < Tables.MapCm.Y; Y += 10000) Panel(Left, Top + High * Y / Tables.MapCm.Y, Wide, 1, FLinearColor(0.06f, 0.09f, 0.1f));
+	for (TActorIterator<AZone> It(GetWorld()); It; ++It)
+	{
+		const AResourcePoint* Point = Cast<AResourcePoint>(*It);
+		const FVector2D At = Place(It->GetActorLocation());
+		const FLinearColor Color = It->Side == 0 ? Pale : It->Side == Side ? Teal : Amber;
+		Panel(At.X - 9, At.Y - 9, 18, 18, Color * 0.35f);
+		Text(At.X - (Point ? 5 : 16), At.Y - (Point ? 8 : 26), Point ? Point->Label : FString(TEXT("Base")), Color, Point ? 0.8f : 0.75f);
+	}
+
+	int32 Row = 0;
+	auto List = [&](const FString& Name, const FString& Status, const FLinearColor& Color)
+	{
+		Text(Left + (Row % 2) * 495, Top + High + 14 + (Row / 2) * 26, FString::Printf(TEXT("%d  %s   %s"), Row + 1, *Name, *Status), Color, 0.8f);
+		++Row;
+	};
+	TSet<const APlayerState*> Seen;
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+	{
+		const AFlatlinePlayerState* Mate = Cast<AFlatlinePlayerState>(It->GetPlayerState());
+		if (It->GetSide() != Side || (Mate ? Mate->Squad : It->GetAbsentSquad()) != Mine->Squad || (!Mate && !It->IsAbsent()))
+		{
+			continue;
+		}
+		Seen.Add(Mate);
+		const bool bUp = It->GetMedical()->IsConscious();
+		const FLinearColor Color = !bUp ? Amber : It->IsAbsent() ? Pale * 0.6f : Teal;
+		const FVector2D At = Place(It->GetPose().Feet);
+		const FVector2D Way = FVector2D(FRotator(0, It->GetPose().Yaw, 0).Vector()) * Turned;
+		const FVector2D A = ToScreen(At.X, At.Y), B = ToScreen(At.X + Way.X * 13, At.Y + Way.Y * 13);
+		DrawLine(A.X, A.Y, B.X, B.Y, Color, 2 * Unit);
+		Panel(At.X - 4, At.Y - 4, 8, 8, Color);
+		Text(At.X + 6, At.Y + 2, FString::FromInt(Row + 1), Color, 0.75f);
+		const FString Name = It->IsAbsent() ? It->GetAbsentName() : *It == &Me ? FString(TEXT("You")) : Mate->GetPlayerName();
+		const FString Job = Mate && Tables.Roles.IsValidIndex(Mate->Job) ? Tables.Roles[Mate->Job].Name + TEXT("   ") : FString();
+		const FString State = FString(bUp ? TEXT("up") : TEXT("UNCONSCIOUS")) + (It->GetMedical()->GetVisible().Bleeding ? TEXT(", bleeding") : TEXT("")) + (It->IsAbsent() ? TEXT(", disconnected") : TEXT(""));
+		List(Name, FString::Printf(TEXT("%s%s   %.0f m"), *Job, *State, FVector::Dist2D(It->GetPose().Feet, Me.GetPose().Feet) / 100), Color);
+	}
+	for (const APlayerState* Player : GetWorld()->GetGameState()->PlayerArray)
+	{
+		const AFlatlinePlayerState* Mate = Cast<AFlatlinePlayerState>(Player);
+		if (Mate && Mate->Side == Side && Mate->Squad == Mine->Squad && !Seen.Contains(Mate))
+		{
+			List(Mate->GetPlayerName(), TEXT("without a body"), Amber);
+		}
+	}
+}
+
 void AFlatlineHUD::Turn()
 {
 	if (Held != INDEX_NONE)
@@ -247,6 +331,10 @@ void AFlatlineHUD::DrawHUD()
 	if (Page == EPage::Medical)
 	{
 		DrawMedical(*Me);
+	}
+	else if (Page == EPage::Map)
+	{
+		DrawMap(*Me);
 	}
 	else
 	{
@@ -386,7 +474,8 @@ void AFlatlineHUD::DrawFriend(const AFlatlineCharacter& Me)
 		const FVector Chest = It->GetPose().Feet + FVector(0, 0, It->GetPose().Stature * 0.6);
 		const FVector To = Chest - Eye;
 		const double Along = FVector::DotProduct(To, Aim);
-		if (*It == &Me || It->GetSide() != Me.GetSide() || Along < 0 || (To - Aim * Along).Size() > 80 + Along * 0.01)
+		const bool bNamed = It->IsAbsent() && To.Size() < 2500; // the label over its head says it already
+		if (*It == &Me || bNamed || It->GetSide() != Me.GetSide() || Along < 0 || (To - Aim * Along).Size() > 80 + Along * 0.01)
 		{
 			continue;
 		}
@@ -394,7 +483,7 @@ void AFlatlineHUD::DrawFriend(const AFlatlineCharacter& Me)
 		if (!GetWorld()->LineTraceTestByChannel(Eye, Chest, ECC_Visibility, Params))
 		{
 			const FVector At = Project(Eye + Aim * 5000);
-			DrawText(It->GetPlayerState() ? It->GetPlayerState()->GetPlayerName() : FString(TEXT("Friendly")), Teal, At.X + 16 * Unit, At.Y + 10 * Unit, GEngine->GetMediumFont(), Unit);
+			DrawText(It->IsAbsent() ? It->GetAbsentName() + TEXT("  (disconnected)") : It->GetPlayerState() ? It->GetPlayerState()->GetPlayerName() : FString(TEXT("Friendly")), Teal, At.X + 16 * Unit, At.Y + 10 * Unit, GEngine->GetMediumFont(), Unit);
 			return;
 		}
 	}
@@ -416,7 +505,7 @@ void AFlatlineHUD::DrawBrain(const ABrainView& Me)
 	}
 	if (Me.GetPlace() == EBrainPlace::Storage)
 	{
-		Trend = Percent > 0 ? TEXT(" - being repaired") : TEXT(" - ready for a body");
+		Trend = Me.IsNewcomer() ? TEXT(" - you joined late: the base makes you a body, for points") : Percent > 0 ? TEXT(" - being repaired") : TEXT(" - ready for a body");
 	}
 	else if (Me.GetPlace() != EBrainPlace::Lost)
 	{
@@ -495,11 +584,16 @@ void AFlatlineHUD::DrawPain(const AFlatlineCharacter& Me)
 void AFlatlineHUD::DrawTabs()
 {
 	Panel(120, 60, 1040, 600, FLinearColor(0.012f, 0.02f, 0.025f, 0.96f));
-	if (Button(900, 76, 110, 34, Page == EPage::Medical ? TEXT("Pack  I") : TEXT("Medical  M")))
+	const EPage Here = Page;
+	if (Button(900, 76, 110, 34, Here == EPage::Medical ? TEXT("Pack  I") : TEXT("Medical  M")))
 	{
-		const bool bToPack = Page == EPage::Medical;
 		Close();
-		bToPack ? OpenPack() : OpenMedical();
+		Here == EPage::Medical ? OpenPack() : OpenMedical();
+	}
+	if (Button(782, 76, 110, 34, Here == EPage::Map ? TEXT("Pack  I") : TEXT("Map  N")))
+	{
+		Close();
+		Here == EPage::Map ? OpenPack() : MapButton();
 	}
 	if (Button(1020, 76, 120, 34, TEXT("Close")))
 	{
@@ -531,7 +625,7 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 	const bool bSelf = Patient == &Me;
 	Text(150, 78, bSelf ? TEXT("Checking yourself") : TEXT("Examining casualty"), Pale, 1.4f);
 	const TCHAR* Pulse[] = { TEXT("pulse not checked"), TEXT("has a pulse, breathing"), TEXT("NO PULSE, not breathing") };
-	Text(150, 108, bSelf ? FString() : FString::Printf(TEXT("%s  /  %s"), Exam.bResponsive ? TEXT("Responsive") : TEXT("Unresponsive"), Pulse[FMath::Min<int32>(Exam.Pulse, 2)]), Exam.Pulse == 2 ? Amber : Teal);
+	Text(150, 108, bSelf ? FString() : FString::Printf(TEXT("%s  /  %s"), Patient->IsAbsent() ? TEXT("DISCONNECTED") : Exam.bResponsive ? TEXT("Responsive") : TEXT("Unresponsive"), Pulse[FMath::Min<int32>(Exam.Pulse, 2)]), Exam.Pulse == 2 ? Amber : Teal);
 
 	// Body, seen from the front: the patient's right is on the viewer's left.
 	struct FPlace { ERegion Region; float X, Y, W, H; };
@@ -986,7 +1080,7 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	AActor* Station = Pack.FindStation();
 	// An unconscious soldier in front of you can be searched; at a machine, the machine comes first.
 	AFlatlineCharacter* Body = Station ? nullptr : Me.GetCare()->FindPatient();
-	Body = Body && !Body->GetMedical()->IsConscious() ? Body : nullptr;
+	Body = Body && (!Body->GetMedical()->IsConscious() || Body->IsAbsent()) ? Body : nullptr;
 	ADevice* Device = Station || Body ? nullptr : Pack.FindDevice();
 	if (Body != Pack.GetSearched().Body && GetWorld()->GetTimeSeconds() > NextSearch)
 	{
@@ -1038,7 +1132,7 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	}
 	if (Body)
 	{
-		Text(700, 272, TEXT("Searching the unconscious soldier"), Teal);
+		Text(700, 272, Body->IsAbsent() ? TEXT("Searching the disconnected soldier") : TEXT("Searching the unconscious soldier"), Teal);
 		const FSearched& Found = Pack.GetSearched();
 		int32 Row = 0;
 		auto Offer = [&](const FPackItem& Item, uint8 Index)
@@ -1192,6 +1286,15 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 				{
 					DrawLine(Aim.X + X * 6 * S, Aim.Y + Y * 6 * S, Aim.X + X * 12 * S, Aim.Y + Y * 12 * S, FLinearColor(1, 0.5f, 0.08f), 2.5f * S);
 				}
+			}
+		}
+		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+		{
+			const FVector Over = It->GetPose().Feet + FVector(0, 0, It->GetPose().Stature + 25);
+			const FVector At = Project(Over);
+			if (It->IsAbsent() && At.Z > 0 && Page == EPage::None && FVector::Dist(Over, Me->GetEyeLocation()) < 2500)
+			{
+				DrawText(It->GetAbsentName() + TEXT(" - disconnected"), Pale * 0.8f, At.X - 60 * Unit, At.Y, Font, 0.85f * Unit);
 			}
 		}
 		if (const double Left = Me->GetPack()->GetWorkLeft(); Left > 0)

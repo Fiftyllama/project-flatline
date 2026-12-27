@@ -7,6 +7,6 @@
     {"name": "Corpsman",     "per_squad": 1, "tier": 2, "guns": ["smg", "pistol"], "kit": {"defib": 6, "scanner": 1, "setting_kit": 1, "suture": 6, "splint": 2, "dressing": 12, "packing": 9, "tourniquet": 2, "blood_o_neg": 2, "blood_a_pos": 2, "toradol": 4, "oxikodon": 2, "dyloven": 2, "dexalin": 2, "mag_smg": 2}},
     {"name": "Doctor",       "per_side": 2, "one_per": 15, "tier": 3, "guns": ["pistol"], "kit": {"defib": 6, "cooler": 1, "scanner": 1, "surgical_kit": 1, "setting_kit": 1, "suture": 6, "nanopaste": 5, "dressing": 4, "packing": 3, "tourniquet": 2, "blood_o_neg": 2, "toradol": 4, "oxikodon": 4, "somnalin": 4, "dyloven": 4, "dexalin": 4, "mag_pistol": 2}},
     {"name": "Quartermaster", "per_side": 1, "tier": 1, "spends": true, "guns": ["smg", "pistol"], "kit": {"dressing": 4, "packing": 3, "tourniquet": 2, "splint": 1, "painstop": 2, "mag_smg": 3, "mag_pistol": 1, "pack_small": 60}},
-    {"name": "Squad Leader", "per_squad": 1, "tier": 1, "guns": ["smg", "pistol"], "kit": {"dressing": 4, "packing": 3, "tourniquet": 2, "splint": 1, "painstop": 2, "mag_smg": 4, "mag_pistol": 1, "pack_small": 60}}
+    {"name": "Squad Leader", "map": true, "per_squad": 1, "tier": 1, "guns": ["smg", "pistol"], "kit": {"dressing": 4, "packing": 3, "tourniquet": 2, "splint": 1, "painstop": 2, "mag_smg": 4, "mag_pistol": 1, "pack_small": 60}}
   ]
 }

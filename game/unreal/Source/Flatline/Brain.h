@@ -41,6 +41,14 @@ public:
 	const AActor* GetWatching() const { return Watching; }
 	bool IsWatchingBrain() const { return Watching == Holder; }
 
+	/** Joined after the round had begun: the base is to make them a body. */
+	bool IsNewcomer() const { return bNewcomer; }
+	/** Server only: a new player's brain, put into their base's storage. */
+	static void Join(APlayerController& Player, class ABrainStorage& Storage);
+	/** Server only: its player lost the connection. */
+	FString AbsentName, AbsentToken;
+	uint8 AbsentSquad = 0;
+
 	/** Watch the next conscious soldier, or the brain again. */
 	UFUNCTION(Server, Reliable) void ServerNext();
 	/** Training range only: back into a whole body. */
@@ -62,6 +70,7 @@ private:
 	UPROPERTY(Replicated) EBrainPlace Place = EBrainPlace::Ground;
 	UPROPERTY(Replicated) bool bCooled = false;
 	UPROPERTY(Replicated) float Damage = 0;
+	UPROPERTY(Replicated) bool bNewcomer = false;
 	double NextLocate = 0;
 };
 
@@ -81,6 +90,8 @@ public:
 	static bool IsReady(const FOrganPart& Brain);
 
 	UPROPERTY(Replicated) TArray<FOrganPart> Brains;
+	/** The one in this side's base. */
+	static ABrainStorage* Find(const UWorld& World, uint8 Side);
 
 private:
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Mesh;

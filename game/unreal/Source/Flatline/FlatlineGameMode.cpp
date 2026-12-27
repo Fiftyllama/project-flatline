@@ -2,6 +2,8 @@
 
 #include "Brain.h"
 #include "Device.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
 #include "Engine/TargetPoint.h"
 #include "EngineUtils.h"
 #include "Flatline.h"
@@ -9,9 +11,13 @@
 #include "FlatlineHUD.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
+#include "Kismet/GameplayStatics.h"
 #include "MedicalComponent.h"
 #include "MedicalTables.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "PackComponent.h"
+#include "Session.h"
 #include "Theatre.h"
 
 AFlatlineGameMode::AFlatlineGameMode()
@@ -20,6 +26,7 @@ AFlatlineGameMode::AFlatlineGameMode()
 	HUDClass = AFlatlineHUD::StaticClass();
 	GameStateClass = AFlatlineGameState::StaticClass();
 	PlayerStateClass = AFlatlinePlayerState::StaticClass();
+	PlayerControllerClass = AFlatlineController::StaticClass();
 	PrimaryActorTick.bCanEverTick = true;
 }
 
@@ -117,18 +124,7 @@ AActor* AFlatlineGameMode::ChoosePlayerStart_Implementation(AController* Player)
 	{
 		return Super::ChoosePlayerStart_Implementation(Player);
 	}
-	if (Mine->Side == 0)
-	{
-		// The smaller side, so numbers stay even.
-		int32 Count[3] = {};
-		for (const APlayerState* Other : GameState->PlayerArray)
-		{
-			++Count[AFlatlinePlayerState::SideOf(Other)];
-		}
-		Mine->Side = Count[2] < Count[1] ? 2 : 1;
-		JoinSquad(*Mine);
-		UE_LOG(LogFlatline, Log, TEXT("ROUND player joins side %d"), Mine->Side);
-	}
+	AssignSide(*Mine);
 	// The start furthest from anyone already standing there.
 	const FName Tag(*FString::Printf(TEXT("Side%d"), Mine->Side));
 	APlayerStart* Best = nullptr;
@@ -151,6 +147,181 @@ AActor* AFlatlineGameMode::ChoosePlayerStart_Implementation(AController* Player)
 		}
 	}
 	return Best ? Best : Super::ChoosePlayerStart_Implementation(Player);
+}
+
+// ---- Joining, leaving and coming back ----
+
+void AFlatlineGameMode::AssignSide(AFlatlinePlayerState& Player) const
+{
+	if (Player.Side != 0)
+	{
+		return;
+	}
+	// The smaller side, so numbers stay even.
+	int32 Count[3] = {};
+	for (const APlayerState* Other : GameState->PlayerArray)
+	{
+		++Count[AFlatlinePlayerState::SideOf(Other)];
+	}
+	for (const auto& Entry : Places)
+	{
+		++Count[Entry.Value.Side];
+	}
+	Player.Side = Count[2] < Count[1] ? 2 : 1;
+	JoinSquad(Player);
+	UE_LOG(LogFlatline, Log, TEXT("ROUND player joins side %d"), Player.Side);
+}
+
+FString AFlatlineGameMode::InitNewPlayer(APlayerController* Player, const FUniqueNetIdRepl& UniqueId, const FString& Options, const FString& Portal)
+{
+	// Before the engine picks a start, which would give a returning player a new side.
+	AFlatlinePlayerState* Mine = Player ? Player->GetPlayerState<AFlatlinePlayerState>() : nullptr;
+	FString Token = UGameplayStatics::ParseOption(Options, TEXT("Token")).Left(64);
+	if (!Mine || Token.IsEmpty() || !IsRoundMap())
+	{
+		return Super::InitNewPlayer(Player, UniqueId, Options, Portal);
+	}
+	for (APlayerState* Other : TArray<APlayerState*>(GameState->PlayerArray))
+	{
+		AFlatlinePlayerState* Before = Cast<AFlatlinePlayerState>(Other);
+		if (!Before || Before == Mine || Before->Token != Token)
+		{
+			continue;
+		}
+		// The same player twice. If the older line is silent their game crashed, and the server has not given up on it yet.
+		APlayerController* Old = Before->GetPlayerController();
+		UNetConnection* Line = Old ? Old->GetNetConnection() : nullptr;
+		if (Line && Line->Driver && Line->Driver->GetElapsedTime() - Line->LastReceiveTime > 3)
+		{
+			UE_LOG(LogFlatline, Log, TEXT("ROUND player takes over from a dead line"));
+			LeaveBody(*Old);
+			Before->Token.Reset();
+			Line->Close();
+		}
+		else
+		{
+			Token.Reset(); // a second game on the same PC: a player of its own
+			break;
+		}
+	}
+	Mine->Token = Token;
+	if (FPlace Place; Places.RemoveAndCopyValue(Token, Place))
+	{
+		Mine->Side = Place.Side;
+		Mine->Squad = Place.Squad;
+		Mine->Job = Place.Job;
+		Mine->bJobChosen = Place.bJobChosen;
+	}
+	return Super::InitNewPlayer(Player, UniqueId, Options, Portal);
+}
+
+bool AFlatlineGameMode::LeaveBody(APlayerController& Player)
+{
+	const AFlatlinePlayerState* Mine = Player.GetPlayerState<AFlatlinePlayerState>();
+	APawn* Pawn = Player.GetPawn();
+	if (!Mine || !Pawn || Mine->Token.IsEmpty() || Mine->Side == 0)
+	{
+		return false;
+	}
+	FPlace& Place = Places.Add(Mine->Token);
+	Place.Side = Mine->Side;
+	Place.Squad = Mine->Squad;
+	Place.Job = Mine->Job;
+	Place.bJobChosen = Mine->bJobChosen;
+	const FString Name = Mine->GetPlayerName().IsEmpty() ? FString(TEXT("A player")) : Mine->GetPlayerName();
+	const FString Token = Mine->Token;
+	const uint8 Squad = Mine->Squad;
+	Player.UnPossess();
+	if (AFlatlineCharacter* Body = Cast<AFlatlineCharacter>(Pawn))
+	{
+		Body->SetAbsent(Name, Token, Squad);
+	}
+	else if (ABrainView* Brain = Cast<ABrainView>(Pawn))
+	{
+		Brain->AbsentName = Name;
+		Brain->AbsentToken = Token;
+		Brain->AbsentSquad = Squad;
+	}
+	UE_LOG(LogFlatline, Log, TEXT("ROUND player of side %d disconnected, %s stays"), Place.Side, *Pawn->GetName());
+	return true;
+}
+
+bool AFlatlineGameMode::ReturnToBody(APlayerController& Player)
+{
+	const AFlatlinePlayerState* Mine = Player.GetPlayerState<AFlatlinePlayerState>();
+	if (!Mine || Mine->Token.IsEmpty())
+	{
+		return false;
+	}
+	APawn* Found = nullptr;
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+	{
+		if (It->AbsentToken == Mine->Token) Found = *It;
+	}
+	for (TActorIterator<ABrainView> It(GetWorld()); It; ++It)
+	{
+		if (It->AbsentToken == Mine->Token && !It->GetController())
+		{
+			Found = *It;
+			It->AbsentToken.Reset();
+			It->AbsentName.Reset();
+		}
+	}
+	if (Found)
+	{
+		UE_LOG(LogFlatline, Log, TEXT("ROUND player of side %d is back in %s"), Mine->Side, *Found->GetName());
+		Player.Possess(Found);
+	}
+	return Found != nullptr;
+}
+
+void AFlatlineGameMode::HandleStartingNewPlayer_Implementation(APlayerController* Player)
+{
+	AFlatlinePlayerState* Mine = Player ? Player->GetPlayerState<AFlatlinePlayerState>() : nullptr;
+	if (Mine && IsRoundMap())
+	{
+		if (ReturnToBody(*Player))
+		{
+			return;
+		}
+		double Free = Flatline::Content::GetMedicalTables()->FreeJoinSeconds;
+#if !UE_BUILD_SHIPPING
+		FParse::Value(FCommandLine::Get(), TEXT("FlatlineFreeJoin="), Free);
+#endif
+		if (Round.bBegan && !Round.Winner && GetWorld()->GetTimeSeconds() > BeganAt + Free)
+		{
+			AssignSide(*Mine);
+			if (ABrainStorage* Storage = ABrainStorage::Find(*GetWorld(), Mine->Side))
+			{
+				UE_LOG(LogFlatline, Log, TEXT("ROUND newcomer of side %d waits for a body"), Mine->Side);
+				ABrainView::Join(*Player, *Storage);
+				return;
+			}
+		}
+	}
+	Super::HandleStartingNewPlayer_Implementation(Player);
+}
+
+void AFlatlineGameMode::StepNewcomers()
+{
+	for (TActorIterator<AMachine> Machine(GetWorld()); Machine; ++Machine)
+	{
+		if (Machine->Kind != EMachine::Bodies || Machine->Side == 0 || Machine->IsBusy())
+		{
+			continue;
+		}
+		for (TActorIterator<ABrainView> It(GetWorld()); It; ++It)
+		{
+			if (It->IsNewcomer() && It->GetController() && It->GetPlace() == EBrainPlace::Storage && AFlatlinePlayerState::SideOf(It->GetPlayerState()) == Machine->Side
+				&& Spend(Machine->Side, Flatline::Content::GetMedicalTables()->BodyPrice))
+			{
+				Machine->Start(TEXT("body"));
+				Machine->For = *It;
+				UE_LOG(LogFlatline, Log, TEXT("ROUND side %d makes a body for a newcomer"), Machine->Side);
+				break;
+			}
+		}
+	}
 }
 
 // ---- Round ----
@@ -179,6 +350,10 @@ void AFlatlineGameMode::JoinSquad(AFlatlinePlayerState& Player) const
 			++Members.FindOrAdd(Mate->Squad);
 		}
 	}
+	for (const auto& Entry : Places)
+	{
+		if (Entry.Value.Side == Player.Side) ++Members.FindOrAdd(Entry.Value.Squad);
+	}
 	Player.Squad = 1;
 	while (Members.FindRef(Player.Squad) >= Flatline::Content::GetMedicalTables()->SquadSize)
 	{
@@ -206,6 +381,17 @@ bool AFlatlineGameMode::HasRoleSlot(const AFlatlinePlayerState& Player, int32 Wa
 		{
 			++InSide;
 			InSquad += Mate->Squad == Player.Squad;
+		}
+	}
+	for (const auto& Entry : Places)
+	{
+		// A disconnected player keeps their role.
+		const FPlace& Place = Entry.Value;
+		SideSize += Place.Side == Player.Side;
+		if (Place.Side == Player.Side && Place.bJobChosen && Place.Job == Wanted)
+		{
+			++InSide;
+			InSquad += Place.Squad == Player.Squad;
 		}
 	}
 	return Roles[Wanted].HasRoom(InSide, InSquad, SideSize);
@@ -279,6 +465,7 @@ void AFlatlineGameMode::Tick(float DeltaSeconds)
 		{
 			NextRoles = GetWorld()->GetTimeSeconds() + 0.25;
 			StepRoles();
+			if (Round.bBegan && !Round.Winner) StepNewcomers();
 		}
 	}
 }
@@ -291,11 +478,16 @@ void AFlatlineGameMode::StepRound(float DeltaSeconds)
 	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
 	{
 		const uint8 Side = It->GetSide();
-		if (!Side || !It->GetController() || !It->GetMedical()->IsConscious())
+		const bool bWaitedFor = It->IsAbsent() && Now < It->AbsentSince + Tables.RejoinGraceSeconds;
+		if (!Side || (!It->GetController() && !bWaitedFor) || !It->GetMedical()->IsConscious())
 		{
 			continue;
 		}
 		++Conscious[Side - 1];
+		if (!It->GetController())
+		{
+			continue; // holds no ground
+		}
 		for (int32 i = 0; i < 2; ++i)
 		{
 			if (ABaseZone::Find(*GetWorld(), i + 1)->Contains(It->GetPose().Feet))
@@ -305,7 +497,9 @@ void AFlatlineGameMode::StepRound(float DeltaSeconds)
 		}
 	}
 	const bool bWasOver = Round.Winner != 0;
+	const bool bHadBegun = Round.bBegan;
 	Round.Step(DeltaSeconds, Tables.HoldSeconds, Attackers, Defenders, Conscious);
+	BeganAt = Round.bBegan && !bHadBegun ? Now : BeganAt;
 	if (Round.Winner && !bWasOver)
 	{
 		RestartAt = Now + Tables.RestartSeconds;
@@ -366,6 +560,7 @@ void AFlatlineGameMode::NewRound()
 {
 	UE_LOG(LogFlatline, Log, TEXT("ROUND new"));
 	Round = FRoundRules();
+	Places.Reset();
 	Pool[0] = Pool[1] = Flatline::Content::GetMedicalTables()->StartPoints;
 	for (TActorIterator<AResourcePoint> It(GetWorld()); It; ++It) It->Reset();
 	for (TActorIterator<AMachine> It(GetWorld()); It; ++It) It->Reset();
@@ -394,6 +589,7 @@ void AFlatlineGameMode::NewRound()
 	// Bodies first: a carried brain falls to the ground when its carrier goes.
 	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It) It->Destroy();
 	for (TActorIterator<AItemPickup> It(GetWorld()); It; ++It) It->Destroy();
+	for (TActorIterator<ABrainView> It(GetWorld()); It; ++It) It->Destroy();
 	for (TActorIterator<ABrainStorage> It(GetWorld()); It; ++It) It->Brains.Reset();
 	SpawnCasualties();
 	SpawnDefences();

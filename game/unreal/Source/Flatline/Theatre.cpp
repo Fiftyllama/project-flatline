@@ -1,5 +1,7 @@
 #include "Theatre.h"
 
+#include "Brain.h"
+#include "EngineUtils.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -161,8 +163,21 @@ void AMachine::Finish()
 	FActorSpawnParameters Params;
 	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 	AFlatlineCharacter* Body = GetWorld()->SpawnActor<AFlatlineCharacter>(Out + FVector(0, 0, 95), FRotator(0, GetActorRotation().Yaw + 90, 0), Params);
-	Body->GetPack()->Clear();
 	Body->SetBodySide(Side);
+	if (ABrainView* Newcomer = For.Get())
+	{
+		For = nullptr;
+		for (TActorIterator<ABrainStorage> It(GetWorld()); It; ++It)
+		{
+			// Still there and still connected: walks out of the machine with a rifleman's kit.
+			if (Newcomer->GetController() && It->Brains.RemoveAll([&](const FOrganPart& Brain) { return Brain.Mind == Newcomer; }) > 0)
+			{
+				Newcomer->Enter(*Body);
+				return;
+			}
+		}
+	}
+	Body->GetPack()->Clear();
 	Body->GetMedical()->Treat([](FPatient& Patient)
 	{
 		FOrganState None;

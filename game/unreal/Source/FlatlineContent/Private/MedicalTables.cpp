@@ -548,6 +548,7 @@ namespace Flatline::Content
 				FRoleSpec& Role = Out.Roles.AddDefaulted_GetRef();
 				Role.Name = Row.String(TEXT("name"));
 				Row.Object && Row.Object->TryGetBoolField(TEXT("spends"), Role.bSpends);
+				Row.Object && Row.Object->TryGetBoolField(TEXT("map"), Role.bMap);
 				if (Row.Object)
 				{
 					Row.Object->TryGetNumberField(TEXT("per_squad"), Role.PerSquad);
@@ -697,6 +698,13 @@ namespace Flatline::Content
 		Out.HoldSeconds = Round.Positive(TEXT("hold_seconds"));
 		Out.ZoneRadiusCm = Round.Positive(TEXT("zone_radius_cm"));
 		Out.RestartSeconds = Round.Positive(TEXT("restart_seconds"));
+		Out.FreeJoinSeconds = Round.Positive(TEXT("free_join_seconds"));
+		Out.RejoinGraceSeconds = Round.Positive(TEXT("rejoin_grace_seconds"));
+		const TArray<TSharedPtr<FJsonValue>>* MapSize = nullptr;
+		if (!Round.Object || !Round.Object->TryGetArrayField(TEXT("map_cm"), MapSize) || MapSize->Num() != 2 || !(*MapSize)[0]->TryGetNumber(Out.MapCm.X) || !(*MapSize)[1]->TryGetNumber(Out.MapCm.Y) || Out.MapCm.GetMin() <= 0)
+		{
+			OutErrors.Add(TEXT("round.map_cm: expected [length, width]"));
+		}
 		const FTable Supply = Round.Child(TEXT("supply"));
 		Out.PointSeconds = Supply.Positive(TEXT("capture_seconds"));
 		Out.PointRadiusCm = Supply.Positive(TEXT("radius_cm"));

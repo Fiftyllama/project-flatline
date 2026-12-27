@@ -1,8 +1,11 @@
 {
-  "_doc": "Round rules (PLANNING_FRAMEWORK.md section 4). hold_seconds: how long attackers must hold the zone in a base; a conscious defender in it stops the clock, and it runs back when no attacker is left. zone_radius_cm: size of that zone. restart_seconds: pause between a result and the next round. sides: placeholder names.",
+  "_doc": "Round rules (PLANNING_FRAMEWORK.md section 4). hold_seconds: how long attackers must hold the zone in a base; a conscious defender in it stops the clock, and it runs back when no attacker is left. zone_radius_cm: size of that zone. restart_seconds: pause between a result and the next round. free_join_seconds: until then a newcomer simply starts at base; after it they wait in brain storage for a body, paid from the pool. rejoin_grace_seconds: how long a disconnected, conscious soldier still counts as standing. map_cm: size of the squad leader's map. sides: placeholder names.",
   "sides": ["Blue", "Ochre"],
   "hold_seconds": 60,
   "zone_radius_cm": 500,
   "restart_seconds": 20,
+  "free_join_seconds": 300,
+  "rejoin_grace_seconds": 120,
+  "map_cm": [108000, 40000],
   "supply": {"_doc": "Resource points. capture_seconds: time in the zone to take one. start: each side's pool at the start. base_per_min: income without any point. point_per_min: income for each point held.", "capture_seconds": 30, "radius_cm": 400, "start": 100, "base_per_min": 10, "point_per_min": 20}
 }

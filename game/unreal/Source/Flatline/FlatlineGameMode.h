@@ -25,6 +25,10 @@ public:
 	bool HasRoleSlot(const AFlatlinePlayerState& Player, int32 Wanted) const;
 	/** Makes this player the interim quartermaster, if the side needs one. */
 	void StandIn(AFlatlinePlayerState& Player);
+	virtual FString InitNewPlayer(APlayerController* Player, const FUniqueNetIdRepl& UniqueId, const FString& Options, const FString& Portal = TEXT("")) override;
+	virtual void HandleStartingNewPlayer_Implementation(APlayerController* Player) override;
+	/** A player goes: their body or brain stays, and their place is kept for them. False if it should vanish instead. */
+	bool LeaveBody(APlayerController& Player);
 	virtual bool ShouldSpawnAtStartSpot(AController* Player) override { return false; }
 
 private:
@@ -36,6 +40,21 @@ private:
 	void NewRound();
 	void StepRoles();
 	void JoinSquad(AFlatlinePlayerState& Player) const;
+
+	/** Back into what they left. */
+	bool ReturnToBody(APlayerController& Player);
+	void AssignSide(AFlatlinePlayerState& Player) const;
+	/** Bodies for players who joined after the start. */
+	void StepNewcomers();
+
+	/** The places kept for disconnected players of this round, by token. */
+	struct FPlace
+	{
+		uint8 Side = 0, Squad = 0, Job = 0;
+		bool bJobChosen = false;
+	};
+	TMap<FString, FPlace> Places;
+	double BeganAt = 0;
 
 	FRoundRules Round;
 	double RestartAt = 0;

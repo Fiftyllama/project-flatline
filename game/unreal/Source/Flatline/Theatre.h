@@ -62,6 +62,8 @@ public:
 	/** Server only. */
 	void Start(FName Item);
 	void Reset() { Making = NAME_None; }
+	/** Server only: the newcomer this body is for. */
+	TWeakObjectPtr<class ABrainView> For;
 
 	UPROPERTY(Replicated) EMachine Kind = EMachine::Printer;
 	UPROPERTY(Replicated) uint8 Side = 0;

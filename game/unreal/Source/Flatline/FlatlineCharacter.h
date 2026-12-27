@@ -106,6 +106,16 @@ public:
 	/** In a round, roles are chosen once, at your own base. */
 	bool CanChooseRole() const;
 
+	/** Its player lost the connection: it stays as it is, inactive, until they return. */
+	bool IsAbsent() const { return !AbsentName.IsEmpty(); }
+	const FString& GetAbsentName() const { return AbsentName; }
+	uint8 GetAbsentSquad() const { return AbsentSquad; }
+	/** Server only. An empty name: someone is back. */
+	void SetAbsent(const FString& Name, const FString& Token, uint8 Squad);
+	/** Server only. */
+	FString AbsentToken;
+	double AbsentSince = 0;
+
 	/** Training casualty that walks side to side. Server only. */
 	bool bPatrol = false;
 
@@ -147,6 +157,8 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_Stance) EStance RemoteStance = EStance::Stand;
 	UPROPERTY(Replicated) int8 Lean = 0;
 	UPROPERTY(Replicated) uint8 Side = 0;
+	UPROPERTY(Replicated) FString AbsentName;
+	UPROPERTY(Replicated) uint8 AbsentSquad = 0;
 
 	struct FPoseSample { double Time; Flatline::Medical::FBodyPose Pose; };
 	TArray<FPoseSample> History;

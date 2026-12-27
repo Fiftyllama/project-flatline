@@ -47,6 +47,8 @@ private:
 	void Attack(class AFlatlineCharacter& Me);
 	void Defend(class AFlatlineCharacter& Me);
 	void Slots(class AFlatlineCharacter& Me);
+	/** A squad leader whose mate drops out and comes back; Tools/net_test.py --rejoin ends and starts the mate's game. */
+	void Leader(class AFlatlineCharacter& Me);
 	void Devices(class AFlatlineCharacter& Me, class AFlatlineCharacter& Body);
 	/** A brain that looks for a turret to fire. */
 	void Stored(class ABrainView& Brain);
@@ -69,6 +71,8 @@ private:
 	bool bSecondRound = false;
 	bool bWasBrain = false;
 	TWeakObjectPtr<class AFlatlineCharacter> Donor;
+	TWeakObjectPtr<const class APlayerState> Before;
+	int32 Enemies0 = 0;
 	void Tour(class AFlatlineCharacter& Me, APlayerController& Player);
 	int32 TourStep = 0;
 	double StepStart = 0;

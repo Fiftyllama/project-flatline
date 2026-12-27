@@ -35,6 +35,7 @@ void ABrainView::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifeti
 	DOREPLIFETIME(ABrainView, Place);
 	DOREPLIFETIME(ABrainView, bCooled);
 	DOREPLIFETIME(ABrainView, Damage);
+	DOREPLIFETIME(ABrainView, bNewcomer);
 }
 
 FOrganPart ABrainView::Extract(AFlatlineCharacter& Body, float Damage)
@@ -43,9 +44,9 @@ FOrganPart ABrainView::Extract(AFlatlineCharacter& Body, float Damage)
 	Part.Item = TEXT("brain");
 	Part.Damage = Damage;
 	APlayerController* Player = Cast<APlayerController>(Body.GetController());
-	if (Player)
+	if (Player || Body.IsAbsent())
 	{
-		Part.Whose = Player->PlayerState ? Player->PlayerState->GetPlayerName() : FString();
+		Part.Whose = !Player ? Body.GetAbsentName() : Player->PlayerState ? Player->PlayerState->GetPlayerName() : FString();
 		FActorSpawnParameters Params;
 		Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
 		ABrainView* View = Body.GetWorld()->SpawnActor<ABrainView>(Body.GetActorLocation(), FRotator::ZeroRotator, Params);
@@ -53,7 +54,18 @@ FOrganPart ABrainView::Extract(AFlatlineCharacter& Body, float Damage)
 		View->Damage = Damage;
 		View->NextLocate = Body.GetWorld()->GetTimeSeconds() + 0.25; // the item is about to be put somewhere
 		Part.Mind = View;
-		Player->Possess(View);
+		if (Player)
+		{
+			Player->Possess(View);
+		}
+		else
+		{
+			// Whoever returns, returns to their brain.
+			View->AbsentName = Body.GetAbsentName();
+			View->AbsentToken = Body.AbsentToken;
+			View->AbsentSquad = Body.GetAbsentSquad();
+			Body.SetAbsent(FString(), FString(), 0);
+		}
 	}
 	UE_LOG(LogFlatline, Log, TEXT("BRAIN out of %s player=%d"), *Body.GetName(), Player != nullptr);
 	return Part;
@@ -67,6 +79,25 @@ void ABrainView::Enter(AFlatlineCharacter& Body)
 		Player->Possess(&Body);
 		Destroy();
 	}
+	else if (!AbsentToken.IsEmpty() && !Body.GetController() && !Body.IsAbsent())
+	{
+		Body.SetAbsent(AbsentName, AbsentToken, AbsentSquad);
+		Destroy();
+	}
+}
+
+void ABrainView::Join(APlayerController& Player, ABrainStorage& Storage)
+{
+	FActorSpawnParameters Params;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	ABrainView* View = Player.GetWorld()->SpawnActor<ABrainView>(Storage.GetActorLocation() + FVector(0, 0, 130), FRotator::ZeroRotator, Params);
+	View->bNewcomer = true;
+	FOrganPart Part;
+	Part.Item = TEXT("brain");
+	Part.Whose = Player.PlayerState ? Player.PlayerState->GetPlayerName() : FString();
+	Part.Mind = View;
+	Storage.Brains.Add(Part);
+	Player.Possess(View);
 }
 
 void ABrainView::Locate()
@@ -286,6 +317,17 @@ void ABrainStorage::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLif
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ABrainStorage, Brains);
+}
+
+ABrainStorage* ABrainStorage::Find(const UWorld& World, uint8 Side)
+{
+	const ABaseZone* Base = ABaseZone::Find(World, Side);
+	ABrainStorage* Best = nullptr;
+	for (TActorIterator<ABrainStorage> It(&World); It; ++It)
+	{
+		if (Base && (!Best || It->GetDistanceTo(Base) < Best->GetDistanceTo(Base))) Best = *It;
+	}
+	return Best;
 }
 
 void ABrainStorage::Repair(FOrganPart& Brain, double Seconds)

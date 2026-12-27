@@ -73,6 +73,7 @@ namespace Flatline::Content
 		TArray<TPair<FName, int32>> Kit;
 		TArray<FName> Guns;
 		bool bSpends = false; // buys from the shared pool
+		bool bMap = false;    // sees their squad on the map
 		int32 PerSquad = 0;   // slots; all 0: unlimited
 		int32 PerSide = 0;
 		int32 OnePer = 0;
@@ -143,6 +144,9 @@ namespace Flatline::Content
 		double HoldSeconds = 0;
 		double ZoneRadiusCm = 0;
 		double RestartSeconds = 0;
+		double FreeJoinSeconds = 0;
+		double RejoinGraceSeconds = 0;
+		FVector2D MapCm = FVector2D(1, 1);
 		double PointSeconds = 0;       // to take a resource point
 		double PointRadiusCm = 0;
 		double StartPoints = 0;        // in each side's pool

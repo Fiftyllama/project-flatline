@@ -7,6 +7,7 @@ One client strafes, the other aims at its chest and fires through the normal inp
 the victim, or if the shooter's machine learns the victim's private vitals.
 """
 import argparse
+import ctypes
 import re
 import subprocess
 import sys
@@ -30,6 +31,7 @@ def main():
     p.add_argument("--transplant", action="store_true", help="a limbless player's brain goes into another body, which must then work")
     p.add_argument("--items", action="store_true", help="guns, magazines, loose rounds, searching a body")
     p.add_argument("--devices", action="store_true", help="turrets and cameras: set up, load, fire awake, unconscious and as a stored brain")
+    p.add_argument("--rejoin", action="store_true", help="four players on the Front map: squad map, disconnecting, coming back, joining late")
     p.add_argument("--slots", action="store_true", help="three players on the Front map: role slots, interim quartermaster")
     p.add_argument("--round", action="store_true", help="two sides on the Front map: capture, contest, collapse, restart")
     p.add_argument("--shots", action="store_true", help="with --round: the attacker renders and saves pictures to Saved/Round")
@@ -56,7 +58,7 @@ def main():
             time.sleep(0.5)
 
     try:
-        start("server", f"/Game/Maps/{'Front' if a.round or a.slots else 'Range'}", "-server", f"-port={a.port}", f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
+        start("server", f"/Game/Maps/{'Front' if a.round or a.slots or a.rejoin else 'Range'}", "-server", f"-port={a.port}", *(["-FlatlineFreeJoin=30"] if a.rejoin else []), f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
         wait("server", f"listening on port {a.port}")
         if a.transplant:
             start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=transplant")
@@ -82,6 +84,49 @@ def main():
             wait("medic", "MEDIC done", seconds=200)
             print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
             ok = "failures=0" in log("medic")
+            print("PASS" if ok else "FAIL")
+            return 0 if ok else 1
+        if a.rejoin:
+            def join(name, pilot, token, *args):
+                start(name, f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={pilot}", f"-FlatlineToken={token}", *args)
+                return running[-1]
+            join("medic", "leader", "test-leader-0000001", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
+            wait("server", "ROUND player joins", 1)
+            join("target", "still", "test-enemy-00000001")
+            wait("server", "ROUND player joins", 2)
+            mate = join("patient", "leaver", "test-mate-000000001")
+            wait("medic", "MEDIC PASS map opens", seconds=90)
+            time.sleep(3)
+            mate.kill()
+            wait("medic", "MEDIC want back")
+            mate = join("patient2", "leaver", "test-mate-000000001")
+            wait("medic", "MEDIC want crash", seconds=210)
+            # Frozen, not ended: a silent line, as when the network drops. Killing it would be noticed at once on one PC.
+            # The game takes about as long to start as the server waits for a silent line, so the new one starts first.
+            old, mate = mate, join("patient3", "leaver", "test-mate-000000001")
+            time.sleep(10)
+            ctypes.windll.ntdll.NtSuspendProcess(ctypes.c_void_p(int(old._handle)))
+            wait("medic", "MEDIC want gone", seconds=210)
+            time.sleep(5)  # long enough to report what it got back
+            mate.kill()
+            wait("medic", "MEDIC want brain", seconds=210)
+            join("patient4", "leaver", "test-mate-000000001")
+            join("late", "still", "test-late-000000001")
+            wait("medic", "MEDIC done", seconds=330)
+            print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
+            print("\n".join(re.findall(r"ROUND .*", log("server"))))
+            state = [re.findall(r"LEAVER (rounds=\S+ items=\d+)", log(name)) for name in ("patient", "patient2", "patient3")]
+            print("fresh, spent, after returning:", state[0][:1], state[0][-1:], state[1][-1:], state[2][-1:])
+            checks = {
+                "kept guns and pack": all(state) and state[0][-1] != state[0][2] and state[0][-1] == state[1][-1] == state[2][-1],
+                "returns to its brain": "BRAIN place=" in log("patient4"),
+                "newcomer waits in storage": "BRAIN place=" in log("late"),
+                "took over from the dead line": "takes over from a dead line" in log("server"),
+                "tokens stay secret": not any("test-mate" in line and "FlatlineToken" not in line for line in log("medic").splitlines()),
+            }
+            for name, good in checks.items():
+                print("PASS" if good else "FAIL", name)
+            ok = "failures=0" in log("medic") and all(checks.values())
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         if a.slots:

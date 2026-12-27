@@ -58,6 +58,8 @@ public:
 	/** For its own player: roles with a free slot (one bit each), and whether they could stand in now. */
 	UPROPERTY(Replicated) uint8 RolesOpen = 0;
 	UPROPERTY(Replicated) bool bCanStandIn = false;
+	/** Server only: tells a returning player from a new one. Secret: never sent to anyone. */
+	FString Token;
 	/** Server only: when this player last did anything. */
 	double LastActive = 0;
 	FRotator LastLook = FRotator::ZeroRotator;

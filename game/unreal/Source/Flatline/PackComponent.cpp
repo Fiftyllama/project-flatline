@@ -603,7 +603,7 @@ bool UPackComponent::TakeLimb(FName Item, FOrganPart& OutPart)
 
 bool UPackComponent::CanSearch(const AFlatlineCharacter* Body) const
 {
-	return Body && Body != GetOwner() && !Body->GetMedical()->IsConscious() && CastChecked<AFlatlineCharacter>(GetOwner())->GetCare()->CanReach(Body);
+	return Body && Body != GetOwner() && (!Body->GetMedical()->IsConscious() || Body->IsAbsent()) && CastChecked<AFlatlineCharacter>(GetOwner())->GetCare()->CanReach(Body);
 }
 
 void UPackComponent::ServerTransfer_Implementation(FItemPlace From, FItemPlace To)

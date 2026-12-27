@@ -146,6 +146,10 @@ void ADevice::BeginPlay()
 void ADevice::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
+	if (HasAuthority() && bManned && !Operator.IsValid())
+	{
+		bManned = false; // its player left the game
+	}
 	const UOperatorComponent* Mine = GetNetMode() == NM_DedicatedServer ? nullptr : UOperatorComponent::Local(*GetWorld());
 	const FVector2f Shown = Mine && Mine->GetUsing() == this ? Mine->GetTurn() : Aim;
 	const FQuat Facing = FRotator(Shown.Y, Shown.X, 0).Quaternion();

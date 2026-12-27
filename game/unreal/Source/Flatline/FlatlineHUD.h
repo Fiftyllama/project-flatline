@@ -33,9 +33,10 @@ public:
 	/** M closes; on a gamepad the same button is D-pad down. */
 	void MedicalButton();
 	void PackButton();
+	void MapButton();
 
 private:
-	enum class EPage : uint8 { None, Medical, Pack };
+	enum class EPage : uint8 { None, Medical, Pack, Map };
 
 	void OpenPage(EPage NewPage);
 	void DrawOverlay(const AFlatlineCharacter& Me);
@@ -44,6 +45,8 @@ private:
 	void DrawPain(const AFlatlineCharacter& Me);
 	void DrawMedical(AFlatlineCharacter& Me);
 	void DrawPack(AFlatlineCharacter& Me);
+	/** The squad leader's: their squad, bases and resource points. */
+	void DrawMap(const AFlatlineCharacter& Me);
 	void DrawTabs();
 	void DrawRound();
 	void DrawFriend(const AFlatlineCharacter& Me);
