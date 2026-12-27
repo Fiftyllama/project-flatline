@@ -27,6 +27,15 @@ namespace Flatline::Medical
 		bool bMissing = false; // taken out; always destroyed as well, so every effect of losing it applies
 	};
 
+	/** A limb, on a body or off it. */
+	struct FLimbState
+	{
+		double Brute = 0;
+		double Burn = 0;
+		double BoneDamage = 0;
+		bool bFractured = false;
+	};
+
 	struct FHit
 	{
 		ERegion Region = ERegion::Chest;
@@ -38,6 +47,8 @@ namespace Flatline::Medical
 		/** The shot passed through the region's bone / artery. */
 		bool bBone = false;
 		bool bArtery = false;
+		/** Explosions only: strong enough, it takes a limb off. Bullets never do. */
+		bool bBlast = false;
 	};
 
 	/**
@@ -86,6 +97,14 @@ namespace Flatline::Medical
 		/** Takes the organ out as it is. The slot stays empty until something is put in. */
 		bool RemoveOrgan(EOrgan Organ, FOrganState& OutRemoved);
 		bool InstallOrgan(EOrgan Organ, const FOrganState& NewOrgan);
+
+		/** Whether this hit takes the limb off. The caller then severs it instead of applying the hit. */
+		bool WouldSever(const FHit& Hit) const;
+		/** Takes a limb off as it is. Surgery leaves a closed stump; anything else leaves an open artery. */
+		bool RemoveLimb(ERegion Limb, bool bSurgical, FLimbState& OutRemoved);
+		/** Closes the stump and puts the limb on, with whatever damage it has. */
+		bool AttachLimb(ERegion Limb, const FLimbState& NewLimb);
+		bool IsMissing(ERegion Region) const { return Regions[static_cast<int32>(Region)].bMissing; }
 
 		/** Live tuning: continue under new rules. */
 		void SetConfig(TSharedRef<const FMedicalConfig> NewConfig) { Config = MoveTemp(NewConfig); }
@@ -152,6 +171,7 @@ namespace Flatline::Medical
 			bool bFractured = false;
 			bool bSplinted = false;
 			bool bOpen = false;
+			bool bMissing = false; // a limb that is gone; the rest describes the stump
 		};
 
 		void Step(double Dt);

@@ -7,6 +7,7 @@
 #include "FlatlineMovement.h"
 #include "MedicalTables.h"
 #include "Net/UnrealNetwork.h"
+#include "PackComponent.h"
 
 using namespace Flatline::Medical;
 
@@ -92,7 +93,15 @@ void UMedicalComponent::TakeHit(const FHit& Hit, bool bFromBehind)
 	{
 		Visible.bFellForward = bFromBehind; // only used if this hit puts the body down
 	}
-	Patient->TakeHit(Hit);
+	FLimbState Severed;
+	if (Patient->WouldSever(Hit) && Patient->RemoveLimb(Hit.Region, false, Severed))
+	{
+		CastChecked<AFlatlineCharacter>(GetOwner())->GetPack()->DropBeside(FOrganPart::FromLimb(Flatline::Content::GetMedicalTables()->LimbItem(Hit.Region), Severed), Hit.Region == ERegion::ArmR || Hit.Region == ERegion::LegR);
+	}
+	else
+	{
+		Patient->TakeHit(Hit);
+	}
 	Publish(true);
 }
 
@@ -127,6 +136,7 @@ void UMedicalComponent::Publish(bool bNow)
 	{
 		const uint8 Bit = 1 << static_cast<int32>(Limb);
 		Look.Disabled |= Patient->GetLimbLoad(Limb) >= 1 ? Bit : 0;
+		Look.Missing |= Patient->IsMissing(Limb) ? Bit : 0;
 		Look.Splinted |= Patient->IsSplinted(Limb) ? Bit : 0;
 		Look.Tourniquet |= Patient->HasTourniquet(Limb) ? Bit : 0;
 	}

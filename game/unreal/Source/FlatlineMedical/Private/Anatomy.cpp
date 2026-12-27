@@ -29,7 +29,7 @@ namespace Flatline::Medical
 		return FTransform(Heading * Tilt, Pose.Feet + Heading.RotateVector(Local));
 	}
 
-	TOptional<FBodyHit> TraceBody(const FAnatomy& Anatomy, const FBodyPose& Pose, const FVector& Start, const FVector& End)
+	TOptional<FBodyHit> TraceBody(const FAnatomy& Anatomy, const FBodyPose& Pose, const FVector& Start, const FVector& End, uint32 Missing)
 	{
 		TOptional<ERegion> Region;
 		TOptional<EOrgan> Organ;
@@ -39,6 +39,11 @@ namespace Flatline::Medical
 		uint32 Arteries = 0;
 		for (const FBodyVolume& Volume : Anatomy.Volumes)
 		{
+			const TOptional<ERegion>& Part = Volume.Region ? Volume.Region : Volume.Bone ? Volume.Bone : Volume.Artery;
+			if (Part && Missing & (1u << static_cast<int32>(*Part)))
+			{
+				continue;
+			}
 			FVector Size;
 			const FTransform Place = PlaceVolume(Anatomy, Volume, Pose, Size);
 			FVector Location, Normal;

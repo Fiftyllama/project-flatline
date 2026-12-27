@@ -49,8 +49,8 @@ namespace Flatline::Medical
 	/** Rotation and position of a volume in the world. OutSize is its size in that pose. */
 	FLATLINEMEDICAL_API FTransform PlaceVolume(const FAnatomy& Anatomy, const FBodyVolume& Volume, const FBodyPose& Pose, FVector& OutSize);
 
-	/** First region the segment enters and the first organ it passes through, if any. */
-	FLATLINEMEDICAL_API TOptional<FBodyHit> TraceBody(const FAnatomy& Anatomy, const FBodyPose& Pose, const FVector& Start, const FVector& End);
+	/** First region the segment enters and the first organ it passes through, if any. Missing: one bit per lost region. */
+	FLATLINEMEDICAL_API TOptional<FBodyHit> TraceBody(const FAnatomy& Anatomy, const FBodyPose& Pose, const FVector& Start, const FVector& End, uint32 Missing = 0);
 
 	FLATLINEMEDICAL_API FBodyPose BlendPose(const FBodyPose& A, const FBodyPose& B, double Alpha);
 }

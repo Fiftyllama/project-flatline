@@ -580,6 +580,48 @@ FLATLINE_TEST(FFlatlineTransplantTest, "Transplants")
 	return true;
 }
 
+FLATLINE_TEST(FFlatlineSeveredLimbTest, "SeveredLimbs")
+{
+	const FFixture F(*this);
+	if (!F.bLoaded) return false;
+	FPatient P = F.Patient();
+	FHit Blast = Hit(ERegion::ArmL, F.Config->LimbSeversAt);
+	TestFalse(TEXT("a bullet never severs"), P.WouldSever(Blast));
+	Blast.bBlast = true;
+	TestTrue(TEXT("a strong blast does"), P.WouldSever(Blast));
+	Blast.Damage -= 1;
+	TestFalse(TEXT("a weaker one does not"), P.WouldSever(Blast));
+	Blast.Region = ERegion::Chest;
+	Blast.Damage = 500;
+	TestFalse(TEXT("only limbs come off"), P.WouldSever(Blast));
+
+	P.TakeHit(Hit(ERegion::ArmL, 30));
+	FLimbState Arm;
+	TestTrue(TEXT("the arm keeps the damage it had"), P.RemoveLimb(ERegion::ArmL, false, Arm) && Arm.Brute == 30);
+	TestFalse(TEXT("only once"), P.RemoveLimb(ERegion::ArmL, false, Arm));
+	TestEqual(TEXT("one arm left"), P.GetFunctionalArms(), 1);
+	TestEqual(TEXT("one wound: the stump"), P.GetWounds().Num(), 1);
+	TestEqual(TEXT("it bleeds hard"), P.GetBleedMlMin(), F.Config->StumpFlowMlMin);
+	TestFalse(TEXT("a dressing does not hold"), P.DressWound(0));
+	P.SetTourniquet(ERegion::ArmL, true);
+	TestEqual(TEXT("a tourniquet stops it"), P.GetBleedMlMin(), 0.0);
+	const double Stump = P.GetRegionDamage(ERegion::ArmL);
+	P.Tick(F.Config->TourniquetDelaySec + 120);
+	TestEqual(TEXT("and does a stump no harm"), P.GetRegionDamage(ERegion::ArmL), Stump);
+	P.SetTourniquet(ERegion::ArmL, false);
+	TestTrue(TEXT("suturing closes it"), P.SutureWound(0) && P.GetBleedMlMin() == 0);
+	TestTrue(TEXT("the arm goes back on with its old damage"), P.AttachLimb(ERegion::ArmL, Arm) && P.GetRegionDamage(ERegion::ArmL) == 30 && P.GetFunctionalArms() == 2 && P.GetWounds().IsEmpty());
+	TestFalse(TEXT("no third arm"), P.AttachLimb(ERegion::ArmL, Arm));
+
+	FLimbState Leg;
+	FPatient Walker = F.Patient();
+	TestTrue(TEXT("surgery leaves a closed stump"), Walker.RemoveLimb(ERegion::LegR, true, Leg) && Walker.GetBleedMlMin() == 0 && Walker.GetWounds().IsEmpty());
+	TestTrue(TEXT("one missing leg means crawling"), Walker.IsCrawlOnly());
+	Leg.bFractured = true;
+	TestTrue(TEXT("a broken leg is still broken when attached"), Walker.AttachLimb(ERegion::LegR, Leg) && Walker.IsFractured(ERegion::LegR) && !Walker.IsCrawlOnly());
+	return true;
+}
+
 FLATLINE_TEST(FFlatlineFrameRateTest, "FrameRateIndependence")
 {
 	const FFixture F(*this);

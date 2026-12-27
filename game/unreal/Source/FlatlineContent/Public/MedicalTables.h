@@ -29,11 +29,14 @@ namespace Flatline::Content
 		FName Drug;      // medicines only
 		double Dose = 0; // units per use
 		TArray<Medical::EOrgan, TInlineAllocator<2>> Organs; // organs only: the slots it fits
+		TOptional<Medical::ERegion> Limb; // limbs only
+		/** Part of a body: carries its own damage. */
+		bool IsPart() const { return Limb || !Organs.IsEmpty(); }
 		int32 Cools = 0; // organ coolers only: how many organs it keeps fresh
 	};
 
 	/** Order matches the "actions" keys in care.json. */
-	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Suture, Medicate, Open, RepairOrgan, Close, RemoveOrgan, ReplaceOrgan, Count };
+	enum class ECareAction : uint8 { Pack, Dress, Tourniquet, Release, Splint, SetFracture, Check, Scan, Cpr, Defib, Transfuse, Suture, Medicate, Open, RepairOrgan, Close, RemoveOrgan, ReplaceOrgan, RemoveLimb, AttachLimb, Count };
 
 	struct FCareSpec
 	{
@@ -42,6 +45,7 @@ namespace Flatline::Content
 		bool bAnyBlood = false;
 		bool bAnyDrug = false;
 		bool bAnyOrgan = false;
+		bool bAnyLimb = false;
 		bool bConsumes = false;
 		int32 Tier = 1;
 		double Seconds = 0;
@@ -67,6 +71,15 @@ namespace Flatline::Content
 
 		FIntPoint PackGrid = FIntPoint::ZeroValue;
 		TMap<FName, FItemSpec> Items;
+		/** The item a limb becomes when it comes off, or none. */
+		FName LimbItem(Medical::ERegion Limb) const
+		{
+			for (const auto& Item : Items)
+			{
+				if (Item.Value.Limb == Limb) return Item.Key;
+			}
+			return NAME_None;
+		}
 		FCareSpec Care[static_cast<int32>(ECareAction::Count)];
 		double CareReachCm = 0;
 		double CareMoveToleranceCm = 0;

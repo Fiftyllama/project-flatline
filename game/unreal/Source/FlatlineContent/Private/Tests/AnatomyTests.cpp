@@ -56,6 +56,9 @@ bool FFlatlineAnatomyTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("neck: arteries are only in arms and legs"), Inside(6, 160), 0);
 	TestEqual(TEXT("chest: neither"), Inside(-20, 105), 0);
 
+	const FVector ArmAt = Stand.Feet + FRotator(0, Stand.Yaw, 0).RotateVector(FVector(0, -38, 0)) + FVector(0, 0, 130);
+	TestFalse(TEXT("nothing to hit where an arm is gone"), TraceBody(Anatomy, Stand, ArmAt - FVector(900, 0, 0), ArmAt + FVector(900, 0, 0), 1u << static_cast<int32>(ERegion::ArmL)).IsSet());
+
 	FBodyPose Crouch = Stand;
 	Crouch.Stature = 122;
 	TestFalse(TEXT("a crouch clears a standing head shot"), Shoot(Crouch, 0, 170).IsSet());

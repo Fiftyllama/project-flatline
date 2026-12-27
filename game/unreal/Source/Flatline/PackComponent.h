@@ -3,9 +3,10 @@
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
 #include "GameFramework/Actor.h"
+#include "Patient.h"
 #include "PackComponent.generated.h"
 
-/** An organ outside a body. */
+/** An organ or limb outside a body. */
 USTRUCT()
 struct FOrganPart
 {
@@ -13,6 +14,13 @@ struct FOrganPart
 
 	UPROPERTY() FName Item;
 	UPROPERTY() float Damage = 0;
+	// Limbs only
+	UPROPERTY() float Burn = 0;
+	UPROPERTY() float Bone = 0;
+	UPROPERTY() bool bBroken = false;
+
+	static FOrganPart FromLimb(FName Item, const Flatline::Medical::FLimbState& Limb);
+	Flatline::Medical::FLimbState ToLimb() const { return { Damage, Burn, Bone, bBroken }; }
 };
 
 /** A stack of one item kind, wherever it is: in a pack or on the ground. */
@@ -86,6 +94,9 @@ public:
 
 	const TArray<FPackItem>& GetItems() const { return Items; }
 	int32 Count(FName Item) const { return FPackGrid::Count(Items, Item); }
+	/** What a care action can use: the pack, and for limbs also the ground in reach. */
+	int32 CountUsable(FName Item) const;
+	const FOrganPart* FindPart(FName Item) const;
 	int32 GetRole() const { return Role; }
 	int32 GetTier() const;
 	TArray<AItemPickup*> GetReachablePickups() const;
@@ -96,6 +107,12 @@ public:
 	void Restock();
 	/** Cooler, then pack, then the ground. */
 	void ReceiveOrgan(const FOrganPart& Part);
+	/** From the pack, else from the ground in reach. */
+	bool TakeLimb(FName Item, FOrganPart& OutPart);
+	/** On the ground in front. */
+	void DropPart(const FOrganPart& Part);
+	/** On the ground beside the body, for a severed limb: a lying body would hide it. */
+	void DropBeside(const FOrganPart& Part, bool bRight);
 	bool TakeOrgan(FName Item, FOrganPart& OutPart) { return FPackGrid::TakeOrgan(Items, Item, OutPart); }
 
 	UFUNCTION(Server, Reliable) void ServerMove(uint8 Index, int8 X, int8 Y, bool bTurned);
@@ -109,7 +126,7 @@ public:
 	UFUNCTION(Server, Reliable) void ServerChooseRole(uint8 NewRole);
 
 private:
-	void Drop(const FPackItem& Stack);
+	void Drop(const FPackItem& Stack, FVector Offset = FVector::ZeroVector);
 	bool CanHandleItems() const;
 	bool CanReach(const AItemPickup* Pickup) const;
 

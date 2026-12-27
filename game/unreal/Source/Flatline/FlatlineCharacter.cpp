@@ -347,7 +347,13 @@ void AFlatlineCharacter::UpdateBody()
 	const FVisibleBody& Look = Medical->GetVisible();
 	for (int32 i = 0; i < BodyParts.Num(); ++i)
 	{
-		const FBodyVolume& Volume = Anatomy.Volumes[i];
+		FBodyVolume Volume = Anatomy.Volumes[i];
+		if (Volume.Region && Look.Missing & (1 << static_cast<int32>(*Volume.Region)))
+		{
+			// Only a stump is left, at the joint.
+			Volume.Center.Z += Volume.Size.Z * 0.42;
+			Volume.Size.Z *= 0.16;
+		}
 		FVector Size;
 		const FTransform Place = PlaceVolume(Anatomy, Volume, Pose, Size);
 		if (!BodyParts[i])
@@ -429,6 +435,7 @@ void AFlatlineCharacter::ServerHurt_Implementation(AFlatlineCharacter* Target, u
 			Hit.Damage = Damage;
 			Hit.bBone = (Flags & EHurt::Bone) != 0;
 			Hit.bArtery = (Flags & EHurt::Artery) != 0;
+			Hit.bBlast = (Flags & EHurt::Blast) != 0;
 			Target->Medical->TakeHit(Hit, false);
 		}
 		if (Flags & (EHurt::Lung | EHurt::Brain))
@@ -438,6 +445,22 @@ void AFlatlineCharacter::ServerHurt_Implementation(AFlatlineCharacter* Target, u
 		if (Flags & EHurt::Arrest)
 		{
 			Target->Medical->Treat([](FPatient& Body) { Body.Arrest(); });
+		}
+	}
+#endif
+}
+
+void AFlatlineCharacter::LoseLimb()
+{
+#if !UE_BUILD_SHIPPING
+	AFlatlineCharacter* InFront = Care->FindPatient();
+	AFlatlineCharacter* Target = InFront ? InFront : this;
+	for (const ERegion Limb : { ERegion::LegL, ERegion::ArmR, ERegion::ArmL, ERegion::LegR })
+	{
+		if (!(Target->Medical->GetVisible().Missing & (1 << static_cast<int32>(Limb))))
+		{
+			ServerHurt(Target, static_cast<uint8>(Limb), Content::GetMedicalTables()->Config.LimbSeversAt, EHurt::Blast);
+			return;
 		}
 	}
 #endif
@@ -550,7 +573,7 @@ void AFlatlineCharacter::BuildInput()
 		{ TEXT("Drag"), EKeys::G, EKeys::Gamepad_RightThumbstick }, { TEXT("Carry"), EKeys::H, EKeys::Invalid }, { TEXT("CloseMenu"), EKeys::BackSpace, EKeys::Invalid },
 		{ TEXT("MenuUp"), EKeys::Up, EKeys::Invalid }, { TEXT("MenuDown"), EKeys::Down, EKeys::Invalid },
 		{ TEXT("MenuLeft"), EKeys::Left, EKeys::Invalid }, { TEXT("MenuRight"), EKeys::Right, EKeys::Invalid }, { TEXT("MenuAccept"), EKeys::Enter, EKeys::Invalid },
-		{ TEXT("ReloadTables"), EKeys::F6, EKeys::Invalid },
+		{ TEXT("ReloadTables"), EKeys::F6, EKeys::Invalid }, { TEXT("LoseLimb"), EKeys::F7, EKeys::Invalid },
 		{ TEXT("ResetRange"), EKeys::F5, EKeys::Gamepad_Special_Left },
 		{ TEXT("Weapon1"), EKeys::One, EKeys::Invalid }, { TEXT("Weapon2"), EKeys::Two, EKeys::Invalid },
 		{ TEXT("Weapon3"), EKeys::Three, EKeys::Invalid }, { TEXT("Weapon4"), EKeys::Four, EKeys::Invalid } };
@@ -612,6 +635,7 @@ void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Down(TEXT("Drag"), Act([this] { Haulage(false); }));
 	Down(TEXT("Carry"), Act([this] { Haulage(true); }));
 	Down(TEXT("ReloadTables"), [this] { ServerReloadTables(); });
+	Down(TEXT("LoseLimb"), [this] { LoseLimb(); });
 	Down(TEXT("ResetRange"), [this] { ServerResetRange(); });
 	for (int32 i = 0; i < 4; ++i)
 	{

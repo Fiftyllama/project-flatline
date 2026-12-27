@@ -18,12 +18,13 @@ struct FVisibleBody
 	UPROPERTY() uint8 Tourniquet = 0;
 	UPROPERTY() uint8 Disabled = 0;
 	UPROPERTY() uint8 Splinted = 0;
+	UPROPERTY() uint8 Missing = 0;
 	UPROPERTY() uint8 Arterial = 0;   // open arterial bleed: spurting, visible to anyone
 
 	bool operator==(const FVisibleBody& O) const
 	{
 		return bConscious == O.bConscious && bFellForward == O.bFellForward && Bleeding == O.Bleeding && Dressed == O.Dressed
-			&& Tourniquet == O.Tourniquet && Disabled == O.Disabled && Splinted == O.Splinted && Arterial == O.Arterial;
+			&& Tourniquet == O.Tourniquet && Disabled == O.Disabled && Splinted == O.Splinted && Arterial == O.Arterial && Missing == O.Missing;
 	}
 };
 

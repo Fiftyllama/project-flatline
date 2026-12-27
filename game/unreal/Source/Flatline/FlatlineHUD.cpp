@@ -250,6 +250,11 @@ namespace
 	FString PartStatus(const FOrganPart& Part)
 	{
 		const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+		if (Tables.Items.FindChecked(Part.Item).Limb)
+		{
+			const int32 Load = FMath::CeilToInt(100 * (Part.Damage + Part.Burn) / Tables.Config.LimbFailure);
+			return (Load <= 0 ? FString(TEXT("sound")) : Load >= 100 ? FString(TEXT("ruined")) : FString::Printf(TEXT("%d%% damaged"), Load)) + (Part.bBroken ? TEXT(", broken") : TEXT(""));
+		}
 		const int32 Percent = FMath::CeilToInt(100 * Part.Damage / Tables.Config.Organs[static_cast<int32>(Tables.Items.FindChecked(Part.Item).Organs[0])].DestroyedAt);
 		return Percent <= 0 ? FString(TEXT("fresh")) : Percent >= 100 ? FString(TEXT("ruined")) : FString::Printf(TEXT("%d%% damaged"), Percent);
 	}
@@ -340,8 +345,8 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 	{
 		const uint8 Index = static_cast<uint8>(Place.Region);
 		const uint8 Bit = 1 << Index;
-		const FLinearColor Fill = Open & Bit ? Red : (Exam.Fractured & ~Exam.Splinted) & Bit ? FLinearColor(0.3f, 0.15f, 0.02f) : (Treated | Exam.Splinted | Exam.Tourniquet) & Bit ? FLinearColor(0.16f, 0.15f, 0.1f) : FLinearColor(0.045f, 0.075f, 0.09f);
-		if (Button(Place.X, Place.Y, Place.W, Place.H, Region == Index ? TEXT("[ ]") : FString(), true, Fill))
+		const FLinearColor Fill = Exam.Missing & Bit ? (Open & Bit ? Red * 0.35f : FLinearColor(0.008f, 0.01f, 0.012f)) : Open & Bit ? Red : (Exam.Fractured & ~Exam.Splinted) & Bit ? FLinearColor(0.3f, 0.15f, 0.02f) : (Treated | Exam.Splinted | Exam.Tourniquet) & Bit ? FLinearColor(0.16f, 0.15f, 0.1f) : FLinearColor(0.045f, 0.075f, 0.09f);
+		if (Button(Place.X, Place.Y, Place.W, Place.H, Region == Index ? TEXT("[ ]") : Exam.Missing & Bit ? TEXT("gone") : FString(), true, Fill))
 		{
 			Region = Region == Index ? 255 : Index;
 			FirstWound = 0;
@@ -361,7 +366,7 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 		{
 			Item = Spec.Item;
 		}
-		const int32 Stock = Item.IsNone() ? 1 : Me.GetPack()->Count(Item);
+		const int32 Stock = Item.IsNone() ? 1 : Me.GetPack()->CountUsable(Item);
 		const FString Shown = !Item.IsNone() && Spec.bConsumes ? FString::Printf(TEXT("%s  x%d"), *Label, Stock) : Label;
 		if (Button(X, Y, Width, 32, Shown, !bBusy && Stock > 0))
 		{
@@ -429,6 +434,29 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 		if (Region != 255 && Region != i)
 		{
 			continue;
+		}
+		const bool bCanOperate = bSurgeon && Exam.bOnTable;
+		if (Exam.Missing & Bit)
+		{
+			Lines.Add([&, i, bCanOperate](float At)
+			{
+				Text(430, At + 7, FString::Printf(TEXT("%s: MISSING"), RegionNames[i]), Amber);
+				if (bCanOperate)
+				{
+					const FName Item = Tables.LimbItem(static_cast<ERegion>(i));
+					const FOrganPart* Part = Me.GetPack()->FindPart(Item);
+					Offer(740, At, 370, EAction::AttachLimb, i, Part ? FString::Printf(TEXT("Attach (%s)"), *PartStatus(*Part)) : FString(TEXT("Attach - none in reach")), Item);
+				}
+			});
+		}
+		else if (Exam.Disabled & Bit || (bCanOperate && Region == i && i >= static_cast<uint8>(ERegion::ArmL)))
+		{
+			Lines.Add([&, i, Bit, bCanOperate](float At)
+			{
+				const bool bUseless = (Exam.Disabled & Bit) != 0;
+				Text(430, At + 7, FString::Printf(TEXT("%s: %s"), RegionNames[i], bUseless ? TEXT("too damaged to use") : TEXT("surgery")), bUseless ? Amber : Pale);
+				if (bCanOperate) Offer(740, At, 170, EAction::RemoveLimb, i, TEXT("Take off"));
+			});
 		}
 		if (Exam.Fractured & Bit)
 		{
@@ -642,7 +670,7 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 		const FIntRect Area = Item.GetArea();
 		const Content::FItemSpec& Spec = ItemSpec(Item.Item);
 		Text(Left + Area.Min.X * Cell + 9, Top + Area.Min.Y * Cell + 9, Spec.Name, Pale, 0.72f);
-		if (Spec.Cools > 0 || !Spec.Organs.IsEmpty())
+		if (Spec.Cools > 0 || Spec.IsPart())
 		{
 			Text(Left + Area.Min.X * Cell + 9, Top + Area.Max.Y * Cell - 28, Spec.Cools > 0 ? FString::Printf(TEXT("%d/%d organs"), Item.Parts.Num(), Spec.Cools) : PartStatus(Item.Parts[0]).Replace(TEXT(" damaged"), TEXT("")), Teal, 0.8f);
 		}
@@ -675,7 +703,7 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 				Inside += FString::Printf(TEXT("%s%s %s"), Inside.IsEmpty() ? TEXT("") : TEXT(", "), *ItemSpec(Part.Item).Name, *PartStatus(Part));
 			}
 			Text(310, 519, Inside, Teal, 0.75f);
-			if (Button(150, 511, 150, 30, bCooler ? TEXT("Take one out") : TEXT("Into cooler")))
+			if (!ItemSpec(Items[Held].Item).Limb && Button(150, 511, 150, 30, bCooler ? TEXT("Take one out") : TEXT("Into cooler")))
 			{
 				Pack.ServerCooler(Held);
 				Held = INDEX_NONE;

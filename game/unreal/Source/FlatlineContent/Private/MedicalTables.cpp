@@ -438,13 +438,23 @@ namespace Flatline::Content
 					else if (Organ == TEXT("ears")) Spec.Organs = { EOrgan::Ears };
 					else T.Errors.Add(Row.Path + TEXT(".organ: unknown organ"));
 				}
+				FString Limb;
+				if (Row.Object && Row.Object->TryGetStringField(TEXT("limb"), Limb))
+				{
+					using Medical::ERegion;
+					if (Limb == TEXT("arm_l")) Spec.Limb = ERegion::ArmL;
+					else if (Limb == TEXT("arm_r")) Spec.Limb = ERegion::ArmR;
+					else if (Limb == TEXT("leg_l")) Spec.Limb = ERegion::LegL;
+					else if (Limb == TEXT("leg_r")) Spec.Limb = ERegion::LegR;
+					else T.Errors.Add(Row.Path + TEXT(".limb: unknown limb"));
+				}
 				if (Row.Object && Row.Object->HasField(TEXT("cools")))
 				{
 					Spec.Cools = static_cast<int32>(Row.Positive(TEXT("cools")));
 				}
-				if ((Spec.Cools > 0 || !Spec.Organs.IsEmpty()) && Spec.Stack != 1)
+				if ((Spec.Cools > 0 || Spec.IsPart()) && Spec.Stack != 1)
 				{
-					T.Errors.Add(Row.Path + TEXT(".stack: organs and coolers do not stack"));
+					T.Errors.Add(Row.Path + TEXT(".stack: body parts and coolers do not stack"));
 				}
 				FString Blood;
 				if (Row.Object && Row.Object->TryGetStringField(TEXT("blood_type"), Blood))
@@ -460,6 +470,13 @@ namespace Flatline::Content
 
 		void ReadCare(const FTable& T, FMedicalTables& Out)
 		{
+			for (const Medical::ERegion Limb : { Medical::ERegion::ArmL, Medical::ERegion::ArmR, Medical::ERegion::LegL, Medical::ERegion::LegR })
+			{
+				if (Out.LimbItem(Limb).IsNone())
+				{
+					T.Errors.Add(TEXT("items: every limb needs an item"));
+				}
+			}
 			Out.CareReachCm = T.Positive(TEXT("reach_cm"));
 			Out.CareMoveToleranceCm = T.Positive(TEXT("move_tolerance_cm"));
 			const FTable Surgery = T.Child(TEXT("surgery"));
@@ -476,7 +493,7 @@ namespace Flatline::Content
 			const TCHAR* Keys[] = { TEXT("pack"), TEXT("dress"), TEXT("tourniquet"), TEXT("release"), TEXT("splint"), TEXT("set_fracture"),
 				TEXT("check"), TEXT("scan"), TEXT("cpr"), TEXT("defib"), TEXT("transfuse"), TEXT("suture"),
 				TEXT("medicate"), TEXT("open"), TEXT("repair_organ"), TEXT("close"),
-				TEXT("remove_organ"), TEXT("replace_organ") };
+				TEXT("remove_organ"), TEXT("replace_organ"), TEXT("remove_limb"), TEXT("attach_limb") };
 			static_assert(UE_ARRAY_COUNT(Keys) == static_cast<int32>(ECareAction::Count));
 			const FTable Actions = T.Child(TEXT("actions"));
 			for (int32 i = 0; i < UE_ARRAY_COUNT(Keys); ++i)
@@ -492,7 +509,8 @@ namespace Flatline::Content
 				Spec.bAnyBlood = Item == TEXT("*blood");
 				Spec.bAnyDrug = Item == TEXT("*drug");
 				Spec.bAnyOrgan = Item == TEXT("*organ");
-				if (!Item.IsEmpty() && !Spec.bAnyBlood && !Spec.bAnyDrug && !Spec.bAnyOrgan)
+				Spec.bAnyLimb = Item == TEXT("*limb");
+				if (!Item.IsEmpty() && !Spec.bAnyBlood && !Spec.bAnyDrug && !Spec.bAnyOrgan && !Spec.bAnyLimb)
 				{
 					Spec.Item = FName(*Item);
 					if (!Out.Items.Contains(Spec.Item))
@@ -545,6 +563,10 @@ namespace Flatline::Content
 		const FTable Anatomical = LoadTable(Dir, TEXT("organs"), OutErrors);
 		C.BoneBreaksAt = Anatomical.Child(TEXT("bone")).Positive(TEXT("breaks_at"));
 		C.OrganDecayPerMin = Anatomical.Child(TEXT("decay")).Number(TEXT("points_per_min"));
+		const FTable Limbs = Anatomical.Child(TEXT("limb"));
+		C.LimbSeversAt = Limbs.Positive(TEXT("severs_at"));
+		C.StumpDamage = Limbs.Number(TEXT("stump_damage"));
+		C.StumpFlowMlMin = Limbs.Number(TEXT("stump_flow_ml_min"));
 		C.ArteryFlowMlMin = Anatomical.Child(TEXT("artery")).Number(TEXT("extra_flow_ml_min"));
 		ReadOrgans(Anatomical.Child(TEXT("organs")), Physiology.Child(TEXT("tox_organ_rates")), C);
 

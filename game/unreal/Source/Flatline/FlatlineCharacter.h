@@ -20,7 +20,7 @@ class UWeaponComponent;
 struct FInputActionValue;
 
 /** Flags for ServerHurt. */
-namespace EHurt { inline constexpr uint8 Bone = 1, Artery = 2, Arrest = 4, Lung = 8, Brain = 16; }
+namespace EHurt { inline constexpr uint8 Bone = 1, Artery = 2, Arrest = 4, Lung = 8, Brain = 16, Blast = 32; }
 
 /** A soldier: player, or uncontrolled training casualty. The body it shows is the body bullets are tested against. */
 UCLASS()
@@ -81,6 +81,8 @@ public:
 	UFUNCTION(NetMulticast, Reliable) void MulticastReloadTables();
 
 	void ResetSoldier();
+	/** Development only: blows a limb off the body in front, or off yourself. */
+	void LoseLimb();
 
 	/** Training casualty that walks side to side. Server only. */
 	bool bPatrol = false;

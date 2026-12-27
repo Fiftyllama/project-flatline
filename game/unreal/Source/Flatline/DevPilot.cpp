@@ -174,12 +174,13 @@ void UDevPilot::Medic(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 		{ 1.2, [&] { Me.GetHaul()->ServerHaul(&Patient, EHaul::Carry); }, nullptr, [&] { Check(TEXT("a conscious soldier can be carried"), Patient.GetMedical()->IsConscious() && Me.GetHaul()->GetLoad() == &Patient); } },
 		{ 2.5, nullptr, nullptr, [&] { Check(TEXT("and gets free by acting"), !Me.GetHaul()->IsHauling() && !Patient.GetHaul()->GetBearer() && Patient.GetPose().Feet.Z < 10); } },
 		{ 1, [&] { Me.ServerHurt(&Patient, Chest, 0, EHurt::Arrest); }, nullptr, nullptr },
+		// Away from the operating theatre behind the start: letting go beside the table lays the patient on it.
 		{ 1, [&] { Me.GetHaul()->ServerHaul(&Patient, EHaul::Drag); Mark = Patient.GetActorLocation(); }, nullptr, [&] { Check(TEXT("dragging"), Me.GetHaul()->GetLoad() == &Patient); } },
-		{ 2.5, nullptr, [&] { Walk(-1, 0); }, [&] { const double Speed = Me.GetVelocity().Size2D(); Check(TEXT("drag speed is 52% of a walk"), FMath::IsNearlyEqual(Speed, 229, 8));
+		{ 2.5, nullptr, [&] { Walk(1, 0); }, [&] { const double Speed = Me.GetVelocity().Size2D(); Check(TEXT("drag speed is 52% of a walk"), FMath::IsNearlyEqual(Speed, 229, 8));
 				Check(TEXT("the body followed"), FVector::Dist2D(Patient.GetActorLocation(), Mark) > 300 && FVector::Dist2D(Patient.GetActorLocation(), Me.GetActorLocation()) < 180); } },
 		{ 1, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Drag); }, nullptr, [&] { Check(TEXT("let go"), !Me.GetHaul()->IsHauling() && !Patient.GetHaul()->GetBearer()); } },
 		{ 1, [&] { Me.GetHaul()->ServerHaul(&Patient, EHaul::Carry); Mark = Patient.GetActorLocation(); }, nullptr, [&] { Check(TEXT("carrying, no weapon in hand"), Me.GetHaul()->GetMode() == EHaul::Carry && !Me.GetWeapon()->HandsFree()); } },
-		{ 1.5, nullptr, [&] { Walk(1, 0); }, [&] { Check(TEXT("carry is faster than drag"), FMath::IsNearlyEqual(Me.GetVelocity().Size2D(), 317, 8)); Check(TEXT("carried body is off the ground"), Patient.GetPose().Feet.Z > 70); } },
+		{ 1.5, nullptr, [&] { Walk(-1, 0); }, [&] { Check(TEXT("carry is faster than drag"), FMath::IsNearlyEqual(Me.GetVelocity().Size2D(), 317, 8)); Check(TEXT("carried body is off the ground"), Patient.GetPose().Feet.Z > 70); } },
 		{ 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Carry); }, nullptr, [&] { Check(TEXT("laid down on the ground"), Patient.GetPose().Feet.Z < 10); Care.ServerExamine(&Patient); } },
 		{ 5.8, [&] { Do(EAction::Defib); }, nullptr, [&] { Check(TEXT("revived after the move"), Patient.GetMedical()->IsConscious()); Mark = Patient.GetActorLocation(); } },
 		{ 1.5, [&] { Stock = Pack.Count(TEXT("dressing")); Pack.ServerDrop(FPackGrid::At(Pack.GetItems(), FIntPoint(0, 0))); }, nullptr, [&] { Check(TEXT("dropped item lies on the ground"), Pack.GetReachablePickups().Num() == 1); } },
@@ -232,6 +233,8 @@ void UDevPilot::Surgeon(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 	auto Do = [&](EAction Action, uint8 Arg = 0, FName Item = NAME_None) { Care.ServerStart(&Patient, static_cast<uint8>(Action), Arg, Item); };
 	auto GoTo = [&](const FVector& To, double Within) { if (FVector::Dist2D(Me.GetActorLocation(), To) > Within) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); };
 	auto Damage = [&](uint8 Organ) { return Exam.OrganDamage.IsValidIndex(Organ) ? Exam.OrganDamage[Organ] : 255; };
+	const uint8 ArmR = static_cast<uint8>(ERegion::ArmR), LegL = static_cast<uint8>(ERegion::LegL), LegR = static_cast<uint8>(ERegion::LegR);
+	auto StumpOpen = [&](uint8 Region) { return Exam.Wounds.ContainsByPredicate([&](const FExamWound& Wound) { return Wound.Region == Region && Wound.bArterial && !Wound.bDressed; }); };
 	auto DrugSeen = [&](FName Drug) { return Exam.Drugs.FindByPredicate([&](const FExamDrug& Seen) { return Seen.Drug == Drug; }); };
 	const FVector Bedside(-1250, 0, 0);
 
@@ -270,6 +273,12 @@ void UDevPilot::Surgeon(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 		{ 31, [&] { Do(EAction::RepairOrgan, Brain); }, nullptr, [&] { Check(TEXT("brain repaired"), Exam.OrgansLost == 0); } },
 		{ 8.8, [&] { Do(EAction::Close, Head); }, nullptr, nullptr },
 		{ 5.8, [&] { Do(EAction::Defib); }, nullptr, [&] { Check(TEXT("and now the defib works"), Exam.Pulse == 1); } },
+		{ 1.5, [&] { Me.ServerHurt(&Patient, ArmR, 80, EHurt::Blast); }, nullptr, [&] { Check(TEXT("a blast takes the arm off"), Exam.Missing == 1 << ArmR && Patient.GetMedical()->GetVisible().Missing == 1 << ArmR && StumpOpen(ArmR)); Check(TEXT("the arm lies in reach"), Pack.Count(TEXT("arm_r")) == 0 && Pack.CountUsable(TEXT("arm_r")) == 1); } },
+		{ 16, [&] { Do(EAction::AttachLimb, ArmR); }, nullptr, [&] { Check(TEXT("own arm back on, from the ground"), Exam.Missing == 0 && !StumpOpen(ArmR) && Pack.CountUsable(TEXT("arm_r")) == 0 && Patient.GetMedical()->GetVisible().Missing == 0); } },
+		{ 11, [&] { Do(EAction::RemoveLimb, LegL); }, nullptr, [&] { Check(TEXT("leg taken off cleanly"), Exam.Missing == 1 << LegL && !StumpOpen(LegL) && Pack.CountUsable(TEXT("leg_l")) == 1); } },
+		{ 6, nullptr, nullptr, [&] { const FOrganPart* Part = Pack.FindPart(TEXT("leg_l")); Check(TEXT("a limb does not decay"), Part && Part->Damage == 0); } },
+		{ 1, [&] { Do(EAction::AttachLimb, LegR); }, nullptr, [&] { Check(TEXT("no attaching where a leg already is"), !Care.IsBusy() && Exam.Missing == 1 << LegL); } },
+		{ 16, [&] { Do(EAction::AttachLimb, LegL); }, nullptr, [&] { Check(TEXT("leg attached"), Exam.Missing == 0 && Pack.CountUsable(TEXT("leg_l")) == 0); } },
 		{ 1.5, [&] { Care.ServerExamine(nullptr); }, [&] { GoTo(FVector(-1250, 330, 0), 25); }, nullptr },
 		{ 1.5, nullptr, [&] { GoTo(FVector(-1420, 330, 0), 25); }, [&] { Check(TEXT("at the supply cabinet"), Pack.IsAtCabinet()); } },
 		{ 1.5, [&] { Stock = Pack.Count(TEXT("nanopaste")); Pack.ServerTakeSupply(TEXT("nanopaste")); }, nullptr, [&] { Check(TEXT("took supplies"), Pack.Count(TEXT("nanopaste")) > Stock); } },
@@ -332,11 +341,13 @@ void UDevPilot::Tour(AFlatlineCharacter& Me, APlayerController& Player)
 		{ TEXT("theatre_fetch"), 3.2, [&] { Me.GetPack()->ServerChooseRole(2); }, [&] { LookAt(Dummy->GetPose().Feet + FVector(0, 0, 60)); if (FVector::Dist2D(Me.GetActorLocation(), Dummy->GetActorLocation()) > 130) Me.AddMovementInput((Dummy->GetActorLocation() - Me.GetActorLocation()).GetSafeNormal2D()); } },
 		{ TEXT("theatre_carry"), 5, [&] { Me.ServerHurt(Dummy, 1, 20, EHurt::Lung); Me.GetHaul()->ServerHaul(Dummy, EHaul::Carry); }, [&] { const FVector Bed(-1240, 0, 0); LookAt(FVector(-1350, 0, 80)); if (FVector::Dist2D(Me.GetActorLocation(), Bed) > 25) Me.AddMovementInput((Bed - Me.GetActorLocation()).GetSafeNormal2D()); } },
 		{ TEXT("on_table"), 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Carry); }, [&] { LookAt(FVector(-1350, 0, 90)); } },
-		{ TEXT("surgery_ready"), 3, [&] { Menu->OpenMedical(); Me.GetCare()->ServerStart(Dummy, 12, 0, TEXT("oxikodon")); }, nullptr },
+		{ TEXT("surgery_ready"), 3, [&] { Menu->OpenMedical(); Me.ServerHurt(Dummy, static_cast<uint8>(ERegion::ArmL), 80, EHurt::Blast); Me.GetCare()->ServerStart(Dummy, 12, 0, TEXT("oxikodon")); }, nullptr },
 		{ TEXT("surgery_open"), 9, [&] { Me.GetCare()->ServerStart(Dummy, 13, 1, NAME_None); }, nullptr },
 		{ TEXT("surgery_repairing"), 5, [&] { Me.GetCare()->ServerStart(Dummy, 14, 2, NAME_None); }, nullptr },
 		{ TEXT("surgery_scan"), 2.5, [&] { Me.GetCare()->ServerCancel(); Me.GetCare()->ServerStart(Dummy, 7, 0, NAME_None); }, nullptr },
 		{ TEXT("organ_removed"), 7, [&] { Me.GetCare()->ServerStart(Dummy, 16, 3, NAME_None); }, nullptr },
+		{ TEXT("limb_on_floor"), 1, [&] { Menu->Close(); }, [&] { LookAt(FVector(-1275, -85, 0)); } },
+		{ TEXT("limb_lost_view"), 1, [&] { Menu->Close(); }, [&] { LookAt(FVector(-1350, 0, 90)); } },
 		{ TEXT("to_cabinet"), 2.5, [&] { Menu->Close(); }, [&] { const FVector To(-1400, 330, 0); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
 		{ TEXT("cabinet"), 1, [&] { Menu->OpenPack(); }, nullptr },
 		{ TEXT("reset_3"), 1, [&] { Menu->Close(); }, nullptr },

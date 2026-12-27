@@ -272,7 +272,7 @@ void UWeaponComponent::Resolve(const FVector& Origin, const FVector& Direction, 
 		{
 			continue;
 		}
-		const TOptional<FBodyHit> Hit = TraceBody(Tables.Anatomy, It->GetPoseAt(When), Origin, End);
+		const TOptional<FBodyHit> Hit = TraceBody(Tables.Anatomy, It->GetPoseAt(When), Origin, End, It->GetMedical()->GetVisible().Missing);
 		if (Hit && Hit->Time < Best)
 		{
 			Best = Hit->Time;

@@ -66,7 +66,7 @@ int32 FPackGrid::Add(TArray<FPackItem>& Items, FName Item, int32 Count)
 		FPackItem New;
 		New.Item = Item;
 		New.Count = FMath::Min(Count, Stack);
-		if (!SpecOf(Item).Organs.IsEmpty())
+		if (SpecOf(Item).IsPart())
 		{
 			New.Parts.AddDefaulted_GetRef().Item = Item;
 		}
@@ -103,7 +103,7 @@ bool FPackGrid::StoreOrgan(TArray<FPackItem>& Items, const FOrganPart& Part)
 {
 	for (FPackItem& Entry : Items)
 	{
-		if (Entry.Parts.Num() < SpecOf(Entry.Item).Cools)
+		if (!SpecOf(Part.Item).Limb && Entry.Parts.Num() < SpecOf(Entry.Item).Cools)
 		{
 			Entry.Parts.Add(Part);
 			return true;
@@ -153,7 +153,7 @@ bool FPackGrid::TakeOrgan(TArray<FPackItem>& Items, FName Item, FOrganPart& OutP
 
 void FPackItem::Decay(double Seconds)
 {
-	if (Parts.IsEmpty() || SpecOf(Item).Cools > 0)
+	if (Parts.IsEmpty() || SpecOf(Item).Cools > 0 || SpecOf(Item).Limb)
 	{
 		return;
 	}
@@ -232,6 +232,12 @@ void AItemPickup::BeginPlay()
 		Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.75f, 0.7f, 0.5f));
 		Mesh->SetMaterial(0, Material);
 		Mesh->SetWorldScale3D(FVector(0.18, 0.24, 0.1));
+		if (const TOptional<Medical::ERegion> Limb = Stack.Item.IsNone() ? TOptional<Medical::ERegion>() : SpecOf(Stack.Item).Limb)
+		{
+			const bool bArm = *Limb == Medical::ERegion::ArmL || *Limb == Medical::ERegion::ArmR;
+			Mesh->SetWorldScale3D(bArm ? FVector(0.12, 0.65, 0.12) : FVector(0.16, 0.85, 0.16));
+			Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.19f, 0.18f, 0.11f));
+		}
 	}
 }
 
@@ -285,18 +291,93 @@ void UPackComponent::ReceiveOrgan(const FOrganPart& Part)
 {
 	if (!FPackGrid::StoreOrgan(Items, Part))
 	{
-		FPackItem Loose;
-		Loose.Item = Part.Item;
-		Loose.Count = 1;
-		Loose.Parts = { Part };
-		Drop(Loose);
+		DropPart(Part);
 	}
+}
+
+void UPackComponent::DropPart(const FOrganPart& Part)
+{
+	FPackItem Loose;
+	Loose.Item = Part.Item;
+	Loose.Count = 1;
+	Loose.Parts = { Part };
+	Drop(Loose);
+}
+
+void UPackComponent::DropBeside(const FOrganPart& Part, bool bRight)
+{
+	FPackItem Loose;
+	Loose.Item = Part.Item;
+	Loose.Count = 1;
+	Loose.Parts = { Part };
+	Drop(Loose, GetOwner()->GetActorRightVector() * (bRight ? 75 : -75));
+}
+
+FOrganPart FOrganPart::FromLimb(FName Item, const Medical::FLimbState& Limb)
+{
+	FOrganPart Part;
+	Part.Item = Item;
+	Part.Damage = Limb.Brute;
+	Part.Burn = Limb.Burn;
+	Part.Bone = Limb.BoneDamage;
+	Part.bBroken = Limb.bFractured;
+	return Part;
+}
+
+int32 UPackComponent::CountUsable(FName Item) const
+{
+	int32 Total = Count(Item);
+	if (SpecOf(Item).Limb)
+	{
+		for (const AItemPickup* Pickup : GetReachablePickups())
+		{
+			Total += Pickup->Stack.Item == Item ? 1 : 0;
+		}
+	}
+	return Total;
+}
+
+const FOrganPart* UPackComponent::FindPart(FName Item) const
+{
+	if (const FOrganPart* Carried = FPackGrid::Freshest(Items, Item))
+	{
+		return Carried;
+	}
+	if (SpecOf(Item).Limb)
+	{
+		for (const AItemPickup* Pickup : GetReachablePickups())
+		{
+			if (Pickup->Stack.Item == Item && !Pickup->Stack.Parts.IsEmpty())
+			{
+				return &Pickup->Stack.Parts[0];
+			}
+		}
+	}
+	return nullptr;
+}
+
+bool UPackComponent::TakeLimb(FName Item, FOrganPart& OutPart)
+{
+	if (TakeOrgan(Item, OutPart))
+	{
+		return true;
+	}
+	for (AItemPickup* Pickup : GetReachablePickups())
+	{
+		if (Pickup->Stack.Item == Item && !Pickup->Stack.Parts.IsEmpty() && !Pickup->IsActorBeingDestroyed())
+		{
+			OutPart = Pickup->Stack.Parts[0];
+			Pickup->Destroy();
+			return true;
+		}
+	}
+	return false;
 }
 
 void UPackComponent::ServerCooler_Implementation(uint8 Index)
 {
 	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
-	if (!Items.IsValidIndex(Index) || !CanHandleItems() || Items[Index].Parts.IsEmpty())
+	if (!Items.IsValidIndex(Index) || !CanHandleItems() || Items[Index].Parts.IsEmpty() || SpecOf(Items[Index].Item).Limb)
 	{
 		return;
 	}
@@ -380,7 +461,7 @@ void UPackComponent::ServerTakeSupply_Implementation(FName Item)
 	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
 	if (CanHandleItems() && IsAtCabinet() && Content::GetMedicalTables()->Items.Contains(Item))
 	{
-		if (SpecOf(Item).Organs.IsEmpty())
+		if (!SpecOf(Item).IsPart())
 		{
 			FPackGrid::Add(Items, Item, SpecOf(Item).Stack);
 		}
@@ -422,17 +503,21 @@ void UPackComponent::ServerDrop_Implementation(uint8 Index)
 	Drop(Stack);
 }
 
-void UPackComponent::Drop(const FPackItem& Stack)
+void UPackComponent::Drop(const FPackItem& Stack, FVector Offset)
 {
 	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
 	// In front of the feet, but not through a wall.
 	const FVector From = Me->GetPose().Feet + FVector(0, 0, 30);
-	FVector To = From + Me->GetActorForwardVector() * 60;
+	if (Offset.IsZero())
+	{
+		Offset = Me->GetActorForwardVector() * 60;
+	}
+	FVector To = From + Offset;
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineDrop), false, Me);
 	if (GetWorld()->LineTraceSingleByChannel(Hit, From, To, ECC_Visibility, Params))
 	{
-		To = Hit.Location - Me->GetActorForwardVector() * 15;
+		To = Hit.Location - Offset.GetSafeNormal() * 15;
 	}
 	if (GetWorld()->LineTraceSingleByChannel(Hit, To, To - FVector(0, 0, 500), ECC_Visibility, Params))
 	{
@@ -451,7 +536,7 @@ void UPackComponent::ServerPickUp_Implementation(AItemPickup* Pickup)
 		return;
 	}
 	const Content::FItemSpec& Spec = SpecOf(Pickup->Stack.Item);
-	if (Spec.Cools > 0 || !Spec.Organs.IsEmpty()) // these carry their own state
+	if (Spec.Cools > 0 || Spec.IsPart()) // these carry their own state
 	{
 		if (Spec.Cools > 0 ? FPackGrid::Place(Items, Pickup->Stack) : FPackGrid::StoreOrgan(Items, Pickup->Stack.Parts[0]))
 		{

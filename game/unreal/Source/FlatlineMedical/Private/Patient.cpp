@@ -173,7 +173,7 @@ namespace Flatline::Medical
 	{
 		for (FRegionState& Region : Regions)
 		{
-			if (!Region.bTourniquet)
+			if (!Region.bTourniquet || Region.bMissing) // nothing below a stump to starve
 			{
 				continue;
 			}
@@ -299,7 +299,7 @@ namespace Flatline::Medical
 		// Deterministic, so a broken bone always has a cause the player can point at.
 		FRegionState& Region = Regions[static_cast<int32>(Limb)];
 		Region.BoneDamage += Amount;
-		if (IsLimb(Limb) && !Region.bFractured && Region.BoneDamage >= Config->BoneBreaksAt)
+		if (IsLimb(Limb) && !Region.bMissing && !Region.bFractured && Region.BoneDamage >= Config->BoneBreaksAt)
 		{
 			Region.bFractured = true;
 			Region.bSplinted = false;
@@ -520,6 +520,53 @@ namespace Flatline::Medical
 		return true;
 	}
 
+	bool FPatient::WouldSever(const FHit& Hit) const
+	{
+		return Hit.bBlast && IsLimb(Hit.Region) && !IsMissing(Hit.Region) && Hit.Damage >= Config->LimbSeversAt;
+	}
+
+	bool FPatient::RemoveLimb(ERegion Limb, bool bSurgical, FLimbState& OutRemoved)
+	{
+		FRegionState& Region = Regions[static_cast<int32>(Limb)];
+		if (!IsLimb(Limb) || Region.bMissing)
+		{
+			return false;
+		}
+		OutRemoved = { Region.Brute, Region.Burn, Region.BoneDamage, Region.bFractured };
+		Wounds.RemoveAll([&](const FWound& Wound) { return Wound.Region == Limb; });
+		FRegionState Stump;
+		Stump.bMissing = true;
+		if (!bSurgical)
+		{
+			Stump.bTourniquet = Region.bTourniquet;
+			Stump.Brute = Config->StumpDamage;
+			FWound& Wound = Wounds.AddDefaulted_GetRef();
+			Wound.Region = Limb;
+			Wound.Tier = EWoundTier::Critical;
+			Wound.Damage = Config->StumpDamage;
+			Wound.FlowMlMin = Config->StumpFlowMlMin;
+			Wound.bArterial = Wound.bNeedsPacking = true;
+		}
+		Region = Stump;
+		return true;
+	}
+
+	bool FPatient::AttachLimb(ERegion Limb, const FLimbState& NewLimb)
+	{
+		if (!IsLimb(Limb) || !IsMissing(Limb))
+		{
+			return false;
+		}
+		Wounds.RemoveAll([&](const FWound& Wound) { return Wound.Region == Limb; });
+		FRegionState New;
+		New.Brute = NewLimb.Brute;
+		New.Burn = NewLimb.Burn;
+		New.BoneDamage = NewLimb.BoneDamage;
+		New.bFractured = NewLimb.bFractured;
+		Regions[static_cast<int32>(Limb)] = New;
+		return true;
+	}
+
 	bool FPatient::Cpr()
 	{
 		if (Vital != EVitalState::Arrest || bCprUsed)
@@ -669,7 +716,7 @@ namespace Flatline::Medical
 
 	double FPatient::GetLimbLoad(ERegion Region) const
 	{
-		return FMath::Clamp(GetRegionDamage(Region) / Config->LimbFailure, 0.0, 1.0);
+		return IsMissing(Region) ? 1.0 : FMath::Clamp(GetRegionDamage(Region) / Config->LimbFailure, 0.0, 1.0);
 	}
 
 	int32 FPatient::GetFunctionalArms() const
@@ -679,7 +726,8 @@ namespace Flatline::Medical
 
 	bool FPatient::IsCrawlOnly() const
 	{
-		return GetLimbLoad(ERegion::LegL) >= 1 && GetLimbLoad(ERegion::LegR) >= 1;
+		// A missing leg has no stopgap (section 3).
+		return IsMissing(ERegion::LegL) || IsMissing(ERegion::LegR) || (GetLimbLoad(ERegion::LegL) >= 1 && GetLimbLoad(ERegion::LegR) >= 1);
 	}
 
 	EWoundTier FPatient::TierForDamage(double Damage) const

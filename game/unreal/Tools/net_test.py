@@ -27,6 +27,7 @@ def main():
     p.add_argument("--min-hits", type=float, default=0.9)
     p.add_argument("--medic", action="store_true", help="field care scenario instead of combat")
     p.add_argument("--surgery", action="store_true", help="medicines, operating table and surgery")
+    p.add_argument("--fps", type=int, default=120, help="client frame rate, 0 = unlimited")
     p.add_argument("--port", type=int, default=7787)
     a = p.parse_args()
     LOGS.mkdir(parents=True, exist_ok=True)
@@ -37,7 +38,7 @@ def main():
 
     def start(name, *args):
         if name != "server":
-            args = (*args, "-ExecCmds=t.MaxFPS 120")  # headless clients otherwise run at 1000+ fps and overflow the saved moves
+            args = (*args, f"-ExecCmds=t.MaxFPS {a.fps}")  # headless clients otherwise run at 1000+ fps and overflow the saved moves
         out = open(LOGS / f"{name}.log", "w")
         running.append(subprocess.Popen([EDITOR, str(ROOT / "Flatline.uproject"), *args, f"-PktLag={a.lag}", *COMMON], stdout=out, stderr=subprocess.STDOUT))
 
