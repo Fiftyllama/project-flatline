@@ -102,6 +102,30 @@ void UDevPilot::Tick(float DeltaTime)
 		}
 		Attack(*Me);
 	}
+	if (Mode == TEXT("slots"))
+	{
+		Slots(*Me);
+	}
+	if (Mode == TEXT("buyer"))
+	{
+		if (Stock == 0 && Me->CanChooseRole() && Me->GetSide())
+		{
+			Stock = 1;
+			Me->GetPack()->ServerChooseRole(Flatline::Content::GetMedicalTables()->Roles.IndexOfByPredicate([](const auto& Role) { return Role.bSpends; }));
+		}
+		// Stands idle until someone has stood in for a while, then looks around again.
+		bool bReplaced = false;
+		for (const APlayerState* Player2 : World->GetGameState()->PlayerArray)
+		{
+			const AFlatlinePlayerState* Mate = Cast<AFlatlinePlayerState>(Player2);
+			bReplaced |= Mate && Mate->bActing && Mate->Side == Me->GetSide();
+		}
+		HeldSince = bReplaced && Me->GetMedical()->IsConscious() ? (HeldSince > 0 ? HeldSince : Now) : 0;
+		if (HeldSince > 0 && Now > HeldSince + 5)
+		{
+			Player->SetControlRotation(FRotator(0, Now * 40, 0));
+		}
+	}
 	if (Mode == TEXT("defend"))
 	{
 		Defend(*Me);
@@ -270,6 +294,53 @@ void UDevPilot::Defend(AFlatlineCharacter& Me)
 	{
 		Me.AddMovementInput(Out.GetSafeNormal2D() * (bGoIn ? 1 : -1));
 	}
+}
+
+void UDevPilot::Slots(AFlatlineCharacter& Me)
+{
+	const Flatline::Content::FMedicalTables& Tables = *Flatline::Content::GetMedicalTables();
+	const AFlatlinePlayerState* Mine = Cast<AFlatlinePlayerState>(Me.GetPlayerState());
+	const int32 Buyer = Tables.Roles.IndexOfByPredicate([](const auto& Role) { return Role.bSpends; });
+	if (!Donor.IsValid())
+	{
+		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+		{
+			const AFlatlinePlayerState* Theirs = Cast<AFlatlinePlayerState>(It->GetPlayerState());
+			if (*It != &Me && Theirs && Theirs->Side == Me.GetSide() && Theirs->bJobChosen) Donor = *It;
+		}
+	}
+	ASupplyCabinet* Shop = nullptr;
+	for (TActorIterator<ASupplyCabinet> It(GetWorld()); It; ++It) Shop = It->Side && It->Side == Me.GetSide() ? *It : Shop;
+	if (!Donor.IsValid() || !Shop || !Mine)
+	{
+		return;
+	}
+	AFlatlineCharacter& Mate = *Donor;
+	UPackComponent& Pack = *Me.GetPack();
+	const FVector Spot = Shop->GetActorLocation() * FVector(1, 1, 0) + FVector(Shop->GetActorLocation().X > 0 ? -140 : 140, 0, 1);
+	auto Buy = [&] { Stock = Mine->Pool; Pack.ServerTakeSupply(TEXT("dressing")); };
+	auto Bought = [&] { return Mine->Pool < Stock; };
+	auto Stir = [&] { Me.GetController()->SetControlRotation(FRotator(0, GetWorld()->GetTimeSeconds() * 30, 0)); };
+	const FPilotStep Steps[] = {
+		{ 3, nullptr, nullptr, [&] { const AFlatlinePlayerState* Other = Cast<AFlatlinePlayerState>(Mate.GetPlayerState());
+			Check(TEXT("same squad as the first player on the side"), Mine->Squad == 1 && Other && Other->Squad == 1);
+			Check(TEXT("the quartermaster slot shows as full, others open"), !(Mine->RolesOpen & (1 << Buyer)) && (Mine->RolesOpen & 1)); Pack.ServerChooseRole(Buyer); } },
+		{ 2, nullptr, nullptr, [&] { Check(TEXT("a second quartermaster is refused"), Pack.GetRole() != Buyer && Me.CanChooseRole()); Pack.ServerChooseRole(2); Me.ServerPlace(&Me, Spot); Me.ServerPlace(&Mate, Spot - FVector(0, 90 * FMath::Sign(Spot.Y), 0)); } },
+		{ 2, nullptr, nullptr, [&] { Check(TEXT("an open role can be taken"), Pack.GetRole() == 2); Pack.ServerStandIn(); } },
+		{ 2, nullptr, nullptr, [&] { Check(TEXT("no standing in while the quartermaster is up"), !Mine->bActing && !Mine->bCanStandIn); Buy(); } },
+		{ 2, nullptr, nullptr, [&] { Check(TEXT("a doctor cannot spend points"), !Bought()); Me.ServerHurt(&Mate, 1, 0, EHurt::Arrest); } },
+		{ 3, nullptr, nullptr, [&] { Check(TEXT("quartermaster unconscious: standing in is offered"), Mine->bCanStandIn); Pack.ServerStandIn(); } },
+		{ 2, nullptr, nullptr, [&] { Check(TEXT("stands in"), Mine->bActing); Buy(); } },
+		{ 2, nullptr, nullptr, [&] { Check(TEXT("and can spend points"), Bought()); Me.GetCare()->ServerStart(&Mate, static_cast<uint8>(Flatline::Content::ECareAction::Defib), 0, NAME_None); } },
+		{ 9, nullptr, nullptr, [&] { Check(TEXT("over once the quartermaster is revived"), Mate.GetMedical()->IsConscious() && !Mine->bActing && !Mine->bCanStandIn); Buy(); } },
+		{ 2, nullptr, nullptr, [&] { Check(TEXT("and no more spending"), !Bought()); } },
+		{ Tables.IdleSeconds - 30, nullptr, Stir, [&] { Check(TEXT("a short rest is not idling"), !Mine->bCanStandIn); } },
+		{ 32, nullptr, Stir, [&] { Check(TEXT("quartermaster inactive: standing in is offered"), Mine->bCanStandIn); Pack.ServerStandIn(); } },
+		{ 3, nullptr, Stir, [&] { Check(TEXT("stands in again"), Mine->bActing); } },
+		{ 8, nullptr, Stir, [&] { Check(TEXT("over once the quartermaster moves"), !Mine->bActing && !Mine->bCanStandIn); Me.ServerHurt(&Mate, static_cast<uint8>(Flatline::Medical::ERegion::Head), 0, EHurt::Extract); } },
+		{ 4, nullptr, Stir, [&] { Check(TEXT("quartermaster's brain out: standing in is offered"), Mine->bCanStandIn); } },
+	};
+	RunSteps(Steps);
 }
 
 void UDevPilot::Attack(AFlatlineCharacter& Me)

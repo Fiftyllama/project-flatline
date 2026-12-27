@@ -28,6 +28,7 @@ def main():
     p.add_argument("--medic", action="store_true", help="field care scenario instead of combat")
     p.add_argument("--surgery", action="store_true", help="medicines, operating table and surgery")
     p.add_argument("--transplant", action="store_true", help="a limbless player's brain goes into another body, which must then work")
+    p.add_argument("--slots", action="store_true", help="three players on the Front map: role slots, interim quartermaster")
     p.add_argument("--round", action="store_true", help="two sides on the Front map: capture, contest, collapse, restart")
     p.add_argument("--shots", action="store_true", help="with --round: the attacker renders and saves pictures to Saved/Round")
     p.add_argument("--fps", type=int, default=120, help="client frame rate, 0 = unlimited")
@@ -53,7 +54,7 @@ def main():
             time.sleep(0.5)
 
     try:
-        start("server", f"/Game/Maps/{'Front' if a.round else 'Range'}", "-server", f"-port={a.port}", f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
+        start("server", f"/Game/Maps/{'Front' if a.round or a.slots else 'Range'}", "-server", f"-port={a.port}", f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
         wait("server", f"listening on port {a.port}")
         if a.transplant:
             start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=transplant")
@@ -63,6 +64,17 @@ def main():
             body = re.findall(r"NEWBODY .*", log("patient"))
             print("\n".join(body[::3]))
             ok = "failures=0" in log("medic") and bool(body) and "arms=2 crawl=0 legs=0" in body[-1]
+            print("PASS" if ok else "FAIL")
+            return 0 if ok else 1
+        if a.slots:
+            # One after the other: the first and third player land on the same side.
+            for i, (name, pilot) in enumerate((("patient", "buyer"), ("target", "still"), ("medic", "slots"))):
+                start(name, f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={pilot}")
+                wait("server", "ROUND player joins", i + 1)
+            wait("medic", "MEDIC done", seconds=330)
+            print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
+            print("\n".join(re.findall(r"ROUND .*", log("server"))))
+            ok = "failures=0" in log("medic")
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         if a.round:

@@ -49,6 +49,15 @@ public:
 	/** Skills live in the brain, so the role follows the player into any body. In a round it is chosen once. */
 	UPROPERTY(Replicated) uint8 Job = 0;
 	UPROPERTY(Replicated) bool bJobChosen = false;
+	UPROPERTY(Replicated) uint8 Squad = 0; // from 1
+	/** Stands in for a quartermaster who is unconscious, without a body, inactive or missing. Ends when the real one is back. */
+	UPROPERTY(Replicated) bool bActing = false;
+	/** For its own player: roles with a free slot (one bit each), and whether they could stand in now. */
+	UPROPERTY(Replicated) uint8 RolesOpen = 0;
+	UPROPERTY(Replicated) bool bCanStandIn = false;
+	/** Server only: when this player last did anything. */
+	double LastActive = 0;
+	FRotator LastLook = FRotator::ZeroRotator;
 	/** 0 without a player or on the training range. */
 	static uint8 SideOf(const APlayerState* Player);
 };

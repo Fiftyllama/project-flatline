@@ -62,6 +62,16 @@ namespace Flatline::Content
 		int32 Tier = 1;
 		TArray<TPair<FName, int32>> Kit;
 		bool bSpends = false; // buys from the shared pool
+		int32 PerSquad = 0;   // slots; all 0: unlimited
+		int32 PerSide = 0;
+		int32 OnePer = 0;
+
+		/** Whether one more player can take it, given how many others in the side and the squad have it. */
+		bool HasRoom(int32 InSide, int32 InSquad, int32 SideSize) const
+		{
+			const int32 SideSlots = FMath::Max(PerSide, OnePer > 0 ? FMath::DivideAndRoundUp(SideSize, OnePer) : 0);
+			return (PerSquad == 0 || InSquad < PerSquad) && (SideSlots == 0 || InSide < SideSlots);
+		}
 	};
 
 	struct FMedicalTables
@@ -99,6 +109,9 @@ namespace Flatline::Content
 		double PrintSeconds = 0;
 		int32 BodyPrice = 0;
 		double BodySeconds = 0;
+
+		int32 SquadSize = 0;
+		double IdleSeconds = 0;
 
 		FString Sides[2];
 		double HoldSeconds = 0;

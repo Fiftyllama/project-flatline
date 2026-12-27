@@ -108,6 +108,7 @@ AActor* AFlatlineGameMode::ChoosePlayerStart_Implementation(AController* Player)
 			++Count[AFlatlinePlayerState::SideOf(Other)];
 		}
 		Mine->Side = Count[2] < Count[1] ? 2 : 1;
+		JoinSquad(*Mine);
 		UE_LOG(LogFlatline, Log, TEXT("ROUND player joins side %d"), Mine->Side);
 	}
 	// The start furthest from anyone already standing there.
@@ -146,12 +147,121 @@ bool AFlatlineGameMode::Spend(uint8 Side, int32 Price)
 	return true;
 }
 
+// ---- Squads and role slots ----
+
+void AFlatlineGameMode::JoinSquad(AFlatlinePlayerState& Player) const
+{
+	// The first squad with room.
+	TMap<uint8, int32> Members;
+	for (const APlayerState* Other : GameState->PlayerArray)
+	{
+		const AFlatlinePlayerState* Mate = Cast<AFlatlinePlayerState>(Other);
+		if (Mate && Mate != &Player && Mate->Side == Player.Side)
+		{
+			++Members.FindOrAdd(Mate->Squad);
+		}
+	}
+	Player.Squad = 1;
+	while (Members.FindRef(Player.Squad) >= Flatline::Content::GetMedicalTables()->SquadSize)
+	{
+		++Player.Squad;
+	}
+}
+
+bool AFlatlineGameMode::HasRoleSlot(const AFlatlinePlayerState& Player, int32 Wanted) const
+{
+	const TArray<Flatline::Content::FRoleSpec>& Roles = Flatline::Content::GetMedicalTables()->Roles;
+	if (!Roles.IsValidIndex(Wanted) || Player.Side == 0)
+	{
+		return Roles.IsValidIndex(Wanted);
+	}
+	int32 SideSize = 0, InSide = 0, InSquad = 0;
+	for (const APlayerState* Other : GameState->PlayerArray)
+	{
+		const AFlatlinePlayerState* Mate = Cast<AFlatlinePlayerState>(Other);
+		if (!Mate || Mate->Side != Player.Side)
+		{
+			continue;
+		}
+		++SideSize;
+		if (Mate != &Player && Mate->bJobChosen && Mate->Job == Wanted)
+		{
+			++InSide;
+			InSquad += Mate->Squad == Player.Squad;
+		}
+	}
+	return Roles[Wanted].HasRoom(InSide, InSquad, SideSize);
+}
+
+void AFlatlineGameMode::StepRoles()
+{
+	const Flatline::Content::FMedicalTables& Tables = *Flatline::Content::GetMedicalTables();
+	const double Now = GetWorld()->GetTimeSeconds();
+	bool bReal[2] = {}, bInterim[2] = {};
+	TArray<TPair<AFlatlinePlayerState*, bool>> Players; // and whether they are up and active
+	for (APlayerState* State : GameState->PlayerArray)
+	{
+		AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(State);
+		if (!Player || Player->Side == 0)
+		{
+			continue;
+		}
+		const AFlatlineCharacter* Body = Cast<AFlatlineCharacter>(Player->GetPawn());
+		const bool bUp = Body && Body->GetMedical()->IsConscious();
+		const FRotator Look = Body && Body->GetController() ? Body->GetController()->GetControlRotation() : FRotator::ZeroRotator;
+		// The idle clock starts on waking, not while they could do nothing.
+		if (!bUp || Player->LastActive == 0 || !Look.Equals(Player->LastLook, 0.1) || Body->GetVelocity().SizeSquared2D() > 100)
+		{
+			Player->LastActive = Now;
+		}
+		Player->LastLook = Look;
+		const bool bAble = bUp && Now - Player->LastActive < Tables.IdleSeconds;
+		bReal[Player->Side - 1] |= bAble && Player->bJobChosen && Tables.Roles[Player->Job].bSpends;
+		Players.Emplace(Player, bAble);
+	}
+	for (const auto& [Player, bAble] : Players)
+	{
+		if (Player->bActing && (bReal[Player->Side - 1] || !bAble))
+		{
+			Player->bActing = false;
+			UE_LOG(LogFlatline, Log, TEXT("ROUND side %d interim quartermaster ends"), Player->Side);
+		}
+		bInterim[Player->Side - 1] |= Player->bActing;
+	}
+	for (const auto& [Player, bAble] : Players)
+	{
+		Player->bCanStandIn = bAble && !bReal[Player->Side - 1] && !bInterim[Player->Side - 1];
+		uint8 Open = 0;
+		for (int32 i = 0; i < Tables.Roles.Num(); ++i)
+		{
+			Open |= HasRoleSlot(*Player, i) ? 1 << i : 0;
+		}
+		Player->RolesOpen = Open;
+	}
+}
+
+void AFlatlineGameMode::StandIn(AFlatlinePlayerState& Player)
+{
+	StepRoles();
+	if (Player.bCanStandIn)
+	{
+		Player.bActing = true;
+		StepRoles();
+		UE_LOG(LogFlatline, Log, TEXT("ROUND side %d has an interim quartermaster"), Player.Side);
+	}
+}
+
 void AFlatlineGameMode::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 	if (ABaseZone::Find(*GetWorld(), 1) && ABaseZone::Find(*GetWorld(), 2))
 	{
 		StepRound(DeltaSeconds);
+		if (GetWorld()->GetTimeSeconds() >= NextRoles)
+		{
+			NextRoles = GetWorld()->GetTimeSeconds() + 0.25;
+			StepRoles();
+		}
 	}
 }
 
@@ -247,6 +357,7 @@ void AFlatlineGameMode::NewRound()
 		{
 			Mine->Job = 0;
 			Mine->bJobChosen = false;
+			Mine->bActing = false;
 		}
 	}
 	TArray<APlayerController*> Players;

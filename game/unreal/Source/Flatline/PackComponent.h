@@ -135,6 +135,8 @@ public:
 	UFUNCTION(Server, Reliable) void ServerPickUp(AItemPickup* Pickup);
 	/** A loose organ goes into a cooler; a cooler gives up the last organ put in. */
 	UFUNCTION(Server, Reliable) void ServerCooler(uint8 Index);
+	/** At one of the side's machines: stand in for a missing quartermaster. */
+	UFUNCTION(Server, Reliable) void ServerStandIn();
 	/** Starts the printer or the body machine. */
 	UFUNCTION(Server, Reliable) void ServerOrder(class AMachine* Machine, FName Item);
 	/** One stack from a supply cabinet in reach. */

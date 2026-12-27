@@ -71,8 +71,8 @@ for side, s in ((1, 1), (2, -1)):
     point("OrganPrinter", -1650, 230, ["OrganPrinter", f"Side{side}"], 0, 0)
     point("BodyMachine", -1650, -230, ["BodyMachine", f"Side{side}"], 0, 0)
     point("Zone", 600, 0, ["Base", f"Side{side}"], 1, 0)
-    for i in range(8):
-        x, y = at(-800 + 150 * (i // 4 - 1), -450 + 300 * (i % 4))
+    for i in range(60):  # a full side
+        x, y = at(-1000 + 150 * (i // 10), -675 + 150 * (i % 10))
         p = actors.spawn_actor_from_class(unreal.PlayerStart, unreal.Vector(x, y, 95), unreal.Rotator(0, 0, 0 if s > 0 else 180))
         p.set_editor_property("player_start_tag", f"Side{side}")
         p.set_actor_label(f"{n}Start{i}")

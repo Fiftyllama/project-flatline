@@ -71,7 +71,7 @@ END        → enemy base taken or force collapsed → round summary → full re
 ```
 **The strategic currency is casualty-to-front time**: how long from a soldier going down → stabilized → treated → walking back to the line. Every minute of that is a minute the frontline is thinner. That's what makes the front *elastic* instead of ticket-counter.
 - **No time cap.** A round lasts as long as it lasts; 1–3 hours is a design target for pacing, not a limit. (Supersedes Salt Cut's Practice/Standard/Extended caps.)
-- **Scale target: 15–30 players per side** — enough that medics and doctors are a full-time job. Salt Cut's 4v4 is an alpha test size only.
+- **Scale target: 20–120 players per round, so 10–60 per side** (ruling 2026-12-27; was 15–30 per side). Rules and slots must work at both ends. Salt Cut's 4v4 is an alpha test size only.
 
 ### 3.1 Front model: objectives are resources, not territory (RATIFIED — option C)
 - **Map size:** about 1 km between the main bases (ruling 2026-12-27).
@@ -86,7 +86,7 @@ END        → enemy base taken or force collapsed → round summary → full re
 - *Supersedes:* Salt Cut's linked post chain 01→05 (to be replaced in the build).
 - **Five resource points** (ruling 2026-12-27): one near each base, three across the middle. Taken like a base (stand in the zone; an enemy in it stops the clock). A point keeps paying its side after they leave, until the enemy takes it. Each side also gets a small income without any points. Starting values in `tools/medsim/data/round.json`. A side is only told its own pool.
 - **Only the quartermaster spends the pool** (role ruling 2026-12-27). Built the same day: supply machine (one stack per purchase), organ printer (one part at a time, 30 s) and body machine (one body at a time, 2 minutes, comes without a brain and keeps until it gets one). Prices are starting guesses in `tools/medsim/data/supply.json`.
-- **Roles are chosen once per round**, at your own base, and follow the player's brain into a new body. *(Assistant's choice, not yet ruled: otherwise anyone could switch to quartermaster, spend, and switch back.)*
+- **Roles are chosen once per round**, at your own base, and follow the player's brain into a new body.
 - **Resource points generate supply points** into one shared pool; every machine (supply machine, organ printer, body machine) draws from it.
 - Bots need resource-aware goals.
 
@@ -152,9 +152,10 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - **Symmetric for MVP:** same kit and rules, different looks. Asymmetry is deferred, not banned.
 
 ### 6.1 Roles (chosen on joining a round)
-- **MVP roles:** Rifleman, Corpsman, Doctor, **Squad Leader**.
+- **MVP roles:** Rifleman, Corpsman, Doctor, **Quartermaster**, **Squad Leader**.
 - **Squad Leader** is the role that interacts with the operational layer (§3.1): strategic map, casualty/medevac status, supply state. *(Open: whether a team-wide command role is added above SLs later.)*
-- **Role slots** (starting proposal, playtest-tuned): squads of 6–8, each with one SL and one corpsman slot; 2–4 doctors per side; riflemen unlimited.
+- **Role slots per team** (ruling 2026-12-27): one quartermaster per side, and squad leaders each with a set number of people under them. Built with starting values in `roles.json`: squads of 8 with one SL and one corpsman slot each, 2 doctors per side or one per 15 players if that is more, riflemen unlimited. Players are put in the first squad with room.
+- **Interim quartermaster** (ruling 2026-12-27): when the real one is unconscious, without a body or brain, or inactive (2 minutes without input), or the side has none, anyone up can stand in at one of the side's machines. It ends when the real one is back.
 - Medics are force multipliers but weak alone; killing medics is high-value target play.
 
 ### 6.2 Everything is an item
@@ -196,12 +197,12 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 - **U1 — FPS floor + replicated casualty:** RO2/RS2 movement, one weapon with server-authoritative hits and lag compensation, anatomical hit volumes incl. organs, confirmed-hit/suppression feedback. *Exit:* two clients shoot each other; wounds replicate; feel matches or beats Salt Cut.
 - **U2 — Medical loop parity:** wound classes, field care, scanner, grid pack, everything-is-an-item, drag, defib, transfusion, medicines with CM metabolism (chemistry deferred), main-base theatre, brain removal/storage/re-bodying. *Exit:* Salt Cut's evac → surgery → return loop playable in UE.
 - **U3 — Operational layer:** resource points, shared point pool, supply machine, organ printer, body machine, SL map, player-controlled defensive structures, mid-round join, inert disconnect + rejoin. *Exit:* a full round ends by base capture or force collapse, no time cap.
-- **U4 — Scale:** source-built engine, standalone dedicated server, 15–30 per side with bot backfill, SteamOS client (native Linux preferred, Proton fallback). *Exit:* a ~2h session on a dedicated server.
+- **U4 — Scale:** source-built engine, standalone dedicated server, up to 60 per side with bot backfill, SteamOS client (native Linux preferred, Proton fallback). *Exit:* a ~2h session on a dedicated server.
 - **U5 — Playtest with strangers** → feedback loop.
 
 ## 11. Risk register (refreshed 2026-12-24)
 1. **Treatment input churn in first person** → per-procedure durations are data; playtests flag churn; cut interaction steps, never consequence depth.
-2. **Replication volume at 15–30 per side** (per-wound, organ and chemical state; items everywhere) → medical core is server-only; replicate only what is observable (scanner data on demand); set a per-player bandwidth budget in U1.
+2. **Replication volume at up to 60 per side** (120 players on one server; every soldier is currently sent to everyone on the whole map, which will not hold at that size) (per-wound, organ and chemical state; items everywhere) → medical core is server-only; replicate only what is observable (scanner data on demand); set a per-player bandwidth budget in U1.
 3. **Long waits while unconscious or in storage** → spectating brains get cameras and defensive structures; measure downtime per player per round.
 4. **No-time-cap deadlock, or early collapse** → resource-fed point pool forces action; track round-length distribution in playtests.
 5. **Bots on a resource map** → resource-aware bot goals; bots only backfill.

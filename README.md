@@ -1,7 +1,7 @@
 # Project Flatline
 
 Multiplayer FPS with a full-depth medical system (CM/SS13-inspired): one life per round,
-1–3 hour rounds, 15–30 players per side, two fictional factions, a front driven by contested resource points.
+1–3 hour rounds, 20–120 players, two fictional factions, a front driven by contested resource points.
 Low-poly art, no real-world conflicts.
 
 ## Engine

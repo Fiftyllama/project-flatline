@@ -527,11 +527,19 @@ namespace Flatline::Content
 
 		void ReadRoles(const FTable& T, FMedicalTables& Out)
 		{
+			Out.SquadSize = static_cast<int32>(T.Positive(TEXT("squad_size")));
+			Out.IdleSeconds = T.Positive(TEXT("idle_seconds"));
 			for (const FTable& Row : T.Rows(TEXT("roles")))
 			{
 				FRoleSpec& Role = Out.Roles.AddDefaulted_GetRef();
 				Role.Name = Row.String(TEXT("name"));
 				Row.Object && Row.Object->TryGetBoolField(TEXT("spends"), Role.bSpends);
+				if (Row.Object)
+				{
+					Row.Object->TryGetNumberField(TEXT("per_squad"), Role.PerSquad);
+					Row.Object->TryGetNumberField(TEXT("per_side"), Role.PerSide);
+					Row.Object->TryGetNumberField(TEXT("one_per"), Role.OnePer);
+				}
 				Role.Tier = static_cast<int32>(Row.Positive(TEXT("tier")));
 				const FTable Kit = Row.Child(TEXT("kit"));
 				if (!Kit.Object)

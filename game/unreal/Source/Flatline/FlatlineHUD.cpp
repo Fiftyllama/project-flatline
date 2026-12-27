@@ -298,7 +298,7 @@ void AFlatlineHUD::DrawRound()
 		return;
 	}
 	const AFlatlinePlayerState* Me = Cast<AFlatlinePlayerState>(GetOwningPlayerController()->PlayerState);
-	Text(24, 24, FString::Printf(TEXT("You are %s"), *SideName(Mine)), Pale * 0.8f, 0.9f);
+	Text(24, 24, FString::Printf(TEXT("You are %s   squad %d%s"), *SideName(Mine), Me ? Me->Squad : 0, Me && Me->bActing ? TEXT("   standing in as quartermaster") : TEXT("")), Pale * 0.8f, 0.9f);
 	Text(24, 46, FString::Printf(TEXT("Points %d   +%d / min"), Me ? Me->Pool : 0, Me ? Me->IncomePerMin : 0), Teal, 0.9f);
 
 	// Where things are, at any distance: ours teal, theirs amber, nobody's pale.
@@ -899,7 +899,18 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	auto Refusal = [&](uint8 Side)
 	{
 		const FString Why = Pack.WhyNotBuy(Side, 0);
-		if (!Why.IsEmpty()) Text(900, 272, Why, Amber, 0.8f);
+		const AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(Me.GetPlayerState());
+		if (!Why.IsEmpty() && Player && Player->bCanStandIn && Player->Side == Side)
+		{
+			if (Button(880, 266, 266, 26, TEXT("Stand in as quartermaster"), true, FLinearColor(0.045f, 0.075f, 0.09f), 0.8f))
+			{
+				Pack.ServerStandIn();
+			}
+		}
+		else if (!Why.IsEmpty())
+		{
+			Text(880, 272, Why, Amber, 0.8f);
+		}
 	};
 	auto Price = [](uint8 Side, int32 Points) { return Side ? FString::Printf(TEXT("  %dp"), Points) : FString(); };
 	if (const ABrainStorage* Storage = Cast<ABrainStorage>(Station))
@@ -978,7 +989,9 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	Text(150, 548, Me.CanChooseRole() ? (Me.GetSide() ? TEXT("Choose your role for this round (replaces your pack)") : TEXT("Change role (replaces your pack)")) : Cast<AFlatlinePlayerState>(Me.GetPlayerState()) && Cast<AFlatlinePlayerState>(Me.GetPlayerState())->bJobChosen ? TEXT("Your role is set for this round") : TEXT("Choose your role at your own base"), Pale * 0.7f, 0.9f);
 	for (int32 i = 0; Me.CanChooseRole() && i < Tables.Roles.Num(); ++i)
 	{
-		if (Button(150 + i * 170, 574, 160, 34, Tables.Roles[i].Name, i != Pack.GetRole()))
+		const AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(Me.GetPlayerState());
+		const bool bOpen = Me.GetSide() == 0 || (Player && Player->RolesOpen & (1 << i));
+		if (Button(150 + i * 170, 574, 160, 34, Tables.Roles[i].Name + (bOpen ? TEXT("") : TEXT(" (full)")), bOpen && (i != Pack.GetRole() || Me.GetSide()), FLinearColor(0.045f, 0.075f, 0.09f), 0.8f))
 		{
 			Pack.ServerChooseRole(i);
 		}

@@ -64,6 +64,7 @@ const Content::FWeaponSpec& UWeaponComponent::GetSpec() const
 void UWeaponComponent::BeginPlay()
 {
 	Super::BeginPlay();
+	Feeds.Reset();
 	for (const Content::FWeaponSpec& Spec : Content::GetMedicalTables()->Weapons)
 	{
 		FWeaponFeed& Feed = Feeds.AddDefaulted_GetRef();
@@ -95,7 +96,7 @@ bool UWeaponComponent::IsReloading() const
 bool UWeaponComponent::CanUse() const
 {
 	const UMedicalComponent* Medical = GetCharacter()->GetMedical();
-	return Medical->IsConscious() && Medical->GetVitals().Arms > 0 && !Medical->GetVitals().GetPainTier().bCollapse && HandsFree();
+	return Feeds.IsValidIndex(Index) && Medical->IsConscious() && Medical->GetVitals().Arms > 0 && !Medical->GetVitals().GetPainTier().bCollapse && HandsFree();
 }
 
 bool UWeaponComponent::HandsFree() const
@@ -223,6 +224,10 @@ void UWeaponComponent::Cycle()
 void UWeaponComponent::Select(int32 NewIndex)
 {
 	const int32 Count = Feeds.Num();
+	if (Count == 0)
+	{
+		return; // play has not begun yet
+	}
 	NewIndex = (NewIndex % Count + Count) % Count;
 	if (NewIndex != Index)
 	{

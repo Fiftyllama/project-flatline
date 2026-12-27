@@ -11,6 +11,7 @@
  * =surgeon does the same for medicines, the operating table and surgery (other player =still);
  * =transplant moves a limbless player's brain into another body, which that player (=nugget) then has to walk;
  * =attack takes the other side's base on the round map and checks the round's course (other player =defend);
+ * =slots checks role slots and standing in for the quartermaster (a player on its side =buyer, one on the other =still);
  * =tour (single player) walks through stances, shooting and injury, logs measurements and takes screenshots. Not in shipping builds.
  */
 /** One step of a scripted run: Enter once, Hold every frame, Leave when the time is up. */
@@ -42,6 +43,7 @@ private:
 	void Transplant(class AFlatlineCharacter& Me, class AFlatlineCharacter& Patient);
 	void Attack(class AFlatlineCharacter& Me);
 	void Defend(class AFlatlineCharacter& Me);
+	void Slots(class AFlatlineCharacter& Me);
 	void Check(const TCHAR* What, bool bOk);
 	double HeldSince = 0;
 	int32 Failures = 0;

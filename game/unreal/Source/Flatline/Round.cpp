@@ -43,6 +43,10 @@ void AFlatlinePlayerState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>&
 	DOREPLIFETIME(AFlatlinePlayerState, Side);
 	DOREPLIFETIME(AFlatlinePlayerState, Job);
 	DOREPLIFETIME(AFlatlinePlayerState, bJobChosen);
+	DOREPLIFETIME(AFlatlinePlayerState, Squad);
+	DOREPLIFETIME(AFlatlinePlayerState, bActing);
+	DOREPLIFETIME_CONDITION(AFlatlinePlayerState, RolesOpen, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(AFlatlinePlayerState, bCanStandIn, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AFlatlinePlayerState, Pool, COND_OwnerOnly);
 	DOREPLIFETIME_CONDITION(AFlatlinePlayerState, IncomePerMin, COND_OwnerOnly);
 }

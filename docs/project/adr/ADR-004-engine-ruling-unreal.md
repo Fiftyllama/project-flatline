@@ -6,7 +6,7 @@
 
 ## Context
 The 2026-12-24 design review changed the target game that ADR-003 was scored against:
-1. **Scale:** 15–30 players per side (ADR-003 targeted a 5–10 player listen-server PoC).
+1. **Scale:** 15–30 players per side (raised to 20–120 per round, 2026-12-27) (ADR-003 targeted a 5–10 player listen-server PoC).
 2. **Server-authoritative state per player is heavy:** per-wound state, organs, blood, bloodstream chemical amounts with CM metabolism, items as physical objects everywhere (weapons, magazines, medicine, parts), machines drawing from a shared point pool.
 3. **Infrastructure the design now requires:** dedicated servers, persistent inert bodies on disconnect with rejoin, mid-round joining, unconscious players controlling cameras/defences — and responsive RO2/RS2-grade gunplay (Pillar 2), which at this scale needs client prediction and lag compensation.
 4. **The Godot build's own limits are known:** the Salt Cut alpha is 4v4 with host authority, client movement prediction only, no lag compensation and no hostile-peer hardening; all networking was custom.

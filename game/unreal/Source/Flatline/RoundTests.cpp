@@ -1,6 +1,7 @@
 // Win conditions (PLANNING_FRAMEWORK.md section 4).
 
 #include "Misc/AutomationTest.h"
+#include "MedicalTables.h"
 #include "Round.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -58,6 +59,22 @@ bool FFlatlineRoundTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the holder drives the clock back"), Point.Side == 1 && Point.Taker == 2 && FMath::IsNearlyEqual(Point.Held, 10, 0.3));
 	Stand(21, 0, 1);
 	TestTrue(TEXT("the enemy can take it"), Point.Side == 2 && Point.Held == 0);
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FFlatlineRoleSlotTest, "Flatline.Round.RoleSlots", EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+bool FFlatlineRoleSlotTest::RunTest(const FString& Parameters)
+{
+	Flatline::Content::FRoleSpec Rifleman, Leader, Doctor, Buyer;
+	Leader.PerSquad = 1;
+	Doctor.PerSide = 2;
+	Doctor.OnePer = 15;
+	Buyer.PerSide = 1;
+	TestTrue(TEXT("no limit"), Rifleman.HasRoom(59, 7, 60));
+	TestTrue(TEXT("one leader in each squad"), Leader.HasRoom(5, 0, 60) && !Leader.HasRoom(1, 1, 60));
+	TestTrue(TEXT("one quartermaster a side"), Buyer.HasRoom(0, 0, 60) && !Buyer.HasRoom(1, 0, 60));
+	TestTrue(TEXT("two doctors on a small side"), Doctor.HasRoom(1, 0, 10) && !Doctor.HasRoom(2, 0, 10));
+	TestTrue(TEXT("four doctors for sixty"), Doctor.HasRoom(3, 0, 60) && !Doctor.HasRoom(4, 0, 60));
 	return true;
 }
 

@@ -53,7 +53,8 @@ public:
 
 	int32 GetIndex() const { return Index; }
 	const Flatline::Content::FWeaponSpec& GetSpec() const;
-	const FWeaponFeed& GetFeed() const { return Feeds[Index]; }
+	/** Empty until play begins: on joining, the HUD can draw before that. */
+	const FWeaponFeed& GetFeed() const { static const FWeaponFeed Empty; return Feeds.IsValidIndex(Index) ? Feeds[Index] : Empty; }
 	bool IsReloading() const;
 	/** Not carrying, treating or collapsed; a drag leaves one hand for a pistol. */
 	bool HandsFree() const;

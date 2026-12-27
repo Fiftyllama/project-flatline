@@ -553,13 +553,38 @@ FString UPackComponent::WhyNotBuy(uint8 MachineSide, int32 Price) const
 	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
 	const AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(Me->GetPlayerState());
 	if (!Player || Me->GetSide() != MachineSide) return TEXT("This belongs to the enemy");
-	if (!Content::GetMedicalTables()->Roles[Role].bSpends) return TEXT("Only a quartermaster can spend points");
+	if (!Content::GetMedicalTables()->Roles[Role].bSpends && !Player->bActing) return TEXT("Only the quartermaster can spend points");
 	return Player->Pool < Price ? TEXT("Not enough points") : FString();
+}
+
+void UPackComponent::ServerStandIn_Implementation()
+{
+	AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	const AActor* Station = FindStation();
+	const ASupplyCabinet* Cabinet = Cast<ASupplyCabinet>(Station);
+	const AMachine* Machine = Cast<AMachine>(Station);
+	const uint8 Owner = Cabinet ? Cabinet->Side : Machine ? Machine->Side : 0;
+	AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(Me->GetPlayerState());
+	if (Player && Owner && Owner == Me->GetSide() && CanHandleItems())
+	{
+		Player->LastActive = GetWorld()->GetTimeSeconds();
+		GetWorld()->GetAuthGameMode<AFlatlineGameMode>()->StandIn(*Player);
+	}
+}
+
+/** Working in a menu moves neither feet nor eyes, but it is not idling. */
+static void NoteActive(const AFlatlineCharacter& Me)
+{
+	if (AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(Me.GetPlayerState()))
+	{
+		Player->LastActive = Me.GetWorld()->GetTimeSeconds();
+	}
 }
 
 void UPackComponent::ServerOrder_Implementation(AMachine* Machine, FName Item)
 {
 	AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	NoteActive(*Me);
 	Me->GetHaul()->BreakFree();
 	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
 	if (!Machine || Machine->IsBusy() || !CanHandleItems() || FVector::Dist2D(Machine->GetActorLocation(), Me->GetPose().Feet) >= Tables.CareReachCm)
@@ -575,6 +600,7 @@ void UPackComponent::ServerOrder_Implementation(AMachine* Machine, FName Item)
 
 void UPackComponent::ServerTakeSupply_Implementation(FName Item)
 {
+	NoteActive(*CastChecked<AFlatlineCharacter>(GetOwner()));
 	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
 	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
 	const ASupplyCabinet* Cabinet = FindCabinet();
@@ -693,8 +719,13 @@ void UPackComponent::ServerChooseRole_Implementation(uint8 NewRole)
 #if !UE_BUILD_SHIPPING
 	if (Content::GetMedicalTables()->Roles.IsValidIndex(NewRole) && CanHandleItems() && CastChecked<AFlatlineCharacter>(GetOwner())->CanChooseRole())
 	{
+		AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(CastChecked<AFlatlineCharacter>(GetOwner())->GetPlayerState());
+		if (Player && !GetWorld()->GetAuthGameMode<AFlatlineGameMode>()->HasRoleSlot(*Player, NewRole))
+		{
+			return; // someone else was first
+		}
 		Role = NewRole;
-		if (AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(CastChecked<AFlatlineCharacter>(GetOwner())->GetPlayerState()))
+		if (Player)
 		{
 			Player->Job = NewRole;
 			Player->bJobChosen = true;
