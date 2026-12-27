@@ -74,7 +74,7 @@ END        → enemy base taken or force collapsed → round summary → full re
 - **Scale target: 15–30 players per side** — enough that medics and doctors are a full-time job. Salt Cut's 4v4 is an alpha test size only.
 
 ### 3.1 Front model: objectives are resources, not territory (RATIFIED — option C)
-- **Map size:** larger maps are possible now that the game is on UE (designer, 2026-12-27); size not yet ruled.
+- **Map size:** about 1 km between the main bases (ruling 2026-12-27).
 - **Map:** two main bases at opposite ends; the front lives between them and is emergent — where the forces actually are, not a scripted capture chain.
 - **Contested points are resources:** holding them feeds your medical throughput and resupply; losing them thins your treatment capacity and therefore your front. The front moves because of what each side can hold and keep supplied.
 - **MVP (ruling 2026-12-24): simple capture points generating a single resource, "points".** No point types yet (supply caches, aid stations, FOB sites are later variants).
