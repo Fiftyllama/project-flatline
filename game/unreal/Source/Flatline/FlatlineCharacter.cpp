@@ -14,6 +14,7 @@
 #include "Flatline.h"
 #include "FlatlineAudio.h"
 #include "FlatlineHUD.h"
+#include "GameFramework/PlayerController.h"
 #include "HaulComponent.h"
 #include "InputAction.h"
 #include "InputMappingContext.h"
@@ -104,6 +105,14 @@ void AFlatlineCharacter::Tick(float DeltaSeconds)
 	if (HasAuthority())
 	{
 		Haul->CheckHaul();
+		if (APlayerController* Player = Cast<APlayerController>(Controller); Player && Player->GetViewTarget() != this)
+		{
+			const AFlatlineCharacter* Watched = Cast<AFlatlineCharacter>(Player->GetViewTarget());
+			if (Medical->IsConscious() || !Watched || !Watched->Medical->IsConscious())
+			{
+				Player->SetViewTarget(this);
+			}
+		}
 	}
 	Haul->FollowBearer();
 	// Nobody trips over a body that is down.
@@ -120,6 +129,52 @@ void AFlatlineCharacter::Tick(float DeltaSeconds)
 	}
 	UpdateView(DeltaSeconds);
 	UpdateBody();
+}
+
+// ---- Watching others while unconscious ----
+
+void AFlatlineCharacter::ServerWatchNext_Implementation()
+{
+	APlayerController* Player = Cast<APlayerController>(Controller);
+	if (!Player || Medical->IsConscious())
+	{
+		return;
+	}
+	TArray<AActor*> All = { this };
+	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+	{
+		if (*It != this && It->Medical->IsConscious())
+		{
+			All.Add(*It);
+		}
+	}
+	Player->SetViewTarget(All[(All.IndexOfByKey(Player->GetViewTarget()) + 1) % All.Num()]);
+}
+
+const AFlatlineCharacter* AFlatlineCharacter::GetWatched() const
+{
+	const APlayerController* Player = Cast<APlayerController>(Controller);
+	const AFlatlineCharacter* Target = Player ? Cast<AFlatlineCharacter>(Player->GetViewTarget()) : nullptr;
+	return Target != this ? Target : nullptr;
+}
+
+void AFlatlineCharacter::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	if (IsLocallyControlled())
+	{
+		Super::CalcCamera(DeltaTime, OutResult);
+		return;
+	}
+	const APlayerController* Viewer = GetNetMode() == NM_DedicatedServer ? nullptr : GetWorld()->GetFirstPlayerController();
+	ABrainView::Orbit(*GetWorld(), this, GetEyeLocation(), Viewer ? Viewer->GetControlRotation() : GetActorRotation(), OutResult);
+}
+
+void AFlatlineCharacter::FaceRotation(FRotator NewControlRotation, float DeltaTime)
+{
+	if (Medical->IsConscious() && !Haul->IsHeld())
+	{
+		Super::FaceRotation(NewControlRotation, DeltaTime);
+	}
 }
 
 // ---- Pose ----
@@ -346,6 +401,10 @@ void AFlatlineCharacter::UpdateBody()
 {
 	const FAnatomy& Anatomy = Content::GetMedicalTables()->Anatomy;
 	const FVisibleBody& Look = Medical->GetVisible();
+	if (!IsLocallyControlled())
+	{
+		Camera->SetVisibility(false, true); // the first-person weapon would show to anyone watching this soldier
+	}
 	for (int32 i = 0; i < BodyParts.Num(); ++i)
 	{
 		FBodyVolume Volume = Anatomy.Volumes[i];
@@ -369,6 +428,7 @@ void AFlatlineCharacter::UpdateBody()
 		}
 		// A body across your own shoulders would fill the view.
 		BodyParts[i]->SetVisibility(Haul->GetHauledMode() != EHaul::Carry || !Haul->GetBearer()->IsLocallyControlled());
+		BodyParts[i]->SetOwnerNoSee(IsLocallyControlled()); // someone watching this soldier must see them
 		BodyParts[i]->SetWorldTransform(FTransform(Place.GetRotation(), Place.GetLocation(), Size / 100));
 
 		const uint8 Bit = 1 << static_cast<int32>(*Volume.Region);
@@ -383,6 +443,7 @@ void AFlatlineCharacter::UpdateBody()
 	}
 	if (CarriedWeapon)
 	{
+		CarriedWeapon->SetOwnerNoSee(IsLocallyControlled());
 		CarriedWeapon->SetVisibility(Look.bConscious && Weapon->HandsFree());
 		const FRotator Aim(GetLookRotation().Pitch, Pose.Yaw, 0);
 		const FVector Hands = GetEyeLocation() + Aim.RotateVector(FVector(45, 12, -18));
@@ -633,7 +694,7 @@ void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	const auto Nothing = [] {};
 	// Anything a soldier does while being moved gets them free first.
 	auto Act = [this](auto&& Function) { return [this, Function] { Haul->Struggle(); Function(); }; };
-	Down(TEXT("Fire"), Or([](AFlatlineHUD& Menu) { Menu.Click(); }, Act([this] { Weapon->SetTrigger(true); })));
+	Down(TEXT("Fire"), Or([](AFlatlineHUD& Menu) { Menu.Click(); }, Act([this] { if (Medical->IsConscious()) Weapon->SetTrigger(true); else ServerWatchNext(); })));
 	Up(TEXT("Fire"), [this] { Weapon->SetTrigger(false); });
 	Down(TEXT("Focus"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { Weapon->bFocus = true; })));
 	Up(TEXT("Focus"), [this] { Weapon->bFocus = false; });

@@ -34,6 +34,10 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
 	virtual void PawnClientRestart() override;
+	/** Somebody else watching this soldier sees them from outside. */
+	virtual void CalcCamera(float DeltaTime, struct FMinimalViewInfo& OutResult) override;
+	/** A body that is down or being moved does not turn with its player's view. */
+	virtual void FaceRotation(FRotator NewControlRotation, float DeltaTime) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UFlatlineMovement* GetFlatlineMovement() const { return CastChecked<UFlatlineMovement>(GetCharacterMovement()); }
@@ -73,6 +77,10 @@ public:
 
 	UFUNCTION(Client, Reliable) void ClientStruck();
 	UFUNCTION(Server, Reliable) void ServerSetLean(int8 NewLean);
+	/** While unconscious: watch the next conscious soldier, or go back to your own dark. */
+	UFUNCTION(Server, Reliable) void ServerWatchNext();
+	/** On the player's own machine: who they watch while unconscious, or null. */
+	const AFlatlineCharacter* GetWatched() const;
 	UFUNCTION(Server, Reliable) void ServerResetRange();
 	/** Development only: injure this soldier for tests and practice. */
 	UFUNCTION(Server, Reliable) void ServerHurt(AFlatlineCharacter* Target, uint8 Region, float Damage, uint8 Flags);

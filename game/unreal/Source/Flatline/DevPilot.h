@@ -43,6 +43,7 @@ private:
 	int32 Stock = 0;
 	TWeakObjectPtr<class AFlatlineCharacter> Partner; // stays the same body when its player leaves it
 	FVector Mark = FVector::ZeroVector;
+	double MarkYaw = 0;
 	void Tour(class AFlatlineCharacter& Me, APlayerController& Player);
 	int32 TourStep = 0;
 	double StepStart = 0;

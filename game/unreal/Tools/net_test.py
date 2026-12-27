@@ -69,12 +69,17 @@ def main():
             print(f"saved move overflows: {overflow}")
             if a.medic:
                 print(f"tables reloaded on: {reloaded}")
+            if a.medic:
+                views = re.findall(r"VIEW conscious=(\d) watching=(\S+)", log("patient"))
+                watched = any(c == "0" and name != "None" for c, name in views)
+                own = all(name == "None" for c, name in views[-3:]) and views[-1][0] == "1"
+                print(f"watched others while unconscious: {watched}  own view back after revival: {own}")
             if a.surgery:
                 states = re.findall(r"BRAIN place=(\d) cooled=(\d) .*own=(\d)", log("patient"))
                 followed = {"1", "3"} <= {place for place, _, _ in states} and "0" in {own for _, _, own in states}
                 returned = log("patient").rfind("PILOT still") > log("patient").rfind("BRAIN place")
                 print(f"player followed their brain and could watch others: {followed}  back in a body: {returned}")
-            ok = (not a.surgery or (followed and returned)) and "failures=0" in log("medic") and apart < 15 and stale < 5 and overflow == 0 and (a.surgery or len(reloaded) == 3)
+            ok = (not a.medic or (watched and own)) and (not a.surgery or (followed and returned)) and "failures=0" in log("medic") and apart < 15 and stale < 5 and overflow == 0 and (a.surgery or len(reloaded) == 3)
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         start("shooter", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=shoot")

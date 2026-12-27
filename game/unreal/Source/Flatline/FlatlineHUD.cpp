@@ -824,7 +824,11 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 
 	if (!Medical->IsConscious())
 	{
-		DrawText(Medical->GetVitals().bSedated ? TEXT("You are under anaesthetic.") : TEXT("You are unconscious."), Pale, Canvas->SizeX * 0.5f - 90 * S, Canvas->SizeY * 0.5f, Font, S);
+		const AFlatlineCharacter* Watched = Me->GetWatched();
+		const FString Who = Watched && Watched->GetPlayerState() ? Watched->GetPlayerState()->GetPlayerName() : FString(TEXT("a soldier"));
+		Panel(390, 606, 500, 78, FLinearColor(0.012f, 0.02f, 0.025f, 0.85f));
+		Text(410, 618, Medical->GetVitals().bSedated ? TEXT("You are under anaesthetic") : TEXT("You are unconscious"), Pale, 1.1f);
+		Text(410, 650, Watched ? FString::Printf(TEXT("Watching %s   -   click for the next"), *Who) : FString(TEXT("Click to watch someone else")), Pale * 0.8f, 0.9f);
 	}
 	else
 	{

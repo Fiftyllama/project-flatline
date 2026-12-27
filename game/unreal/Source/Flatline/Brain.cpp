@@ -165,20 +165,23 @@ void ABrainView::Tick(float DeltaSeconds)
 	SetActorLocation(GetFocus()); // on the server too: it decides what this player is sent
 }
 
-void ABrainView::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+void ABrainView::Orbit(const UWorld& World, const AActor* Subject, const FVector& Focus, const FRotator& View, FMinimalViewInfo& Out)
 {
-	const FVector Focus = GetFocus();
-	const FRotator View = GetControlRotation();
 	FVector From = Focus - View.Vector() * 260;
 	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineBrainView), false, Watching);
-	if (GetWorld()->SweepSingleByChannel(Hit, Focus, From, FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(12), Params))
+	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineSpectate), false, Subject);
+	if (World.SweepSingleByChannel(Hit, Focus, From, FQuat::Identity, ECC_Camera, FCollisionShape::MakeSphere(12), Params))
 	{
 		From = Hit.Location;
 	}
-	OutResult.Location = From;
-	OutResult.Rotation = View;
-	OutResult.FOV = 90;
+	Out.Location = From;
+	Out.Rotation = View;
+	Out.FOV = 90;
+}
+
+void ABrainView::CalcCamera(float DeltaTime, FMinimalViewInfo& OutResult)
+{
+	Orbit(*GetWorld(), Watching, GetFocus(), GetControlRotation(), OutResult);
 }
 
 void ABrainView::LookX(float Value)

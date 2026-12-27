@@ -99,6 +99,15 @@ void UDevPilot::Tick(float DeltaTime)
 	}
 	if (Mode == TEXT("idle"))
 	{
+		if (!Me->GetMedical()->IsConscious())
+		{
+			Player->SetControlRotation(FRotator(-15, Now * 60, 0)); // looks around
+			if (Now > NextShot)
+			{
+				NextShot = Now + 2;
+				Me->ServerWatchNext();
+			}
+		}
 		// Puts up with being moved for a while, then acts.
 		HeldSince = Me->GetHaul()->GetBearer() && Me->GetMedical()->IsConscious() ? (HeldSince > 0 ? HeldSince : Now) : 0;
 		if (HeldSince > 0 && Now > HeldSince + 2)
@@ -140,6 +149,7 @@ void UDevPilot::Tick(float DeltaTime)
 	{
 		NextReport = Now + 1;
 		const FOwnVitals& V = Me->GetMedical()->GetVitals();
+		UE_LOG(LogFlatline, Log, TEXT("VIEW conscious=%d watching=%s"), Me->GetMedical()->IsConscious(), *GetNameSafe(Me->GetWatched()));
 		UE_LOG(LogFlatline, Log, TEXT("PILOT %s pos=%s speed=%.0f blood=%d oxy=%d bleed=%d conscious=%d ping=%.0f other_bleeding=%d other_conscious=%d other_blood_known=%d other_pos=%s"),
 			*Mode, *Me->GetActorLocation().ToCompactString(), Me->GetVelocity().Size2D(), V.BloodMl, V.Oxygen, V.BleedMlMin, Me->GetMedical()->IsConscious(),
 			Me->GetPlayerState()->GetPingInMilliseconds(), Other ? Other->GetMedical()->GetVisible().Bleeding : -1,
@@ -203,6 +213,7 @@ void UDevPilot::Medic(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 		{ 1.2, [&] { Me.GetHaul()->ServerHaul(&Patient, EHaul::Carry); }, nullptr, [&] { Check(TEXT("a conscious soldier can be carried"), Patient.GetMedical()->IsConscious() && Me.GetHaul()->GetLoad() == &Patient); } },
 		{ 2.5, nullptr, nullptr, [&] { Check(TEXT("and gets free by acting"), !Me.GetHaul()->IsHauling() && !Patient.GetHaul()->GetBearer() && Patient.GetPose().Feet.Z < 10); } },
 		{ 1, [&] { Me.ServerHurt(&Patient, Chest, 0, EHurt::Arrest); }, nullptr, nullptr },
+		{ 5, [&] { MarkYaw = Patient.GetActorRotation().Yaw; }, nullptr, [&] { Check(TEXT("looking around does not turn the body"), !Patient.GetMedical()->IsConscious() && FMath::Abs(FRotator::NormalizeAxis(Patient.GetActorRotation().Yaw - MarkYaw)) < 1); } },
 		// Away from the operating theatre behind the start: letting go beside the table lays the patient on it.
 		{ 1, [&] { Me.GetHaul()->ServerHaul(&Patient, EHaul::Drag); Mark = Patient.GetActorLocation(); }, nullptr, [&] { Check(TEXT("dragging"), Me.GetHaul()->GetLoad() == &Patient); } },
 		{ 2.5, nullptr, [&] { Walk(1, 0); }, [&] { const double Speed = Me.GetVelocity().Size2D(); Check(TEXT("drag speed is 52% of a walk"), FMath::IsNearlyEqual(Speed, 229, 8));
@@ -405,6 +416,7 @@ void UDevPilot::Tour(AFlatlineCharacter& Me, APlayerController& Player)
 		{ TEXT("own_brain_out"), 1, [&] { Stock = 0; Me.ServerHurt(&Me, 0, 0, EHurt::Extract); }, nullptr },
 		{ TEXT("bleeding_out"), 20, [&] { for (int32 i = 0; i < 12; ++i) Hurt(ERegion::Chest, 200); }, nullptr },
 		{ TEXT("unconscious"), 14, nullptr, nullptr },
+		{ TEXT("unconscious_watching"), 2, [&] { Player.SetControlRotation(FRotator(-15, 200, 0)); Me.ServerWatchNext(); }, nullptr },
 	};
 	if (TourStep >= UE_ARRAY_COUNT(Steps))
 	{

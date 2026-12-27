@@ -32,6 +32,9 @@ public:
 	/** Server only: this player wakes up in that body. */
 	void Enter(AFlatlineCharacter& Body);
 
+	/** The spectator camera: circles the focus with the viewer's own look direction. Also used while unconscious. */
+	static void Orbit(const UWorld& World, const AActor* Subject, const FVector& Focus, const FRotator& View, FMinimalViewInfo& Out);
+
 	EBrainPlace GetPlace() const { return Place; }
 	bool IsCooled() const { return bCooled; }
 	float GetDamage() const { return Damage; }
