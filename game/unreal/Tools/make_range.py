@@ -79,6 +79,7 @@ box("Theatre_Back", -1700, 0, 0, 20, 1000, 280)
 box("Theatre_L", -1450, -500, 0, 500, 20, 280)
 box("Theatre_R", -1450, 500, 0, 500, 20, 280)
 marker("OperatingTable", -1350, 0, ["OperatingTable"], 0, 90)
+marker("BrainStorage", -1500, -420, ["BrainStorage"], 0, 90)
 marker("SupplyCabinet", -1500, 420, ["SupplyCabinet"], 0, 90)
 
 sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 900), unreal.Rotator(0, -48, -35))

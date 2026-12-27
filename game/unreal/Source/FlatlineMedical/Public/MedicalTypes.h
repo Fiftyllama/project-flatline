@@ -93,7 +93,8 @@ namespace Flatline::Medical
 		double LimbSeversAt = 0;              // damage of one blast
 		double StumpDamage = 0;
 		double StumpFlowMlMin = 0;
-		double OrganDecayPerMin = 0;          // damage to an organ outside a body and not kept cold
+		double OrganDecayPerMin = 0;
+		double BrainRepairPerMin = 0;         // in brain storage          // damage to an organ outside a body and not kept cold
 		double BrainDamagedDemandMultiplier = 0;
 		double LungDamagedOutput = 0;
 		double HeartDamagedOxyPerMin = 0;

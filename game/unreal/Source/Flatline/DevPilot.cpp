@@ -1,5 +1,6 @@
 #include "DevPilot.h"
 
+#include "Brain.h"
 #include "CareComponent.h"
 #include "EngineUtils.h"
 #include "Flatline.h"
@@ -39,6 +40,29 @@ void UDevPilot::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 	const UWorld* World = GetWorld();
 	APlayerController* Player = World->GetFirstPlayerController();
+	if (ABrainView* Brain = Player ? Cast<ABrainView>(Player->GetPawn()) : nullptr)
+	{
+		if (World->GetTimeSeconds() > NextReport)
+		{
+			NextReport = World->GetTimeSeconds() + 1;
+			UE_LOG(LogFlatline, Log, TEXT("BRAIN place=%d cooled=%d damage=%.2f watching=%s own=%d"), static_cast<int32>(Brain->GetPlace()), Brain->IsCooled(), Brain->GetDamage(), *GetNameSafe(Brain->GetWatching()), Brain->IsWatchingBrain());
+			if (PilotMode() == TEXT("tour"))
+			{
+				++Stock;
+				if (Stock == 3 || Stock == 6)
+				{
+					FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tour") / (Stock == 3 ? TEXT("90_brain_view.png") : TEXT("91_brain_watching.png")), true, false);
+				}
+				if (Stock == 4) Brain->ServerNext();
+				if (Stock == 8) Brain->ServerNewBody();
+			}
+			else if (++Stock % 5 == 0)
+			{
+				Brain->ServerNext();
+			}
+		}
+		return;
+	}
 	AFlatlineCharacter* Me = Player ? Cast<AFlatlineCharacter>(Player->GetPawn()) : nullptr;
 	if (!Me || !Me->GetPlayerState())
 	{
@@ -59,6 +83,11 @@ void UDevPilot::Tick(float DeltaTime)
 			Other = *It;
 		}
 	}
+	if (Other)
+	{
+		Partner = Other;
+	}
+	Other = Partner.Get();
 
 	if (Mode == TEXT("surgeon") && Other)
 	{
@@ -279,6 +308,21 @@ void UDevPilot::Surgeon(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 		{ 6, nullptr, nullptr, [&] { const FOrganPart* Part = Pack.FindPart(TEXT("leg_l")); Check(TEXT("a limb does not decay"), Part && Part->Damage == 0); } },
 		{ 1, [&] { Do(EAction::AttachLimb, LegR); }, nullptr, [&] { Check(TEXT("no attaching where a leg already is"), !Care.IsBusy() && Exam.Missing == 1 << LegL); } },
 		{ 16, [&] { Do(EAction::AttachLimb, LegL); }, nullptr, [&] { Check(TEXT("leg attached"), Exam.Missing == 0 && Pack.CountUsable(TEXT("leg_l")) == 0); } },
+		{ 2.3, [&] { Do(EAction::Medicate, 0, TEXT("somnalin")); }, nullptr, nullptr },
+		{ 8.8, [&] { Do(EAction::Open, Head); }, nullptr, nullptr },
+		{ 8, [&] { Do(EAction::RemoveOrgan, Brain); }, nullptr, [&] { Check(TEXT("brain out, and its player with it"), Exam.OrgansMissing == 1 << Brain && Pack.Count(TEXT("brain")) == 1 && Slot(TEXT("brain")) == INDEX_NONE && !Patient.GetPlayerState()); } },
+		{ 6, nullptr, nullptr, [&] { Check(TEXT("a cooled brain stays fresh"), Spoiled(TEXT("brain")) == 0); } },
+		{ 10, [&] { Pack.ServerCooler(Slot(TEXT("cooler"))); }, nullptr, [&] { Check(TEXT("a loose brain decays"), Spoiled(TEXT("brain")) > 0.8 && Spoiled(TEXT("brain")) < 3); } },
+		{ 1.5, [&] { Care.ServerExamine(nullptr); }, [&] { GoTo(FVector(-1250, -330, 0), 25); }, nullptr },
+		{ 1.5, nullptr, [&] { GoTo(FVector(-1420, -330, 0), 25); }, [&] { Check(TEXT("at brain storage"), Pack.FindStorage() != nullptr); } },
+		{ 1.5, [&] { Pack.ServerStoreBrains(); }, nullptr, [&] { Check(TEXT("brain stored, with its owner's name"), Pack.Count(TEXT("brain")) == 0 && Pack.FindStorage()->Brains.Num() == 1 && !Pack.FindStorage()->Brains[0].Whose.IsEmpty() && Pack.FindStorage()->Brains[0].Damage > 0); } },
+		{ 16, nullptr, nullptr, [&] { Check(TEXT("storage repairs it"), Pack.FindStorage()->Brains.Num() == 1 && Pack.FindStorage()->Brains[0].Damage == 0); } },
+		{ 1.5, [&] { Pack.ServerTakeBrain(0); }, nullptr, [&] { Check(TEXT("taken back out"), Pack.Count(TEXT("brain")) == 1 && Pack.FindStorage()->Brains.IsEmpty()); } },
+		{ 1.5, nullptr, [&] { GoTo(FVector(-1250, -330, 0), 25); }, nullptr },
+		{ 2, nullptr, [&] { GoTo(Bedside, 25); }, [&] { Care.ServerExamine(&Patient); } },
+		{ 10, [&] { Do(EAction::ReplaceOrgan, Brain, TEXT("brain")); }, nullptr, [&] { Check(TEXT("brain in, and its player back"), Exam.OrgansMissing == 0 && Pack.Count(TEXT("brain")) == 0 && Patient.GetPlayerState()); } },
+		{ 8.8, [&] { Do(EAction::Close, Head); }, nullptr, nullptr },
+		{ 5.8, [&] { Do(EAction::Defib); }, nullptr, [&] { Check(TEXT("alive again after the transfer"), Exam.Pulse == 1); } },
 		{ 1.5, [&] { Care.ServerExamine(nullptr); }, [&] { GoTo(FVector(-1250, 330, 0), 25); }, nullptr },
 		{ 1.5, nullptr, [&] { GoTo(FVector(-1420, 330, 0), 25); }, [&] { Check(TEXT("at the supply cabinet"), Pack.IsAtCabinet()); } },
 		{ 1.5, [&] { Stock = Pack.Count(TEXT("nanopaste")); Pack.ServerTakeSupply(TEXT("nanopaste")); }, nullptr, [&] { Check(TEXT("took supplies"), Pack.Count(TEXT("nanopaste")) > Stock); } },
@@ -348,10 +392,17 @@ void UDevPilot::Tour(AFlatlineCharacter& Me, APlayerController& Player)
 		{ TEXT("organ_removed"), 7, [&] { Me.GetCare()->ServerStart(Dummy, 16, 3, NAME_None); }, nullptr },
 		{ TEXT("limb_on_floor"), 1, [&] { Menu->Close(); }, [&] { LookAt(FVector(-1275, -85, 0)); } },
 		{ TEXT("limb_lost_view"), 1, [&] { Menu->Close(); }, [&] { LookAt(FVector(-1350, 0, 90)); } },
+		{ TEXT("brain_out"), 1, [&] { Me.ServerHurt(Dummy, 0, 0, EHurt::Extract); }, [&] { LookAt(FVector(-1350, 0, 90)); } },
+		{ TEXT("brain_carried"), 15, [&] { for (AItemPickup* Pickup : Me.GetPack()->GetReachablePickups()) { if (Pickup->Stack.Item == TEXT("brain")) Me.GetPack()->ServerPickUp(Pickup); } const int32 Cooler = Me.GetPack()->GetItems().IndexOfByPredicate([](const FPackItem& Item) { return Item.Item == TEXT("cooler"); }); Me.GetPack()->ServerCooler(Cooler); }, [&] { const FVector To(-1250, -330, 0); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
+		{ TEXT("storage_view"), 1.5, nullptr, [&] { const FVector To(-1400, -330, 0); LookAt(FVector(-1500, -420, 80)); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
+		{ TEXT("storage"), 1, [&] { Me.GetPack()->ServerStoreBrains(); Menu->OpenPack(); }, nullptr },
+		{ TEXT("from_storage"), 1.5, [&] { Menu->Close(); }, [&] { const FVector To(-1230, -330, 0); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
+		{ TEXT("past_table"), 1.8, nullptr, [&] { const FVector To(-1230, 330, 0); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
 		{ TEXT("to_cabinet"), 2.5, [&] { Menu->Close(); }, [&] { const FVector To(-1400, 330, 0); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
 		{ TEXT("cabinet"), 1, [&] { Menu->OpenPack(); }, nullptr },
 		{ TEXT("reset_3"), 1, [&] { Menu->Close(); }, nullptr },
 		{ TEXT("reset_4"), 1, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Carry); Me.ServerResetRange(); }, nullptr },
+		{ TEXT("own_brain_out"), 1, [&] { Stock = 0; Me.ServerHurt(&Me, 0, 0, EHurt::Extract); }, nullptr },
 		{ TEXT("bleeding_out"), 20, [&] { for (int32 i = 0; i < 12; ++i) Hurt(ERegion::Chest, 200); }, nullptr },
 		{ TEXT("unconscious"), 14, nullptr, nullptr },
 	};

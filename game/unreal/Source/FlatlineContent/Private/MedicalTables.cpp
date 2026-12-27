@@ -431,7 +431,8 @@ namespace Flatline::Content
 				if (Row.Object && Row.Object->TryGetStringField(TEXT("organ"), Organ))
 				{
 					using Medical::EOrgan;
-					if (Organ == TEXT("heart")) Spec.Organs = { EOrgan::Heart };
+					if (Organ == TEXT("brain")) Spec.Organs = { EOrgan::Brain };
+					else if (Organ == TEXT("heart")) Spec.Organs = { EOrgan::Heart };
 					else if (Organ == TEXT("lung")) Spec.Organs = { EOrgan::LungL, EOrgan::LungR };
 					else if (Organ == TEXT("liver")) Spec.Organs = { EOrgan::Liver };
 					else if (Organ == TEXT("eyes")) Spec.Organs = { EOrgan::Eyes };
@@ -563,6 +564,7 @@ namespace Flatline::Content
 		const FTable Anatomical = LoadTable(Dir, TEXT("organs"), OutErrors);
 		C.BoneBreaksAt = Anatomical.Child(TEXT("bone")).Positive(TEXT("breaks_at"));
 		C.OrganDecayPerMin = Anatomical.Child(TEXT("decay")).Number(TEXT("points_per_min"));
+		C.BrainRepairPerMin = Anatomical.Child(TEXT("brain_storage")).Positive(TEXT("repair_points_per_min"));
 		const FTable Limbs = Anatomical.Child(TEXT("limb"));
 		C.LimbSeversAt = Limbs.Positive(TEXT("severs_at"));
 		C.StumpDamage = Limbs.Number(TEXT("stump_damage"));

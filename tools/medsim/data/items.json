@@ -15,6 +15,7 @@
     "somnalin":    {"name": "Somnalin",       "size": [1, 1], "stack": 4, "drug": "somnalin", "dose": 10},
     "dyloven":     {"name": "Dyloven",        "size": [1, 1], "stack": 4, "drug": "dyloven",  "dose": 10},
     "cooler":      {"name": "Organ cooler",   "size": [2, 2], "stack": 1, "cools": 4},
+    "brain":       {"name": "Brain",          "size": [1, 1], "stack": 1, "organ": "brain"},
     "heart":       {"name": "Heart",          "size": [1, 1], "stack": 1, "organ": "heart"},
     "lung":        {"name": "Lung",           "size": [1, 1], "stack": 1, "organ": "lung"},
     "liver":       {"name": "Liver",          "size": [1, 1], "stack": 1, "organ": "liver"},

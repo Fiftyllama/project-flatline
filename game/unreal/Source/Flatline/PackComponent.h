@@ -18,6 +18,9 @@ struct FOrganPart
 	UPROPERTY() float Burn = 0;
 	UPROPERTY() float Bone = 0;
 	UPROPERTY() bool bBroken = false;
+	// Brains only: whose it is, and that player while they are out of a body (server; null for a training casualty)
+	UPROPERTY() FString Whose;
+	UPROPERTY() TObjectPtr<class ABrainView> Mind;
 
 	static FOrganPart FromLimb(FName Item, const Flatline::Medical::FLimbState& Limb);
 	Flatline::Medical::FLimbState ToLimb() const { return { Damage, Burn, Bone, bBroken }; }
@@ -89,6 +92,7 @@ class FLATLINE_API UPackComponent : public UActorComponent
 public:
 	UPackComponent();
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
@@ -101,10 +105,14 @@ public:
 	int32 GetTier() const;
 	TArray<AItemPickup*> GetReachablePickups() const;
 	bool IsAtCabinet() const;
+	/** Brain storage in reach, or null. */
+	class ABrainStorage* FindStorage() const;
 
 	/** Server only. */
 	bool Take(FName Item) { return FPackGrid::Take(Items, Item); }
 	void Restock();
+	/** A player's brain is never deleted with the pack around it. */
+	void DropMinds();
 	/** Cooler, then pack, then the ground. */
 	void ReceiveOrgan(const FOrganPart& Part);
 	/** From the pack, else from the ground in reach. */
@@ -122,6 +130,9 @@ public:
 	UFUNCTION(Server, Reliable) void ServerCooler(uint8 Index);
 	/** One stack from a supply cabinet in reach. */
 	UFUNCTION(Server, Reliable) void ServerTakeSupply(FName Item);
+	/** Every brain carried goes into the storage in reach. */
+	UFUNCTION(Server, Reliable) void ServerStoreBrains();
+	UFUNCTION(Server, Reliable) void ServerTakeBrain(uint8 Index);
 	/** Training range only: change role and get that role's kit. */
 	UFUNCTION(Server, Reliable) void ServerChooseRole(uint8 NewRole);
 

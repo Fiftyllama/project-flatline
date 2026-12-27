@@ -1,5 +1,6 @@
 // Grid pack rules, and every role's kit against the pack it has to fit in.
 
+#include "Brain.h"
 #include "MedicalTables.h"
 #include "Misc/AutomationTest.h"
 #include "PackComponent.h"
@@ -32,6 +33,22 @@ bool FFlatlinePackTest::RunTest(const FString& Parameters)
 	TestEqual(TEXT("a full pack returns the rest"), FPackGrid::Add(Items, Dressing, Capacity + 3), 3);
 	TestTrue(TEXT("taking one leaves room for exactly one"), FPackGrid::Take(Items, Dressing) && FPackGrid::Add(Items, Dressing, 2) == 1);
 	TestFalse(TEXT("an absent item cannot be taken"), FPackGrid::Take(Items, TEXT("splint")));
+
+	FOrganPart Brain;
+	Brain.Item = TEXT("brain");
+	Brain.Damage = 100;
+	TestFalse(TEXT("storage keeps a ruined brain"), ABrainStorage::IsReady(Brain));
+	ABrainStorage::Repair(Brain, 60);
+	TestEqual(TEXT("repaired at the table's rate"), static_cast<double>(Brain.Damage), 100 - Tables.Config.BrainRepairPerMin, 0.01);
+	ABrainStorage::Repair(Brain, 60 * 100 / Tables.Config.BrainRepairPerMin);
+	TestTrue(TEXT("whole again in the end, never better"), ABrainStorage::IsReady(Brain) && Brain.Damage == 0);
+	TArray<FPackItem> Loose, Cooled;
+	FPackGrid::StoreOrgan(Loose, Brain);
+	FPackGrid::Add(Cooled, TEXT("cooler"), 1);
+	FPackGrid::StoreOrgan(Cooled, Brain);
+	Loose[0].Decay(60);
+	Cooled[0].Decay(60);
+	TestTrue(TEXT("a loose brain decays, a cooled one does not"), Loose[0].Parts[0].Damage > 0 && Cooled[0].Parts[0].Damage == 0);
 
 	TArray<FPackItem> Splints;
 	FPackGrid::Add(Splints, TEXT("splint"), 1);

@@ -43,6 +43,7 @@ private:
 	void DrawMedical(AFlatlineCharacter& Me);
 	void DrawPack(AFlatlineCharacter& Me);
 	void DrawTabs();
+	void DrawBrain(const class ABrainView& Me);
 
 	/** Coordinates in a centred 1280 x 720 space. Returns true when pressed this frame. */
 	bool Button(float X, float Y, float Width, float Height, const FString& Label, bool bEnabled = true, FLinearColor Fill = FLinearColor(0.045f, 0.075f, 0.09f), float TextScale = 1);

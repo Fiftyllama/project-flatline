@@ -1,5 +1,6 @@
 #include "FlatlineHUD.h"
 
+#include "Brain.h"
 #include "CareComponent.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
@@ -197,11 +198,19 @@ void AFlatlineHUD::DrawHUD()
 {
 	Super::DrawHUD();
 	AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn());
+	Unit = FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 720.f);
+	if (const ABrainView* Brain = Cast<ABrainView>(GetOwningPawn()))
+	{
+		if (Page != EPage::None)
+		{
+			OpenPage(EPage::None);
+		}
+		DrawBrain(*Brain);
+	}
 	if (!Me)
 	{
 		return;
 	}
-	Unit = FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 720.f);
 	DrawPain(*Me);
 	DrawOverlay(*Me);
 	if (Page == EPage::None)
@@ -258,6 +267,35 @@ namespace
 		const int32 Percent = FMath::CeilToInt(100 * Part.Damage / Tables.Config.Organs[static_cast<int32>(Tables.Items.FindChecked(Part.Item).Organs[0])].DestroyedAt);
 		return Percent <= 0 ? FString(TEXT("fresh")) : Percent >= 100 ? FString(TEXT("ruined")) : FString::Printf(TEXT("%d%% damaged"), Percent);
 	}
+}
+
+void AFlatlineHUD::DrawBrain(const ABrainView& Me)
+{
+	const FOrganRules& Rules = Content::GetMedicalTables()->Config.Organs[static_cast<int32>(EOrgan::Brain)];
+	const int32 Percent = FMath::Min(100, FMath::CeilToInt(100 * Me.GetDamage() / Rules.DestroyedAt));
+	const FString Condition = Percent <= 0 ? FString(TEXT("Undamaged")) : Percent >= 100 ? FString(TEXT("Ruined")) : FString::Printf(TEXT("%d%% damaged"), Percent);
+	const TCHAR* Where = TEXT("Your brain is lost");
+	const TCHAR* Trend = TEXT("");
+	switch (Me.GetPlace())
+	{
+	case EBrainPlace::Carried: Where = Me.IsCooled() ? TEXT("Someone is carrying you in an organ cooler") : TEXT("Someone is carrying you"); break;
+	case EBrainPlace::Ground: Where = TEXT("You are lying on the ground"); break;
+	case EBrainPlace::Storage: Where = TEXT("You are in brain storage"); break;
+	default: break;
+	}
+	if (Me.GetPlace() == EBrainPlace::Storage)
+	{
+		Trend = Percent > 0 ? TEXT(" - being repaired") : TEXT(" - ready for a body");
+	}
+	else if (Me.GetPlace() != EBrainPlace::Lost)
+	{
+		Trend = Me.IsCooled() ? TEXT(" - kept fresh") : TEXT(" - decaying");
+	}
+	Panel(390, 580, 500, 104, FLinearColor(0.012f, 0.02f, 0.025f, 0.85f));
+	Text(410, 592, Where, Pale, 1.1f);
+	Text(410, 622, Condition + Trend, Percent >= 100 ? Amber : Teal);
+	const AFlatlineCharacter* Soldier = Me.IsWatchingBrain() ? nullptr : Cast<AFlatlineCharacter>(Me.GetWatching());
+	Text(410, 652, (Soldier ? FString::Printf(TEXT("Watching %s"), Soldier->GetPlayerState() ? *Soldier->GetPlayerState()->GetPlayerName() : TEXT("a soldier")) : FString(TEXT("Watching your brain"))) + TEXT("     Click  watch someone else"), Pale * 0.8f, 0.9f);
 }
 
 void AFlatlineHUD::DrawPain(const AFlatlineCharacter& Me)
@@ -414,7 +452,7 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 				if (!bMissing)
 				{
 					if (Damage) Offer(740, At, 170, EAction::RepairOrgan, Organ, TEXT("Repair"));
-					if (Organ != static_cast<int32>(EOrgan::Brain)) Offer(920, At, 190, EAction::RemoveOrgan, Organ, TEXT("Take out"));
+					Offer(920, At, 190, EAction::RemoveOrgan, Organ, TEXT("Take out"));
 					return;
 				}
 				for (const auto& Item : Tables.Items)
@@ -422,7 +460,7 @@ void AFlatlineHUD::DrawMedical(AFlatlineCharacter& Me)
 					if (Item.Value.Organs.Contains(static_cast<EOrgan>(Organ)))
 					{
 						const FOrganPart* Part = FPackGrid::Freshest(Me.GetPack()->GetItems(), Item.Key);
-						Offer(740, At, 370, EAction::ReplaceOrgan, Organ, Part ? FString::Printf(TEXT("Put in %s (%s)"), *Item.Value.Name.ToLower(), *PartStatus(*Part)) : FString::Printf(TEXT("Put in %s"), *Item.Value.Name.ToLower()), Item.Key);
+						Offer(740, At, 370, EAction::ReplaceOrgan, Organ, Part ? FString::Printf(TEXT("Put in %s (%s)"), Part->Whose.IsEmpty() ? *Item.Value.Name.ToLower() : *(Part->Whose.Left(16) + TEXT("'s brain")), *PartStatus(*Part)) : FString::Printf(TEXT("Put in %s"), *Item.Value.Name.ToLower()), Item.Key);
 					}
 				}
 			});
@@ -719,7 +757,7 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	float Y = 150;
 	const TArray<AItemPickup*> Ground = Pack.GetReachablePickups();
 	const bool bCabinet = Pack.IsAtCabinet();
-	for (int32 i = 0; i < FMath::Min(Ground.Num(), bCabinet ? 3 : 7); ++i, Y += 38)
+	for (int32 i = 0; i < FMath::Min(Ground.Num(), bCabinet || Pack.FindStorage() ? 3 : 7); ++i, Y += 38)
 	{
 		if (Button(700, Y, 330, 32, FString::Printf(TEXT("Take  %s  x%d"), *ItemSpec(Ground[i]->Stack.Item).Name, Ground[i]->Stack.Count)))
 		{
@@ -730,12 +768,33 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	{
 		Text(700, Y + 6, TEXT("Nothing in reach"), Pale * 0.7f, 0.9f);
 	}
+	if (const ABrainStorage* Storage = Pack.FindStorage())
+	{
+		Text(700, 272, TEXT("Brain storage"), Teal);
+		if (Button(700, 298, 330, 32, TEXT("Store the brains you carry"), Pack.Count(TEXT("brain")) > 0))
+		{
+			Pack.ServerStoreBrains();
+		}
+		for (int32 i = 0; i < FMath::Min(Storage->Brains.Num(), 6); ++i)
+		{
+			const FOrganPart& Brain = Storage->Brains[i];
+			const bool bReady = ABrainStorage::IsReady(Brain);
+			if (Button(700, 340 + i * 38, 430, 32, FString::Printf(TEXT("%s  %s (%s)"), bReady ? TEXT("Take") : TEXT("Repairing"), Brain.Whose.IsEmpty() ? TEXT("unknown") : *Brain.Whose.Left(16), *PartStatus(Brain)), bReady))
+			{
+				Pack.ServerTakeBrain(i);
+			}
+		}
+	}
 	if (bCabinet)
 	{
 		Text(700, 272, TEXT("Supply cabinet (free on the range)"), Teal);
 		int32 i = 0;
 		for (const auto& Item : Tables.Items)
 		{
+			if (Item.Key == TEXT("brain"))
+			{
+				continue;
+			}
 			if (Button(700 + (i % 3) * 149, 298 + (i / 3) * 30, 144, 26, Item.Value.Stack > 1 ? FString::Printf(TEXT("%s x%d"), *Item.Value.Name, Item.Value.Stack) : Item.Value.Name, true, FLinearColor(0.045f, 0.075f, 0.09f), 0.75f))
 			{
 				Pack.ServerTakeSupply(Item.Key);
@@ -794,7 +853,7 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 			}
 		}
 		const FString Hint = Me->GetHaul()->IsHauling() ? (Me->GetHaul()->FindFreeTable() ? TEXT("G  lay on the table") : TEXT("G  let go")) : Me->GetHaul()->GetTable() ? TEXT("On the operating table - act to get up") : Me->GetHaul()->GetBearer() ? (Me->GetMedical()->IsConscious() ? TEXT("You are being moved - act to get free") : TEXT("")) : !IsMenuOpen() && Me->GetCare()->FindPatient()
-			? TEXT("M  examine     G  drag     H  carry") : !IsMenuOpen() && Me->GetPack()->IsAtCabinet() ? TEXT("I  take supplies") : !IsMenuOpen() && Me->GetHaul()->FindFreeTable() ? TEXT("G  lie down on the table") : TEXT("");
+			? TEXT("M  examine     G  drag     H  carry") : !IsMenuOpen() && Me->GetPack()->IsAtCabinet() ? TEXT("I  take supplies") : !IsMenuOpen() && Me->GetPack()->FindStorage() ? TEXT("I  brain storage") : !IsMenuOpen() && Me->GetHaul()->FindFreeTable() ? TEXT("G  lie down on the table") : TEXT("");
 		DrawText(Hint, Pale, Canvas->SizeX * 0.5f - 90 * S, Canvas->SizeY * 0.72f, Font, S);
 		if (Me->GetFlatlineMovement()->IsStandBlocked())
 		{

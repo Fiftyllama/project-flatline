@@ -1,5 +1,6 @@
 #include "FlatlineCharacter.h"
 
+#include "Brain.h"
 #include "Camera/CameraComponent.h"
 #include "CareComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -442,6 +443,16 @@ void AFlatlineCharacter::ServerHurt_Implementation(AFlatlineCharacter* Target, u
 		{
 			Target->Medical->Treat([&](FPatient& Body) { Body.DamageOrgan(Flags & EHurt::Lung ? EOrgan::LungL : EOrgan::Brain, 100); });
 		}
+		if (Flags & EHurt::Extract)
+		{
+			FOrganState Brain;
+			bool bOut = false;
+			Target->Medical->Treat([&](FPatient& Body) { Body.Open(ERegion::Head); bOut = Body.RemoveOrgan(EOrgan::Brain, Brain); Body.Close(ERegion::Head); });
+			if (bOut)
+			{
+				Target->Pack->DropBeside(ABrainView::Extract(*Target, Brain.Damage), true);
+			}
+		}
 		if (Flags & EHurt::Arrest)
 		{
 			Target->Medical->Treat([](FPatient& Body) { Body.Arrest(); });
@@ -464,6 +475,12 @@ void AFlatlineCharacter::LoseLimb()
 		}
 	}
 #endif
+}
+
+void AFlatlineCharacter::LoseBrain()
+{
+	AFlatlineCharacter* InFront = Care->FindPatient();
+	ServerHurt(InFront ? InFront : this, static_cast<uint8>(ERegion::Head), 0, EHurt::Extract);
 }
 
 void AFlatlineCharacter::ServerReloadTables_Implementation()
@@ -573,7 +590,7 @@ void AFlatlineCharacter::BuildInput()
 		{ TEXT("Drag"), EKeys::G, EKeys::Gamepad_RightThumbstick }, { TEXT("Carry"), EKeys::H, EKeys::Invalid }, { TEXT("CloseMenu"), EKeys::BackSpace, EKeys::Invalid },
 		{ TEXT("MenuUp"), EKeys::Up, EKeys::Invalid }, { TEXT("MenuDown"), EKeys::Down, EKeys::Invalid },
 		{ TEXT("MenuLeft"), EKeys::Left, EKeys::Invalid }, { TEXT("MenuRight"), EKeys::Right, EKeys::Invalid }, { TEXT("MenuAccept"), EKeys::Enter, EKeys::Invalid },
-		{ TEXT("ReloadTables"), EKeys::F6, EKeys::Invalid }, { TEXT("LoseLimb"), EKeys::F7, EKeys::Invalid },
+		{ TEXT("ReloadTables"), EKeys::F6, EKeys::Invalid }, { TEXT("LoseLimb"), EKeys::F7, EKeys::Invalid }, { TEXT("LoseBrain"), EKeys::F8, EKeys::Invalid },
 		{ TEXT("ResetRange"), EKeys::F5, EKeys::Gamepad_Special_Left },
 		{ TEXT("Weapon1"), EKeys::One, EKeys::Invalid }, { TEXT("Weapon2"), EKeys::Two, EKeys::Invalid },
 		{ TEXT("Weapon3"), EKeys::Three, EKeys::Invalid }, { TEXT("Weapon4"), EKeys::Four, EKeys::Invalid } };
@@ -636,6 +653,7 @@ void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Down(TEXT("Carry"), Act([this] { Haulage(true); }));
 	Down(TEXT("ReloadTables"), [this] { ServerReloadTables(); });
 	Down(TEXT("LoseLimb"), [this] { LoseLimb(); });
+	Down(TEXT("LoseBrain"), [this] { LoseBrain(); });
 	Down(TEXT("ResetRange"), [this] { ServerResetRange(); });
 	for (int32 i = 0; i < 4; ++i)
 	{

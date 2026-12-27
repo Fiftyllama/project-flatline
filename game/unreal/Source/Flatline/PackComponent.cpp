@@ -1,5 +1,6 @@
 #include "PackComponent.h"
 
+#include "Brain.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -275,6 +276,69 @@ void UPackComponent::BeginPlay()
 	}
 }
 
+void UPackComponent::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Reason == EEndPlayReason::Destroyed && GetOwner()->HasAuthority())
+	{
+		DropMinds(); // the carrier left the game
+	}
+	Super::EndPlay(Reason);
+}
+
+void UPackComponent::DropMinds()
+{
+	for (int32 i = Items.Num() - 1; i >= 0; --i)
+	{
+		for (int32 j = Items[i].Parts.Num() - 1; j >= 0; --j)
+		{
+			if (Items[i].Parts[j].Mind)
+			{
+				DropPart(Items[i].Parts[j]);
+				Items[i].Parts.RemoveAt(j);
+			}
+		}
+		if (SpecOf(Items[i].Item).IsPart() && Items[i].Parts.IsEmpty())
+		{
+			Items.RemoveAt(i);
+		}
+	}
+}
+
+ABrainStorage* UPackComponent::FindStorage() const
+{
+	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	for (TActorIterator<ABrainStorage> It(GetWorld()); It; ++It)
+	{
+		if (FVector::Dist2D(It->GetActorLocation(), Me->GetPose().Feet) < Content::GetMedicalTables()->CareReachCm)
+		{
+			return *It;
+		}
+	}
+	return nullptr;
+}
+
+void UPackComponent::ServerStoreBrains_Implementation()
+{
+	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
+	ABrainStorage* Storage = FindStorage();
+	FOrganPart Brain;
+	while (Storage && CanHandleItems() && TakeOrgan(TEXT("brain"), Brain))
+	{
+		Storage->Brains.Add(Brain);
+	}
+}
+
+void UPackComponent::ServerTakeBrain_Implementation(uint8 Index)
+{
+	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
+	ABrainStorage* Storage = FindStorage();
+	if (Storage && CanHandleItems() && Storage->Brains.IsValidIndex(Index) && ABrainStorage::IsReady(Storage->Brains[Index])
+		&& FPackGrid::StoreOrgan(Items, Storage->Brains[Index]))
+	{
+		Storage->Brains.RemoveAt(Index);
+	}
+}
+
 void UPackComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
@@ -412,6 +476,7 @@ int32 UPackComponent::GetTier() const
 
 void UPackComponent::Restock()
 {
+	DropMinds();
 	Items.Reset();
 	for (const TPair<FName, int32>& Entry : Content::GetMedicalTables()->Roles[Role].Kit)
 	{
@@ -459,7 +524,7 @@ bool UPackComponent::IsAtCabinet() const
 void UPackComponent::ServerTakeSupply_Implementation(FName Item)
 {
 	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
-	if (CanHandleItems() && IsAtCabinet() && Content::GetMedicalTables()->Items.Contains(Item))
+	if (CanHandleItems() && IsAtCabinet() && Content::GetMedicalTables()->Items.Contains(Item) && Item != TEXT("brain")) // no machine or shelf makes brains
 	{
 		if (!SpecOf(Item).IsPart())
 		{

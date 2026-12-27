@@ -1,5 +1,6 @@
 #include "CareComponent.h"
 
+#include "Brain.h"
 #include "EngineUtils.h"
 #include "Flatline.h"
 #include "FlatlineCharacter.h"
@@ -153,10 +154,15 @@ FString UCareComponent::WhyNot(const AFlatlineCharacter* Patient, EAction Action
 		return Arg < NumOrgans && Body.IsOpen(FPatient::RegionOf(static_cast<EOrgan>(Arg))) && !Body.GetOrgan(static_cast<EOrgan>(Arg)).bMissing && Body.GetOrgan(static_cast<EOrgan>(Arg)).Damage > 0 ? FString() : NotNeeded;
 	case EAction::RemoveOrgan:
 		if (!Patient->GetHaul()->GetTable()) return TEXT("Needs an operating table");
-		if (Arg == static_cast<uint8>(EOrgan::Brain)) return TEXT("Brains can't be taken out yet"); // comes with the body machine
+		if (Patient == Me) return TEXT("You can't operate on yourself");
 		return Arg < NumOrgans && Body.IsOpen(FPatient::RegionOf(static_cast<EOrgan>(Arg))) && !Body.GetOrgan(static_cast<EOrgan>(Arg)).bMissing ? FString() : NotNeeded;
 	case EAction::ReplaceOrgan:
 		if (!Patient->GetHaul()->GetTable()) return TEXT("Needs an operating table");
+		if (Arg == static_cast<uint8>(EOrgan::Brain))
+		{
+			const FOrganPart* Brain = Me->GetPack()->FindPart(Item);
+			if (Brain && Brain->Damage >= Content::GetMedicalTables()->Config.Organs[Arg].DestroyedAt) return TEXT("That brain is ruined - put it in brain storage first");
+		}
 		return Arg < NumOrgans && Body.IsOpen(FPatient::RegionOf(static_cast<EOrgan>(Arg))) && Body.GetOrgan(static_cast<EOrgan>(Arg)).bMissing
 			&& Content::GetMedicalTables()->Items.FindChecked(Item).Organs.Contains(static_cast<EOrgan>(Arg)) ? FString() : NotNeeded;
 	case EAction::RemoveLimb:
@@ -284,7 +290,12 @@ void UCareComponent::Apply()
 		case EAction::RemoveOrgan:
 		{
 			FOrganState Removed;
-			if (Body.RemoveOrgan(static_cast<EOrgan>(Done.Arg), Removed))
+			const bool bRemoved = Body.RemoveOrgan(static_cast<EOrgan>(Done.Arg), Removed);
+			if (bRemoved && Done.Arg == static_cast<uint8>(EOrgan::Brain))
+			{
+				Me->GetPack()->ReceiveOrgan(ABrainView::Extract(*Done.Patient, Removed.Damage));
+			}
+			else if (bRemoved)
 			{
 				for (const auto& Item : Tables.Items)
 				{
@@ -309,6 +320,10 @@ void UCareComponent::Apply()
 				New.Damage = Part.Damage;
 				New.bDestroyed = Part.Damage >= Tables.Config.Organs[Done.Arg].DestroyedAt;
 				Body.InstallOrgan(static_cast<EOrgan>(Done.Arg), New);
+				if (Part.Mind)
+				{
+					Part.Mind->Enter(*Done.Patient);
+				}
 			}
 			break;
 		}

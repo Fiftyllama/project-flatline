@@ -1,5 +1,6 @@
 #include "FlatlineGameMode.h"
 
+#include "Brain.h"
 #include "Engine/TargetPoint.h"
 #include "EngineUtils.h"
 #include "FlatlineCharacter.h"
@@ -24,6 +25,10 @@ void AFlatlineGameMode::BeginPlay()
 		if (It->ActorHasTag(TEXT("SupplyCabinet")))
 		{
 			GetWorld()->SpawnActor<ASupplyCabinet>(It->GetActorLocation(), It->GetActorRotation());
+		}
+		if (It->ActorHasTag(TEXT("BrainStorage")))
+		{
+			GetWorld()->SpawnActor<ABrainStorage>(It->GetActorLocation(), It->GetActorRotation());
 		}
 		if (It->ActorHasTag(TEXT("Casualty")))
 		{
