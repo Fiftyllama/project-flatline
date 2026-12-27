@@ -304,12 +304,15 @@ namespace Flatline::Content
 		void ReadWeapons(const FTable& T, FMedicalTables& Out)
 		{
 			Out.OneArmRecoilDeg = T.Number(TEXT("one_arm_recoil_deg"));
+			Out.FillSec = T.Positive(TEXT("fill_s"));
 			Out.OneArmReloadMultiplier = T.Positive(TEXT("one_arm_reload_multiplier"));
 			for (const FTable& Row : T.Rows(TEXT("weapons")))
 			{
 				FWeaponSpec& Spec = Out.Weapons.AddDefaulted_GetRef();
 				Spec.Name = Row.String(TEXT("name"));
-				Spec.Magazine = static_cast<int32>(Row.Positive(TEXT("magazine")));
+				Spec.Item = FName(*Row.String(TEXT("item")));
+				Spec.Mag = FName(*Row.String(TEXT("mag")));
+				Spec.Slot = Row.String(TEXT("slot")) == TEXT("sidearm") ? 1 : 0;
 				Spec.RangeCm = Row.Positive(TEXT("range_cm"));
 				Spec.IntervalSec = Row.Positive(TEXT("interval_s"));
 				Spec.ReloadSec = Row.Positive(TEXT("reload_s"));
@@ -452,6 +455,15 @@ namespace Flatline::Content
 					else if (Limb == TEXT("leg_r")) Spec.Limb = ERegion::LegR;
 					else T.Errors.Add(Row.Path + TEXT(".limb: unknown limb"));
 				}
+				if (Row.Object && Row.Object->HasField(TEXT("holds")))
+				{
+					Spec.Holds = static_cast<int32>(Row.Positive(TEXT("holds")));
+				}
+				FString Calibre;
+				if (Row.Object && Row.Object->TryGetStringField(TEXT("calibre"), Calibre))
+				{
+					Spec.Calibre = FName(*Calibre);
+				}
 				if (Row.Object && Row.Object->HasField(TEXT("cools")))
 				{
 					Spec.Cools = static_cast<int32>(Row.Positive(TEXT("cools")));
@@ -541,6 +553,20 @@ namespace Flatline::Content
 					Row.Object->TryGetNumberField(TEXT("one_per"), Role.OnePer);
 				}
 				Role.Tier = static_cast<int32>(Row.Positive(TEXT("tier")));
+				TArray<FString> Guns;
+				if (Row.Object && Row.Object->TryGetStringArrayField(TEXT("guns"), Guns))
+				{
+					for (const FString& Gun : Guns)
+					{
+						const FItemSpec* Known = Out.Items.Find(FName(*Gun));
+						if (!Known || Known->Gun < 0)
+						{
+							T.Errors.Add(FString::Printf(TEXT("%s: '%s' is not a gun"), *Row.Path, *Gun));
+							continue;
+						}
+						Role.Guns.Add(FName(*Gun));
+					}
+				}
 				const FTable Kit = Row.Child(TEXT("kit"));
 				if (!Kit.Object)
 				{
@@ -597,6 +623,19 @@ namespace Flatline::Content
 		ReadPain(LoadTable(Dir, TEXT("pain"), OutErrors), C);
 		ReadDrugs(LoadTable(Dir, TEXT("drugs"), OutErrors).Child(TEXT("medicines")), C);
 		ReadItems(LoadTable(Dir, TEXT("items"), OutErrors), Out);
+		for (int32 i = 0; i < Out.Weapons.Num(); ++i)
+		{
+			FWeaponSpec& Weapon = Out.Weapons[i];
+			FItemSpec* Gun = Out.Items.Find(Weapon.Item);
+			const FItemSpec* Mag = Out.Items.Find(Weapon.Mag);
+			if (!Gun || !Mag || Mag->Holds == 0 || Mag->Calibre.IsNone())
+			{
+				OutErrors.Add(FString::Printf(TEXT("weapons: %s needs an item and a magazine from items.json"), *Weapon.Name));
+				continue;
+			}
+			Gun->Gun = i;
+			Weapon.Magazine = Mag->Holds;
+		}
 		ReadCare(LoadTable(Dir, TEXT("care"), OutErrors), Out);
 		ReadRoles(LoadTable(Dir, TEXT("roles"), OutErrors), Out);
 

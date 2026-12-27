@@ -10,7 +10,10 @@ namespace Flatline::Content
 	{
 		FString Name;
 		Medical::FImpactProfile Impact;
-		int32 Magazine = 0;
+		FName Item;                 // the gun and its magazine as items
+		FName Mag;
+		int32 Slot = 0;             // 0 long gun, 1 sidearm
+		int32 Magazine = 0;         // what its magazine holds
 		double IntervalSec = 0;
 		double RangeCm = 0;
 		double ReloadSec = 0;
@@ -34,6 +37,12 @@ namespace Flatline::Content
 		/** Part of a body: carries its own damage. */
 		bool IsPart() const { return Limb || !Organs.IsEmpty(); }
 		int32 Cools = 0; // organ coolers only: how many organs it keeps fresh
+		int32 Gun = -1;  // guns only: index in Weapons
+		int32 Holds = 0; // magazines only: rounds
+		FName Calibre;   // magazines and rounds
+		bool IsRounds() const { return !Calibre.IsNone() && Holds == 0; }
+		/** For the shelf it is sorted under. */
+		bool IsArms() const { return Gun >= 0 || !Calibre.IsNone(); }
 	};
 
 	/** Order matches the "actions" keys in care.json. */
@@ -61,6 +70,7 @@ namespace Flatline::Content
 		FString Name;
 		int32 Tier = 1;
 		TArray<TPair<FName, int32>> Kit;
+		TArray<FName> Guns;
 		bool bSpends = false; // buys from the shared pool
 		int32 PerSquad = 0;   // slots; all 0: unlimited
 		int32 PerSide = 0;
@@ -110,6 +120,7 @@ namespace Flatline::Content
 		int32 BodyPrice = 0;
 		double BodySeconds = 0;
 
+		double FillSec = 0; // per round, into a magazine or out of it
 		int32 SquadSize = 0;
 		double IdleSeconds = 0;
 

@@ -144,6 +144,7 @@ void AFlatlineCharacter::PossessedBy(AController* NewController)
 	{
 		Pack->SetRole(Player->Job);
 	}
+	Weapon->ResetWeapons();
 }
 
 bool AFlatlineCharacter::IsInRound() const
@@ -472,7 +473,7 @@ void AFlatlineCharacter::UpdateBody()
 	if (CarriedWeapon)
 	{
 		CarriedWeapon->SetOwnerNoSee(IsLocallyControlled());
-		CarriedWeapon->SetVisibility(Look.bConscious && Weapon->HandsFree());
+		CarriedWeapon->SetVisibility(Look.bConscious && Weapon->HandsFree() && Weapon->GetIndex() != INDEX_NONE);
 		const FRotator Aim(GetLookRotation().Pitch, Pose.Yaw, 0);
 		const FVector Hands = GetEyeLocation() + Aim.RotateVector(FVector(45, 12, -18));
 		CarriedWeapon->SetWorldTransform(FTransform(Aim, Hands, FVector(Weapon->GetSpec().bTwoHanded ? 0.85 : 0.24, 0.05, 0.09)));
@@ -741,12 +742,13 @@ void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Up(TEXT("Fire"), [this] { Weapon->SetTrigger(false); });
 	Down(TEXT("Focus"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { Weapon->bFocus = true; })));
 	Up(TEXT("Focus"), [this] { Weapon->bFocus = false; });
-	Down(TEXT("Reload"), Or(Nav(-1, 0), Act([this] { Weapon->Reload(); })));
+	Down(TEXT("Reload"), Or(Nav(-1, 0), Act([this] { Weapon->HoldReload(true); })));
+	Up(TEXT("Reload"), [this] { Weapon->HoldReload(false); });
 	Down(TEXT("Cycle"), Or(Nav(1, 0), Act([this] { Weapon->Cycle(); })));
 	Down(TEXT("Details"), Or(Nav(0, -1), [this] { Weapon->bShowDetails = !Weapon->bShowDetails; }));
 	Down(TEXT("Medical"), Or([](AFlatlineHUD& Menu) { Menu.MedicalButton(); }, [this] { if (AFlatlineHUD* Menu = GetMenu()) Menu->OpenMedical(); }));
 	Down(TEXT("Pack"), Or([](AFlatlineHUD& Menu) { Menu.PackButton(); }, [this] { if (AFlatlineHUD* Menu = GetMenu()) Menu->OpenPack(); }));
-	Down(TEXT("NextWeapon"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { Weapon->Select(Weapon->GetIndex() + 1); })));
+	Down(TEXT("NextWeapon"), Or([](AFlatlineHUD& Menu) { Menu.Turn(); }, Act([this] { Weapon->Select(Weapon->GetSlot() + 1); })));
 	Down(TEXT("MenuUp"), Or(Nav(0, -1), Nothing));
 	Down(TEXT("MenuDown"), Or(Nav(0, 1), Nothing));
 	Down(TEXT("MenuLeft"), Or(Nav(-1, 0), Nothing));
@@ -759,7 +761,7 @@ void AFlatlineCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	Down(TEXT("LoseLimb"), [this] { LoseLimb(); });
 	Down(TEXT("LoseBrain"), [this] { LoseBrain(); });
 	Down(TEXT("ResetRange"), [this] { ServerResetRange(); });
-	for (int32 i = 0; i < 4; ++i)
+	for (int32 i = 0; i < 2; ++i)
 	{
 		Down(*FString::Printf(TEXT("Weapon%d"), i + 1), Act([this, i] { Weapon->Select(i); }));
 	}

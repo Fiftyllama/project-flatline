@@ -12,6 +12,7 @@
 #include "GameFramework/PlayerState.h"
 #include "MedicalComponent.h"
 #include "MedicalTables.h"
+#include "PackComponent.h"
 #include "Round.h"
 #include "WeaponComponent.h"
 
@@ -322,11 +323,11 @@ void ULoadTest::Apply(FBot& Bot, double Now)
 			UWeaponComponent* Gun = Me->GetWeapon();
 			if (Gun->GetIndex() != 2)
 			{
-				Gun->ServerSelect(2);
+				Me->GetPack()->Equip(TEXT("smg"));
 			}
-			else if (Gun->GetFeed().Rounds == 0 && !Gun->GetFeed().bChambered)
+			else if (Gun->GetGun().Rounds == 0 && !Gun->GetGun().bChambered)
 			{
-				Gun->ServerReload();
+				Me->GetPack()->Equip(TEXT("smg")); // endless ammunition
 			}
 			else
 			{

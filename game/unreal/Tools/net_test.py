@@ -28,6 +28,7 @@ def main():
     p.add_argument("--medic", action="store_true", help="field care scenario instead of combat")
     p.add_argument("--surgery", action="store_true", help="medicines, operating table and surgery")
     p.add_argument("--transplant", action="store_true", help="a limbless player's brain goes into another body, which must then work")
+    p.add_argument("--items", action="store_true", help="guns, magazines, loose rounds, searching a body")
     p.add_argument("--slots", action="store_true", help="three players on the Front map: role slots, interim quartermaster")
     p.add_argument("--round", action="store_true", help="two sides on the Front map: capture, contest, collapse, restart")
     p.add_argument("--shots", action="store_true", help="with --round: the attacker renders and saves pictures to Saved/Round")
@@ -64,6 +65,14 @@ def main():
             body = re.findall(r"NEWBODY .*", log("patient"))
             print("\n".join(body[::3]))
             ok = "failures=0" in log("medic") and bool(body) and "arms=2 crawl=0 legs=0" in body[-1]
+            print("PASS" if ok else "FAIL")
+            return 0 if ok else 1
+        if a.items:
+            start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=items", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
+            start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=still")
+            wait("medic", "MEDIC done", seconds=200)
+            print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
+            ok = "failures=0" in log("medic")
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         if a.slots:

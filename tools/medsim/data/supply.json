@@ -3,7 +3,8 @@
   "items": {
     "dressing": 4, "packing": 4, "tourniquet": 4, "splint": 4, "suture": 8, "surgical_kit": 20, "nanopaste": 15,
     "painstop": 5, "toradol": 10, "oxikodon": 15, "somnalin": 15, "dyloven": 8, "cooler": 15, "scanner": 20, "setting_kit": 15,
-    "defib": 30, "blood_o_neg": 10, "blood_a_pos": 10
+    "defib": 30, "blood_o_neg": 10, "blood_a_pos": 10,
+    "pistol": 10, "smg": 20, "rifle": 20, "mg": 40, "mag_pistol": 2, "mag_smg": 4, "mag_rifle": 2, "mag_mg": 6, "pack_small": 5, "pack_rifle": 5
   },
   "printed": {"heart": 30, "lung": 25, "liver": 25, "eyes": 20, "ears": 15, "arm_l": 30, "arm_r": 30, "leg_l": 30, "leg_r": 30},
   "print_seconds": 30,

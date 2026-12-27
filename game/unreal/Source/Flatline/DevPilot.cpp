@@ -106,6 +106,10 @@ void UDevPilot::Tick(float DeltaTime)
 	{
 		Crowd(*Me);
 	}
+	if (Mode == TEXT("items") && Other)
+	{
+		Items(*Me, *Other);
+	}
 	if (Mode == TEXT("slots"))
 	{
 		Slots(*Me);
@@ -153,7 +157,7 @@ void UDevPilot::Tick(float DeltaTime)
 			NextShot = Now + 0.5;
 			const FOwnVitals& V = Me->GetMedical()->GetVitals();
 			UE_LOG(LogFlatline, Log, TEXT("NEWBODY arms=%d crawl=%d legs=%d blood=%d pain=%d oxy=%d missing=%d tick=%d stance=%d held=%d speed=%.0f weapon=%d"), V.Arms, V.bCrawlOnly, V.LegLoad, V.BloodMl, V.Pain, V.Oxygen, Me->GetMedical()->GetVisible().Missing,
-				Me->GetFlatlineMovement()->IsComponentTickEnabled(), static_cast<int32>(Me->GetFlatlineMovement()->GetStance()), Me->GetHaul()->IsHeld(), Me->GetVelocity().Size2D(), Me->GetWeapon()->GetFeed().Rounds);
+				Me->GetFlatlineMovement()->IsComponentTickEnabled(), static_cast<int32>(Me->GetFlatlineMovement()->GetStance()), Me->GetHaul()->IsHeld(), Me->GetVelocity().Size2D(), Me->GetWeapon()->GetGun().Rounds);
 		}
 	}
 	if (Mode == TEXT("surgeon") && Other)
@@ -199,7 +203,11 @@ void UDevPilot::Tick(float DeltaTime)
 		if (Now > NextShot && Other->GetMedical()->IsConscious() && Other->GetVelocity().Size2D() > 400)
 		{
 			NextShot = Now + 0.4;
-			if (Me->GetWeapon()->GetFeed().Rounds == 0)
+			if (Me->GetWeapon()->GetSlot() != 1)
+			{
+				Me->GetWeapon()->Select(1); // the pistol
+			}
+			else if (Me->GetWeapon()->GetGun().Rounds == 0)
 			{
 				Me->GetWeapon()->Reload();
 				NextShot = Now + 2;
@@ -263,7 +271,7 @@ void UDevPilot::Transplant(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 		} },
 		{ 2, [&] { Me.ServerPlace(&Me, FVector(-1250, 0, 1)); Me.ServerPlace(&Patient, FVector(-1190, 100, 1)); Me.ServerPlace(&Body, FVector(-1150, -60, 1)); }, nullptr, nullptr },
 		{ 2, [&] { for (const ERegion Limb : { ERegion::ArmL, ERegion::ArmR, ERegion::LegL, ERegion::LegR }) Me.ServerHurt(&Patient, static_cast<uint8>(Limb), 80, EHurt::Blast); }, nullptr, [&] { Check(TEXT("the player has no limbs left"), Patient.GetMedical()->GetVisible().Missing == 0b1111000); } },
-		{ 2, [&] { Me.ServerHurt(&Patient, Head, 0, EHurt::Extract); }, nullptr, [&] { for (AItemPickup* Pickup : Pack.GetReachablePickups()) { if (Pickup->Stack.Item == TEXT("brain")) Pack.ServerPickUp(Pickup); } } },
+		{ 2, [&] { Me.ServerHurt(&Patient, Head, 0, EHurt::Extract); }, nullptr, [&] { for (AItemPickup* Pickup : Pack.GetReachablePickups()) { if (Pickup->Stack.Item == TEXT("brain")) Pack.PickUp(Pickup); } } },
 		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("carrying the player's brain"), Pack.Count(TEXT("brain")) == 1 && !Patient.GetPlayerState()); } },
 		{ 1.5, [&] { Me.GetHaul()->ServerHaul(&Body, EHaul::Carry); }, nullptr, [&] { Check(TEXT("carrying the healthy body"), Me.GetHaul()->GetLoad() == &Body); } },
 		{ 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Carry); }, nullptr, [&] { Check(TEXT("healthy body on the table"), Body.GetHaul()->GetTable() != nullptr); Care.ServerExamine(&Body); } },
@@ -345,6 +353,55 @@ void UDevPilot::Crowd(AFlatlineCharacter& Me)
 		CrowdFrames = 0;
 		HeldSince = Now;
 	}
+}
+
+void UDevPilot::Items(AFlatlineCharacter& Me, AFlatlineCharacter& Body)
+{
+	UPackComponent& Pack = *Me.GetPack();
+	UWeaponComponent& Gun = *Me.GetWeapon();
+	AFlatlineHUD* Menu = CastChecked<AFlatlineHUD>(CastChecked<APlayerController>(Me.GetController())->GetHUD());
+	ASupplyCabinet* Shop = nullptr;
+	for (TActorIterator<ASupplyCabinet> It(GetWorld()); It; ++It) Shop = *It;
+	if (!Shop)
+	{
+		return;
+	}
+	auto Snap = [](const TCHAR* Name) { if (FParse::Param(FCommandLine::Get(), TEXT("RoundShots"))) FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Round") / Name, true, false); };
+	auto Pull = [&] { Gun.SetTrigger(true); Gun.SetTrigger(false); };
+	auto Find = [&](FName Item, int32 Rounds) { return Pack.GetItems().IndexOfByPredicate([&](const FPackItem& Entry) { return Entry.Item == Item && (Rounds < 0 || Entry.Rounds == Rounds); }); };
+	auto Mags = [&] { int32 Sum = 0; for (const FPackItem& Entry : Pack.GetItems()) Sum += Entry.Item == TEXT("mag_rifle") ? Entry.Rounds : 0; return Sum; };
+	auto Take = [&](FName Item) { for (AItemPickup* Pickup : Pack.GetReachablePickups()) if (Pickup->Stack.Item == Item) { Pack.PickUp(Pickup); return; } };
+	auto Lies = [&](FName Item) { return Pack.GetReachablePickups().ContainsByPredicate([&](const AItemPickup* Pickup) { return Pickup->Stack.Item == Item; }); };
+	const FVector Spot(-1250, 0, 1);
+	const FPilotStep Steps[] = {
+		{ 3, [&] { Me.ServerPlace(&Me, Spot); Me.ServerPlace(&Body, Spot + FVector(400, 0, 0)); }, nullptr, [&] { Check(TEXT("starts with rifle in hand and pistol, magazines in the pack"), Gun.GetGun().Item == TEXT("rifle") && Pack.GetGun(1).Item == TEXT("pistol") && Gun.GetGun().Rounds == 5 && Pack.Count(TEXT("mag_rifle")) == 4); } },
+		{ 1.5, Pull, nullptr, nullptr },
+		{ 1.5, Pull, nullptr, nullptr }, // works the bolt
+		{ 1.5, Pull, nullptr, [&] { Check(TEXT("two shots, magazine down"), Gun.GetGun().Rounds == 4 && !Gun.GetGun().bChambered); Gun.Cycle(); } },
+		{ 1.5, [&] { Gun.HoldReload(true); }, nullptr, [&] { Check(TEXT("a long hold shows the magazine and does not reload"), Gun.KnowsRounds() && !Gun.IsReloading() && Gun.GetGun().Rounds == 3); Snap(TEXT("items_check.png")); Gun.HoldReload(false); } },
+		{ 0.1, [&] { Gun.HoldReload(true); }, nullptr, [&] { Gun.HoldReload(false); } },
+		{ 5, nullptr, nullptr, [&] { Check(TEXT("a tap reloads the fullest magazine"), Gun.GetGun().Rounds == 6); Check(TEXT("the old one is in the pack with its rounds"), Pack.Count(TEXT("mag_rifle")) == 4 && Find(TEXT("mag_rifle"), 3) != INDEX_NONE); } },
+		{ 1, [&] { Kept = Pack.Count(TEXT("pack_rifle")); Pack.ServerFill(Find(TEXT("mag_rifle"), 3), 1); Menu->OpenPack(); }, nullptr, [&] { Check(TEXT("filling takes time"), Pack.IsFilling() && Mags() < 24); Snap(TEXT("items_pack.png")); } },
+		{ 3, nullptr, nullptr, [&] { Menu->Close(); Check(TEXT("magazine full again from the round pack"), Mags() == 24 && Pack.Count(TEXT("pack_rifle")) == Kept - 3 && !Pack.IsFilling()); Pack.ServerFill(Find(TEXT("mag_rifle"), 6), -1); } },
+		{ 1.6, nullptr, nullptr, [&] { Check(TEXT("rounds come out loose"), Pack.Count(TEXT("rounds_rifle")) > 0); Pull(); } },
+		{ 2, nullptr, nullptr, [&] { Kept = Pack.Count(TEXT("rounds_rifle")); Check(TEXT("shooting stops it"), !Pack.IsFilling() && Mags() + Kept == 24); Gun.Cycle(); } },
+		{ 1.5, [&] { Kept = Gun.GetGun().Rounds; }, nullptr, [&] { Pack.Drop(FItemPlace::Long); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("rifle dropped, hands empty"), Pack.GetGun(0).Item.IsNone() && Gun.GetIndex() == INDEX_NONE && Lies(TEXT("rifle"))); Pull(); Take(TEXT("rifle")); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("picked up as it was"), Gun.GetGun().Item == TEXT("rifle") && Gun.GetGun().bMag && Gun.GetGun().Rounds == Kept && !Lies(TEXT("rifle"))); } },
+		{ 1.5, [&] { Me.ServerPlace(&Me, Shop->GetActorLocation() * FVector(1, 1, 0) + FVector(130, 0, 1)); }, nullptr, [&] { Pack.ServerTakeSupply(TEXT("smg")); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("a second long gun goes into the pack"), Find(TEXT("smg"), -1) != INDEX_NONE && Pack.GetGun(0).Item == TEXT("rifle")); FItemPlace From, To; From.Index = Find(TEXT("smg"), -1); To.Index = FItemPlace::Sidearm; Pack.ServerTransfer(From, To); } },
+		{ 1.5, [&] { Menu->OpenPack(); }, nullptr, [&] { Check(TEXT("a long gun does not fit the sidearm slot"), Find(TEXT("smg"), -1) != INDEX_NONE && Pack.GetGun(1).Item == TEXT("pistol")); FItemPlace From, To; From.Index = Find(TEXT("smg"), -1); To.Index = FItemPlace::Long; Pack.ServerTransfer(From, To); Snap(TEXT("items_shop.png")); } },
+		{ 1.5, nullptr, nullptr, [&] { Menu->Close(); Check(TEXT("swapped with the one in the slot"), Pack.GetGun(0).Item == TEXT("smg") && (Find(TEXT("rifle"), -1) != INDEX_NONE || Lies(TEXT("rifle")))); } },
+		{ 1.5, [&] { Pack.Drop(FItemPlace::Long); Me.ServerPlace(&Me, Spot); Me.ServerPlace(&Body, Spot + FVector(100, 0, 0)); }, nullptr, [&] { Kept = Pack.Count(TEXT("mag_rifle")); Pack.ServerSearch(&Body); Pack.TakeFrom(&Body, FItemPlace::Long); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("nobody conscious can be searched or robbed"), !Pack.GetSearched().Body && Pack.GetSearched().Items.IsEmpty() && Pack.GetGun(0).Item.IsNone()); Me.ServerHurt(&Body, 1, 0, EHurt::Arrest); } },
+		{ 1.5, [&] { Me.GetController()->SetControlRotation(FRotator(-35, 0, 0)); }, nullptr, [&] { Menu->OpenPack(); } },
+		{ 2.5, nullptr, nullptr, [&] { Check(TEXT("an unconscious body shows its things"), Pack.GetSearched().Body == &Body && Pack.GetSearched().Items.Num() > 3 && Pack.GetSearched().Guns.Num() == 2 && Pack.GetSearched().Guns[0].Item == TEXT("rifle")); Snap(TEXT("items_search.png")); Pack.TakeFrom(&Body, FItemPlace::Long); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("its rifle is mine now"), Pack.GetGun(0).Item == TEXT("rifle") && Pack.GetSearched().Guns[0].Item.IsNone());
+			const int32 Mag = Pack.GetSearched().Items.IndexOfByPredicate([](const FPackItem& Entry) { return Entry.Item == TEXT("mag_pistol"); }); Stock = Pack.Count(TEXT("mag_pistol")); if (Mag != INDEX_NONE) Pack.TakeFrom(&Body, Mag); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("and a magazine"), Pack.Count(TEXT("mag_pistol")) == Stock + 1); Menu->Close(); } },
+		{ 1.5, nullptr, nullptr, [&] { Check(TEXT("search ends with the menu"), !Pack.GetSearched().Body && Pack.GetSearched().Items.IsEmpty()); } },
+	};
+	RunSteps(Steps);
 }
 
 void UDevPilot::Slots(AFlatlineCharacter& Me)
@@ -464,7 +521,7 @@ void UDevPilot::Attack(AFlatlineCharacter& Me)
 	const FPilotStep After[] = {
 		{ 3, nullptr, nullptr, [&] { Check(TEXT("new round, back at the own base"), !State->Winner && State->Held[Theirs] == 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && Me.GetMedical()->IsConscious());
 			Check(TEXT("points, pool and roles start again"), Me.CanChooseRole() && Pack.GetRole() == 0 && Near->Side == 0 && Mine->Pool < Tables.StartPoints + 5); } },
-		{ 2.5, [&] { Me.ServerPlace(&Me, FVector(-25000 * Ahead, 0, 1)); if (Partner.IsValid()) Me.ServerPlace(Partner.Get(), FVector(25000 * Ahead, 0, 1)); Me.GetWeapon()->Select(1); }, nullptr, nullptr },
+		{ 2.5, [&] { Me.ServerPlace(&Me, FVector(-25000 * Ahead, 0, 1)); if (Partner.IsValid()) Me.ServerPlace(Partner.Get(), FVector(25000 * Ahead, 0, 1)); Pack.ServerGive(TEXT("rifle")); }, nullptr, nullptr },
 		{ 2, [&] { if (Partner.IsValid()) { Me.GetController()->SetControlRotation((Partner->GetPose().Feet + FVector(0, 0, 130) - Me.GetEyeLocation()).Rotation()); Me.GetWeapon()->SetTrigger(true); Me.GetWeapon()->SetTrigger(false); } }, nullptr, [&] { Check(TEXT("a rifle hits at 500 m"), Partner.IsValid() && Partner->GetMedical()->GetVisible().Bleeding != 0); } },
 		{ 2, [&] { if (Partner.IsValid()) Me.ServerHurt(Partner.Get(), 1, 0, EHurt::Arrest); }, nullptr, [&] { Check(TEXT("nobody left conscious loses"), State->Winner == Side && State->Why == ERoundEnd::Collapse); } },
 	};
@@ -546,8 +603,8 @@ void UDevPilot::Medic(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 		{ 1.5, nullptr, [&] { Walk(-1, 0); }, [&] { Check(TEXT("carry is faster than drag"), FMath::IsNearlyEqual(Me.GetVelocity().Size2D(), 317, 8)); Check(TEXT("carried body is off the ground"), Patient.GetPose().Feet.Z > 70); } },
 		{ 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Carry); }, nullptr, [&] { Check(TEXT("laid down on the ground"), Patient.GetPose().Feet.Z < 10); Care.ServerExamine(&Patient); } },
 		{ 5.8, [&] { Do(EAction::Defib); }, nullptr, [&] { Check(TEXT("revived after the move"), Patient.GetMedical()->IsConscious()); Mark = Patient.GetActorLocation(); } },
-		{ 1.5, [&] { Stock = Pack.Count(TEXT("dressing")); Pack.ServerDrop(FPackGrid::At(Pack.GetItems(), FIntPoint(0, 0))); }, nullptr, [&] { Check(TEXT("dropped item lies on the ground"), Pack.GetReachablePickups().Num() == 1); } },
-		{ 1.5, [&] { const TArray<AItemPickup*> Ground = Pack.GetReachablePickups(); if (Ground.Num()) Pack.ServerPickUp(Ground[0]); }, nullptr, [&] { Check(TEXT("and can be picked up again"), Pack.GetReachablePickups().IsEmpty() && Pack.Count(TEXT("defib")) == 4); } },
+		{ 1.5, [&] { Stock = Pack.Count(TEXT("dressing")); Pack.Drop(FPackGrid::At(Pack.GetItems(), FIntPoint(0, 0))); }, nullptr, [&] { Check(TEXT("dropped item lies on the ground"), Pack.GetReachablePickups().Num() == 1); } },
+		{ 1.5, [&] { const TArray<AItemPickup*> Ground = Pack.GetReachablePickups(); if (Ground.Num()) Pack.PickUp(Ground[0]); }, nullptr, [&] { Check(TEXT("and can be picked up again"), Pack.GetReachablePickups().IsEmpty() && Pack.Count(TEXT("defib")) == 4); } },
 		{ 1.5, [&] { Me.ServerReloadTables(); }, nullptr, [&] { Check(TEXT("still working after a live table reload"), Care.CanReach(&Patient) && Me.GetMedical()->IsConscious()); } },
 		{ 1, [&] { Pack.ServerChooseRole(0); }, nullptr, nullptr },
 		{ 1, [&] { Do(EAction::Scan); }, nullptr, [&] { Check(TEXT("a rifleman cannot scan"), !Care.IsBusy() && Care.GetNote().Contains(TEXT("corpsman"))); } },
@@ -615,9 +672,9 @@ void UDevPilot::Surgeon(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 		{ 8.8, [&] { Do(EAction::Open, Chest); }, nullptr, [&] { Check(TEXT("chest open, patient still awake"), Exam.Opened == 1 << Chest && Exam.bResponsive); } },
 		{ 31, [&] { Do(EAction::RepairOrgan, Lung); }, nullptr, [&] { Check(TEXT("lung repaired, seen without a scan"), Damage(Lung) == 0 && Exam.OrgansLost == 0 && Pack.Count(TEXT("nanopaste")) == 4); } },
 		{ 7, [&] { Do(EAction::RemoveOrgan, Lung); }, nullptr, [&] { Check(TEXT("lung taken out, straight into the cooler"), Exam.OrgansMissing == 1 << Lung && Exam.OrgansLost == 1 << Lung && Pack.Count(TEXT("lung")) == 1 && Slot(TEXT("lung")) == INDEX_NONE); } },
-		{ 6, [&] { Pack.ServerDrop(Slot(TEXT("dressing"))); }, nullptr, [&] { Check(TEXT("cooled organ stays fresh"), Spoiled(TEXT("lung")) == 0); } },
-		{ 10, [&] { Pack.ServerCooler(Slot(TEXT("cooler"))); }, nullptr, [&] { Check(TEXT("a loose organ decays"), Slot(TEXT("lung")) != INDEX_NONE && Spoiled(TEXT("lung")) > 0.8 && Spoiled(TEXT("lung")) < 3); } },
-		{ 1.5, [&] { Pack.ServerCooler(Slot(TEXT("lung"))); }, nullptr, [&] { Check(TEXT("back in the cooler"), Slot(TEXT("lung")) == INDEX_NONE && Pack.Count(TEXT("lung")) == 1); } },
+		{ 6, [&] { Pack.Drop(Slot(TEXT("dressing"))); }, nullptr, [&] { Check(TEXT("cooled organ stays fresh"), Spoiled(TEXT("lung")) == 0); } },
+		{ 10, [&] { Pack.Cooler(Slot(TEXT("cooler"))); }, nullptr, [&] { Check(TEXT("a loose organ decays"), Slot(TEXT("lung")) != INDEX_NONE && Spoiled(TEXT("lung")) > 0.8 && Spoiled(TEXT("lung")) < 3); } },
+		{ 1.5, [&] { Pack.Cooler(Slot(TEXT("lung"))); }, nullptr, [&] { Check(TEXT("back in the cooler"), Slot(TEXT("lung")) == INDEX_NONE && Pack.Count(TEXT("lung")) == 1); } },
 		{ 8.8, [&] { Do(EAction::ReplaceOrgan, Lung, TEXT("heart")); Do(EAction::ReplaceOrgan, Lung, TEXT("lung")); }, nullptr, [&] { Check(TEXT("lung put in, keeping its decay"), Exam.OrgansMissing == 0 && Exam.OrgansLost == 0 && Damage(Lung) > 0 && Damage(Lung) < 6 && Pack.Count(TEXT("lung")) == 0); } },
 		{ 7, [&] { Do(EAction::RemoveOrgan, Heart); }, nullptr, [&] { Check(TEXT("taking the heart stops the patient"), Exam.OrgansMissing == 1 << Heart && !Exam.bResponsive); } },
 		{ 5.8, [&] { Do(EAction::Defib); }, nullptr, [&] { Check(TEXT("no heart, nothing to shock"), Care.GetNote().Contains(TEXT("no response"))); } },
@@ -650,7 +707,7 @@ void UDevPilot::Surgeon(AFlatlineCharacter& Me, AFlatlineCharacter& Patient)
 		{ 8.8, [&] { Do(EAction::Open, Head); }, nullptr, nullptr },
 		{ 8, [&] { Do(EAction::RemoveOrgan, Brain); }, nullptr, [&] { Check(TEXT("brain out, and its player with it"), Exam.OrgansMissing == 1 << Brain && Pack.Count(TEXT("brain")) == 1 && Slot(TEXT("brain")) == INDEX_NONE && !Patient.GetPlayerState()); } },
 		{ 6, nullptr, nullptr, [&] { Check(TEXT("a cooled brain stays fresh"), Spoiled(TEXT("brain")) == 0); } },
-		{ 10, [&] { Pack.ServerCooler(Slot(TEXT("cooler"))); }, nullptr, [&] { Check(TEXT("a loose brain decays"), Spoiled(TEXT("brain")) > 0.8 && Spoiled(TEXT("brain")) < 3); } },
+		{ 10, [&] { Pack.Cooler(Slot(TEXT("cooler"))); }, nullptr, [&] { Check(TEXT("a loose brain decays"), Spoiled(TEXT("brain")) > 0.8 && Spoiled(TEXT("brain")) < 3); } },
 		{ 1.5, [&] { Care.ServerExamine(nullptr); }, [&] { GoTo(FVector(-1250, -330, 0), 25); }, nullptr },
 		{ 1.5, nullptr, [&] { GoTo(FVector(-1420, -330, 0), 25); }, [&] { Check(TEXT("at brain storage"), Pack.FindStorage() != nullptr); } },
 		{ 1.5, [&] { Pack.ServerStoreBrains(); }, nullptr, [&] { Check(TEXT("brain stored, with its owner's name"), Pack.Count(TEXT("brain")) == 0 && Pack.FindStorage()->Brains.Num() == 1 && !Pack.FindStorage()->Brains[0].Whose.IsEmpty() && Pack.FindStorage()->Brains[0].Damage > 0); } },
@@ -689,7 +746,7 @@ void UDevPilot::Tour(AFlatlineCharacter& Me, APlayerController& Player)
 	const FStep Steps[] = {
 		{ TEXT("settle"), 25, [&] { LookAt(Heart); }, nullptr }, // first run compiles shaders
 		{ TEXT("stand"), 1, nullptr, nullptr },
-		{ TEXT("focus_rifle"), 1, [&] { Gun.Select(1); Gun.bFocus = true; }, nullptr },
+		{ TEXT("focus_rifle"), 1, [&] { Gun.Select(0); Gun.bFocus = true; }, nullptr },
 		{ TEXT("shot"), 0.05, Pull, nullptr },
 		{ TEXT("casualty_down"), 2.5, nullptr, nullptr },
 		{ TEXT("reload"), 0.8, [&] { Gun.bFocus = false; Gun.Reload(); }, nullptr },
@@ -704,7 +761,7 @@ void UDevPilot::Tour(AFlatlineCharacter& Me, APlayerController& Player)
 		{ TEXT("both_legs_crawl"), 1.2, [&] { Hurt(ERegion::LegR, 100); }, [&] { Me.AddMovementInput(FVector(1, 0, 0)); } },
 		{ TEXT("range_reset"), 1, [&] { Me.ServerResetRange(); }, [&] { LookAt(Heart); } },
 		{ TEXT("organs"), 0.5, [&] { Player.ConsoleCommand(TEXT("flatline.ShowOrgans 1")); }, nullptr },
-		{ TEXT("one_arm_rifle"), 0.3, [&] { Player.ConsoleCommand(TEXT("flatline.ShowOrgans 0")); Hurt(ERegion::ArmL, 100); Gun.Select(1); Pull(); }, nullptr },
+		{ TEXT("one_arm_rifle"), 0.3, [&] { Player.ConsoleCommand(TEXT("flatline.ShowOrgans 0")); Hurt(ERegion::ArmL, 100); Gun.Select(0); Pull(); }, nullptr },
 		{ TEXT("role_corpsman"), 1, [&] { Me.ServerResetRange(); Me.GetPack()->ServerChooseRole(1); }, nullptr },
 		{ TEXT("pack"), 1, [&] { Menu->OpenPack(); }, nullptr },
 		{ TEXT("pack_moving"), 0.5, [&] { Menu->Navigate(0, 1); Menu->Accept(); }, nullptr },
@@ -731,7 +788,7 @@ void UDevPilot::Tour(AFlatlineCharacter& Me, APlayerController& Player)
 		{ TEXT("limb_on_floor"), 1, [&] { Menu->Close(); }, [&] { LookAt(FVector(-1275, -85, 0)); } },
 		{ TEXT("limb_lost_view"), 1, [&] { Menu->Close(); }, [&] { LookAt(FVector(-1350, 0, 90)); } },
 		{ TEXT("brain_out"), 1, [&] { Me.ServerHurt(Dummy, 0, 0, EHurt::Extract); }, [&] { LookAt(FVector(-1350, 0, 90)); } },
-		{ TEXT("brain_carried"), 15, [&] { for (AItemPickup* Pickup : Me.GetPack()->GetReachablePickups()) { if (Pickup->Stack.Item == TEXT("brain")) Me.GetPack()->ServerPickUp(Pickup); } const int32 Cooler = Me.GetPack()->GetItems().IndexOfByPredicate([](const FPackItem& Item) { return Item.Item == TEXT("cooler"); }); Me.GetPack()->ServerCooler(Cooler); }, [&] { const FVector To(-1250, -330, 0); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
+		{ TEXT("brain_carried"), 15, [&] { for (AItemPickup* Pickup : Me.GetPack()->GetReachablePickups()) { if (Pickup->Stack.Item == TEXT("brain")) Me.GetPack()->PickUp(Pickup); } const int32 Cooler = Me.GetPack()->GetItems().IndexOfByPredicate([](const FPackItem& Item) { return Item.Item == TEXT("cooler"); }); Me.GetPack()->Cooler(Cooler); }, [&] { const FVector To(-1250, -330, 0); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
 		{ TEXT("storage_view"), 1.5, nullptr, [&] { const FVector To(-1400, -330, 0); LookAt(FVector(-1500, -420, 80)); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
 		{ TEXT("storage"), 1, [&] { Me.GetPack()->ServerStoreBrains(); Menu->OpenPack(); }, nullptr },
 		{ TEXT("from_storage"), 1.5, [&] { Menu->Close(); }, [&] { const FVector To(-1230, -330, 0); if (FVector::Dist2D(Me.GetActorLocation(), To) > 25) Me.AddMovementInput((To - Me.GetActorLocation()).GetSafeNormal2D()); } },
@@ -765,7 +822,7 @@ void UDevPilot::Tour(AFlatlineCharacter& Me, APlayerController& Player)
 		const FRotator View = Me.GetControlRotation();
 		UE_LOG(LogFlatline, Log, TEXT("TOUR %s speed=%.0f stance=%d eye=%.0f lean=%.2f weapon=%d rounds=%d chamber=%d blood=%d oxy=%d arms=%d condition=%d pitch=%.1f yaw=%.1f"), Step.Name,
 			Me.GetVelocity().Size2D(), static_cast<int32>(Move.GetStance()), Me.GetEyeLocation().Z - Me.GetPose().Feet.Z, Me.GetPose().Lean, Gun.GetIndex(),
-			Gun.GetFeed().Rounds, Gun.GetFeed().bChambered, V.BloodMl, V.Oxygen, V.Arms, V.Condition, FRotator::NormalizeAxis(View.Pitch), FRotator::NormalizeAxis(View.Yaw));
+			Gun.GetGun().Rounds, Gun.GetGun().bChambered, V.BloodMl, V.Oxygen, V.Arms, V.Condition, FRotator::NormalizeAxis(View.Pitch), FRotator::NormalizeAxis(View.Yaw));
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Tour") / FString::Printf(TEXT("%02d_%s.png"), TourStep, Step.Name), true, false);
 		++TourStep;
 		bEntered = false;

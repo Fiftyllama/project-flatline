@@ -69,5 +69,7 @@ private:
 	int32 FirstWound = 0;
 	int32 Held = INDEX_NONE;
 	bool bHeldTurned = false;
+	int32 ShopShelf = 0;
+	double NextSearch = 0;
 	double Opened = 0;
 };

@@ -9,20 +9,8 @@ class AFlatlineCharacter;
 class UCameraComponent;
 class UStaticMeshComponent;
 
-USTRUCT()
-struct FWeaponFeed
-{
-	GENERATED_BODY()
-
-	UPROPERTY() uint8 Rounds = 0;
-	UPROPERTY() uint8 Spare = 0;
-	UPROPERTY() bool bChambered = true;
-
-	bool Chamber();
-};
-
 /**
- * Magazine and chamber state plus firing. The owning client runs the same state for instant response;
+ * Using the gun in the weapon slot in hand (UPackComponent holds the guns). The owning client runs its own copy for instant response;
  * the server owns the truth, rewinds targets to what the shooter saw and decides every hit.
  */
 UCLASS()
@@ -41,8 +29,14 @@ public:
 	// Local player actions
 	void SetTrigger(bool bDown);
 	void Reload();
+	/** The reload button: a tap reloads on release, a long hold looks at the magazine instead. */
+	void HoldReload(bool bDown);
+	/** The magazine was looked at just now, so its exact count is known. */
+	bool KnowsRounds() const { return Now() < KnownUntil; }
+	bool IsChecking() const { return ReloadHeld > 0 && Now() > ReloadHeld + TapSec; }
 	void Cycle();
-	void Select(int32 NewIndex);
+	/** 0 long gun, 1 sidearm. */
+	void Select(int32 NewSlot);
 	bool bFocus = false;
 	bool bShowDetails = false;
 
@@ -51,10 +45,14 @@ public:
 	/** Server only. */
 	void ResetWeapons();
 
-	int32 GetIndex() const { return Index; }
+	/** Server only: puts that slot in hand. */
+	void Hold(int32 NewSlot);
+	int32 GetSlot() const { return Slot; }
+	/** Which weapon is in hand, or INDEX_NONE for empty hands. */
+	int32 GetIndex() const;
+	/** Harmless blanks with empty hands. */
 	const Flatline::Content::FWeaponSpec& GetSpec() const;
-	/** Empty until play begins: on joining, the HUD can draw before that. */
-	const FWeaponFeed& GetFeed() const { static const FWeaponFeed Empty; return Feeds.IsValidIndex(Index) ? Feeds[Index] : Empty; }
+	const struct FPackItem& GetGun() const;
 	bool IsReloading() const;
 	/** Not carrying, treating or collapsed; a drag leaves one hand for a pistol. */
 	bool HandsFree() const;
@@ -63,32 +61,40 @@ public:
 
 private:
 	friend class ULoadTest;
+	double Now() const;
 	void Fire();
 	/** Rules shared by client prediction and the server. Updates the feed and the timer when it returns true. */
 	bool Consume(double Slack);
 	void BeginReload();
 	bool CanUse() const;
-	double Now() const;
 	/** Server time of what this client is aiming at. */
 	double GetSeenTime(const FVector& Origin, const FVector& Direction) const;
 	void Resolve(const FVector& Origin, const FVector& Direction, double SeenTime);
-	void Sync() { ClientSync(Index, Feeds); }
+	/** The client guessed wrong: sends it the truth and clears its timers. */
+	void Sync();
+	struct FPackItem& EditGun();
+	static constexpr double TapSec = 0.35; // a longer press is a hold
+	static constexpr double LookSec = 1.2; // held this long, the count is seen
+	static constexpr double KnowSec = 4;   // and stays on screen
 	AFlatlineCharacter* GetCharacter() const;
 
 	UFUNCTION(Server, Reliable) void ServerFire(uint8 Weapon, FVector_NetQuantize100 Origin, FVector_NetQuantizeNormal Direction, double SeenTime);
 	UFUNCTION(Server, Reliable) void ServerReload();
 	UFUNCTION(Server, Reliable) void ServerCycle();
-	UFUNCTION(Server, Reliable) void ServerSelect(uint8 NewIndex);
-	UFUNCTION(Client, Reliable) void ClientSync(uint8 NewIndex, const TArray<FWeaponFeed>& NewFeeds);
+	UFUNCTION(Server, Reliable) void ServerSelect(uint8 NewSlot);
+	UFUNCTION(Client, Reliable) void ClientSync(uint8 NewSlot);
 	UFUNCTION(Client, Reliable) void ClientConfirmHit();
 	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(uint8 Weapon, FVector_NetQuantize Start, FVector_NetQuantize End, bool bSurface, AFlatlineCharacter* Victim);
 
-	UPROPERTY(Replicated) uint8 Index = 0;
-	UPROPERTY() TArray<FWeaponFeed> Feeds;
+	uint8 Slot = 0;
+	/** For everyone else: the weapon in hand, 255 for none. */
+	UPROPERTY(Replicated) uint8 Shown = 255;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ViewParts;
 
 	double ReadyTime = 0;
 	double ReloadDone = 0;
+	double ReloadHeld = 0;
+	double KnownUntil = 0;
 	bool bTrigger = false;
 	float Focus = 0;
 	float Kick = 0;

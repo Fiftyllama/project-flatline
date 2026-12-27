@@ -1,11 +1,12 @@
 {
-  "_doc": "Greybox weapons. round = family.type in impact_profiles.json. critical: a direct heart hit arrests, a direct brain hit destroys. range_cm: how far a shot reaches. one_arm_*: penalties when a two-handed weapon is used with one working arm.",
+  "_doc": "Greybox weapons. round = family.type in impact_profiles.json. critical: a direct heart hit arrests, a direct brain hit destroys. range_cm: how far a shot reaches. item, mag: this gun and its magazine in items.json. slot: long or sidearm. fill_s: time to put one round into a magazine or take it out. one_arm_*: penalties when a two-handed weapon is used with one working arm.",
   "one_arm_recoil_deg": 7.0,
   "one_arm_reload_multiplier": 2.0,
+  "fill_s": 0.6,
   "weapons": [
-    {"name": "Pistol",            "range_cm": 10000, "round": "A.plain", "magazine": 10, "interval_s": 0.25, "reload_s": 1.6, "automatic": false, "manual_action": false, "two_handed": false, "critical": false, "kick": 0.82, "pitch": 1.15},
-    {"name": "Bolt-action rifle", "range_cm": 80000, "round": "B.split", "magazine": 6,  "interval_s": 0.92, "reload_s": 2.6, "automatic": false, "manual_action": true,  "two_handed": true,  "critical": true,  "kick": 1.4,  "pitch": 0.76},
-    {"name": "SMG",               "range_cm": 20000, "round": "A.split", "magazine": 24, "interval_s": 0.08, "reload_s": 2.2, "automatic": true,  "manual_action": false, "two_handed": true,  "critical": true,  "kick": 0.58, "pitch": 1.37},
-    {"name": "MG",                "range_cm": 60000, "round": "B.plain", "magazine": 36, "interval_s": 0.15, "reload_s": 4.0, "automatic": true,  "manual_action": false, "two_handed": true,  "critical": true,  "kick": 1.1,  "pitch": 0.62}
+    {"name": "Pistol",            "item": "pistol", "mag": "mag_pistol", "slot": "sidearm", "range_cm": 10000, "round": "A.plain", "interval_s": 0.25, "reload_s": 1.6, "automatic": false, "manual_action": false, "two_handed": false, "critical": false, "kick": 0.82, "pitch": 1.15},
+    {"name": "Bolt-action rifle", "item": "rifle", "mag": "mag_rifle", "slot": "long", "range_cm": 80000, "round": "B.split", "interval_s": 0.92, "reload_s": 2.6, "automatic": false, "manual_action": true,  "two_handed": true,  "critical": true,  "kick": 1.4,  "pitch": 0.76},
+    {"name": "SMG",               "item": "smg", "mag": "mag_smg", "slot": "long", "range_cm": 20000, "round": "A.split", "interval_s": 0.08, "reload_s": 2.2, "automatic": true,  "manual_action": false, "two_handed": true,  "critical": true,  "kick": 0.58, "pitch": 1.37},
+    {"name": "MG",                "item": "mg", "mag": "mag_mg", "slot": "long", "range_cm": 60000, "round": "B.plain", "interval_s": 0.15, "reload_s": 4.0, "automatic": true,  "manual_action": false, "two_handed": true,  "critical": true,  "kick": 1.1,  "pitch": 0.62}
   ]
 }

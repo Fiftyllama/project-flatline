@@ -1,6 +1,6 @@
 {
-  "_doc": "Physical items. size = grid cells [width, height]. stack = most that fit in one place; for equipment with charges, the charges.",
-  "grid": [6, 4],
+  "_doc": "Physical items. size = grid cells [width, height]. stack = most that fit in one place; for equipment with charges, the charges. holds: a magazine and how many rounds go in. calibre: which rounds fit a magazine, or what kind of round this is. Guns are linked from weapons.json.",
+  "grid": [6, 5],
   "items": {
     "dressing":    {"name": "Dressing",       "size": [1, 1], "stack": 4},
     "packing":     {"name": "Wound packing",  "size": [1, 1], "stack": 3},
@@ -29,6 +29,18 @@
     "setting_kit": {"name": "Bone kit",       "size": [2, 1], "stack": 1},
     "defib":       {"name": "Defibrillator",  "size": [2, 2], "stack": 6},
     "blood_o_neg": {"name": "Blood O-",       "size": [1, 1], "stack": 2, "blood_type": "O-"},
-    "blood_a_pos": {"name": "Blood A+",       "size": [1, 1], "stack": 2, "blood_type": "A+"}
+    "blood_a_pos": {"name": "Blood A+",       "size": [1, 1], "stack": 2, "blood_type": "A+"},
+    "pistol":      {"name": "Pistol",         "size": [2, 1], "stack": 1},
+    "smg":         {"name": "SMG",            "size": [3, 2], "stack": 1},
+    "rifle":       {"name": "Rifle",          "size": [5, 1], "stack": 1},
+    "mg":          {"name": "MG",             "size": [5, 2], "stack": 1},
+    "mag_pistol":  {"name": "Pistol mag",     "size": [1, 1], "stack": 1, "holds": 10, "calibre": "small"},
+    "mag_smg":     {"name": "SMG mag",        "size": [1, 1], "stack": 1, "holds": 24, "calibre": "small"},
+    "mag_rifle":   {"name": "Rifle mag",      "size": [1, 1], "stack": 1, "holds": 6,  "calibre": "rifle"},
+    "mag_mg":      {"name": "MG mag",         "size": [2, 1], "stack": 1, "holds": 36, "calibre": "rifle"},
+    "rounds_small": {"name": "Small rounds",  "size": [1, 1], "stack": 30, "calibre": "small"},
+    "rounds_rifle": {"name": "Rifle rounds",  "size": [1, 1], "stack": 20, "calibre": "rifle"},
+    "pack_small":  {"name": "Small pack",     "size": [1, 1], "stack": 60, "calibre": "small"},
+    "pack_rifle":  {"name": "Rifle pack",     "size": [1, 1], "stack": 40, "calibre": "rifle"}
   }
 }

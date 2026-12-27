@@ -4,6 +4,10 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
+#include "WeaponComponent.h"
+#include "TimerManager.h"
+#include "FlatlineMovement.h"
+#include "CareComponent.h"
 #include "FlatlineCharacter.h"
 #include "HaulComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -19,6 +23,45 @@ using namespace Flatline;
 namespace
 {
 	const Content::FItemSpec& SpecOf(FName Item) { return Content::GetMedicalTables()->Items.FindChecked(Item); }
+}
+
+/** Working in a menu moves neither feet nor eyes, but it is not idling. */
+static void NoteActive(const AFlatlineCharacter& Me)
+{
+	if (AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(Me.GetPlayerState()))
+	{
+		Player->LastActive = Me.GetWorld()->GetTimeSeconds();
+	}
+}
+
+FPackItem FPackItem::Make(FName Item, int32 Count)
+{
+	const Content::FItemSpec& Spec = SpecOf(Item);
+	FPackItem New;
+	New.Item = Item;
+	New.Count = Count;
+	New.Rounds = Spec.Holds;
+	if (Spec.IsPart())
+	{
+		New.Parts.AddDefaulted_GetRef().Item = Item;
+	}
+	if (Spec.Gun >= 0)
+	{
+		New.bMag = New.bChambered = true;
+		New.Rounds = Content::GetMedicalTables()->Weapons[Spec.Gun].Magazine - 1; // one is in the chamber
+	}
+	return New;
+}
+
+bool FPackItem::Chamber()
+{
+	if (bChambered || Rounds == 0)
+	{
+		return false;
+	}
+	--Rounds;
+	bChambered = true;
+	return true;
 }
 
 FIntRect FPackItem::GetArea() const
@@ -66,13 +109,7 @@ int32 FPackGrid::Add(TArray<FPackItem>& Items, FName Item, int32 Count)
 	}
 	while (Count > 0)
 	{
-		FPackItem New;
-		New.Item = Item;
-		New.Count = FMath::Min(Count, Stack);
-		if (SpecOf(Item).IsPart())
-		{
-			New.Parts.AddDefaulted_GetRef().Item = Item;
-		}
+		const FPackItem New = FPackItem::Make(Item, FMath::Min(Count, Stack));
 		if (!Place(Items, New))
 		{
 			return Count;
@@ -205,6 +242,118 @@ int32 FPackGrid::Count(const TArray<FPackItem>& Items, FName Item)
 	return Total;
 }
 
+void FPackGrid::Put(TArray<FPackItem>& Items, FPackItem& Stack)
+{
+	const Content::FItemSpec& Spec = SpecOf(Stack.Item);
+	if (Spec.IsPart())
+	{
+		Stack.Count = StoreOrgan(Items, Stack.Parts[0]) ? 0 : 1;
+	}
+	else if (Spec.Stack > 1)
+	{
+		Stack.Count = Add(Items, Stack.Item, Stack.Count);
+	}
+	else
+	{
+		Stack.Count = Place(Items, Stack) ? 0 : 1; // carries its own state
+	}
+}
+
+void FPackGrid::PutAt(TArray<FPackItem>& Items, FPackItem& Stack, FIntPoint Cell, bool bTurned)
+{
+	const Content::FItemSpec& Spec = SpecOf(Stack.Item);
+	if (const int32 Under = At(Items, Cell); Under != INDEX_NONE)
+	{
+		FPackItem& There = Items[Under];
+		if (There.Item == Stack.Item && Spec.Stack > 1)
+		{
+			const int32 Moved = FMath::Min<int32>(Spec.Stack - There.Count, Stack.Count);
+			There.Count += Moved;
+			Stack.Count -= Moved;
+			return;
+		}
+		if (!Spec.Organs.IsEmpty() && There.Parts.Num() < SpecOf(There.Item).Cools)
+		{
+			There.Parts.Add(Stack.Parts[0]);
+			Stack.Count = 0;
+			return;
+		}
+	}
+	FPackItem New = Stack;
+	New.X = Cell.X;
+	New.Y = Cell.Y;
+	New.bTurned = bTurned;
+	if (Fits(Items, New))
+	{
+		Items.Add(New);
+		Stack.Count = 0;
+	}
+}
+
+int32 FPackGrid::BestMag(const TArray<FPackItem>& Items, FName Mag)
+{
+	int32 Best = INDEX_NONE;
+	for (int32 i = 0; i < Items.Num(); ++i)
+	{
+		if (Items[i].Item == Mag && Items[i].Rounds > (Best == INDEX_NONE ? 0 : Items[Best].Rounds))
+		{
+			Best = i;
+		}
+	}
+	return Best;
+}
+
+bool FPackGrid::FillOne(TArray<FPackItem>& Items)
+{
+	FPackItem* Mag = Items.FindByPredicate([](const FPackItem& Entry) { return Entry.Filling != 0; });
+	if (!Mag || Mag->Rounds >= SpecOf(Mag->Item).Holds)
+	{
+		return false;
+	}
+	int32 Source = INDEX_NONE;
+	for (int32 i = 0; i < Items.Num(); ++i)
+	{
+		const Content::FItemSpec& Spec = SpecOf(Items[i].Item);
+		if (Spec.IsRounds() && Spec.Calibre == SpecOf(Mag->Item).Calibre && (Source == INDEX_NONE || Spec.Stack < SpecOf(Items[Source].Item).Stack))
+		{
+			Source = i; // loose rounds hold less than a pack, so they go first
+		}
+	}
+	if (Source == INDEX_NONE)
+	{
+		return false;
+	}
+	++Mag->Rounds;
+	if (--Items[Source].Count == 0)
+	{
+		Items.RemoveAt(Source);
+	}
+	return true;
+}
+
+bool FPackGrid::EmptyOne(TArray<FPackItem>& Items)
+{
+	const int32 Mag = Items.IndexOfByPredicate([](const FPackItem& Entry) { return Entry.Filling != 0; });
+	if (Mag == INDEX_NONE || Items[Mag].Rounds == 0)
+	{
+		return false;
+	}
+	FName Loose;
+	for (const auto& Entry : Content::GetMedicalTables()->Items)
+	{
+		if (Entry.Value.IsRounds() && Entry.Value.Calibre == SpecOf(Items[Mag].Item).Calibre && (Loose.IsNone() || Entry.Value.Stack < SpecOf(Loose).Stack))
+		{
+			Loose = Entry.Key;
+		}
+	}
+	if (Loose.IsNone() || Add(Items, Loose, 1) > 0)
+	{
+		return false;
+	}
+	--Items[Mag].Rounds;
+	return true;
+}
+
 // ---- Pickup ----
 
 AItemPickup::AItemPickup()
@@ -235,6 +384,11 @@ void AItemPickup::BeginPlay()
 		Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.75f, 0.7f, 0.5f));
 		Mesh->SetMaterial(0, Material);
 		Mesh->SetWorldScale3D(FVector(0.18, 0.24, 0.1));
+		if (!Stack.Item.IsNone() && SpecOf(Stack.Item).Gun >= 0)
+		{
+			Mesh->SetWorldScale3D(FVector(0.05, 0.2 * SpecOf(Stack.Item).Size.X, 0.08));
+			Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.03f, 0.035f));
+		}
 		if (const TOptional<Medical::ERegion> Limb = Stack.Item.IsNone() ? TOptional<Medical::ERegion>() : SpecOf(Stack.Item).Limb)
 		{
 			const bool bArm = *Limb == Medical::ERegion::ArmL || *Limb == Medical::ERegion::ArmR;
@@ -260,12 +414,14 @@ UPackComponent::UPackComponent()
 	PrimaryComponentTick.bCanEverTick = true;
 	PrimaryComponentTick.TickInterval = 1;
 	SetIsReplicatedByDefault(true);
+	Guns.SetNum(2);
 }
 
 void UPackComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(UPackComponent, Items, COND_OwnerOnly);
+	DOREPLIFETIME_CONDITION(UPackComponent, Searched, COND_OwnerOnly);
 	DOREPLIFETIME(UPackComponent, Role);
 }
 
@@ -367,7 +523,7 @@ void UPackComponent::DropPart(const FOrganPart& Part)
 	Loose.Item = Part.Item;
 	Loose.Count = 1;
 	Loose.Parts = { Part };
-	Drop(Loose);
+	DropStack(Loose);
 }
 
 void UPackComponent::DropBeside(const FOrganPart& Part, bool bRight)
@@ -376,7 +532,7 @@ void UPackComponent::DropBeside(const FOrganPart& Part, bool bRight)
 	Loose.Item = Part.Item;
 	Loose.Count = 1;
 	Loose.Parts = { Part };
-	Drop(Loose, GetOwner()->GetActorRightVector() * (bRight ? 75 : -75));
+	DropStack(Loose, GetOwner()->GetActorRightVector() * (bRight ? 75 : -75));
 }
 
 FOrganPart FOrganPart::FromLimb(FName Item, const Medical::FLimbState& Limb)
@@ -440,34 +596,314 @@ bool UPackComponent::TakeLimb(FName Item, FOrganPart& OutPart)
 	return false;
 }
 
-void UPackComponent::ServerCooler_Implementation(uint8 Index)
+// ---- Moving items ----
+
+bool UPackComponent::CanSearch(const AFlatlineCharacter* Body) const
 {
-	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
-	if (!Items.IsValidIndex(Index) || !CanHandleItems() || Items[Index].Parts.IsEmpty() || SpecOf(Items[Index].Item).Limb)
+	return Body && Body != GetOwner() && !Body->GetMedical()->IsConscious() && CastChecked<AFlatlineCharacter>(GetOwner())->GetCare()->CanReach(Body);
+}
+
+void UPackComponent::ServerTransfer_Implementation(FItemPlace From, FItemPlace To)
+{
+	AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	NoteActive(*Me);
+	Me->GetHaul()->BreakFree();
+	AItemPickup* Pickup = Cast<AItemPickup>(From.Holder);
+	AFlatlineCharacter* Body = Cast<AFlatlineCharacter>(From.Holder);
+	const bool bOther = Body && Body != Me;
+	if (!CanHandleItems() || (From.Holder && !Pickup && !Body) || (bOther && !CanSearch(Body)) || (Pickup && (!CanReach(Pickup) || Pickup->IsActorBeingDestroyed())))
 	{
 		return;
 	}
-	const FOrganPart Part = Items[Index].Parts.Last();
-	if (SpecOf(Items[Index].Item).Cools > 0)
+
+	// Lift it.
+	UPackComponent& Source = bOther ? *Body->GetPack() : *this;
+	const bool bSlot = !Pickup && From.IsSlot();
+	const int32 Slot = From.Index == FItemPlace::Sidearm ? 1 : 0;
+	if (!Pickup && (bSlot ? Source.Guns[Slot].Item.IsNone() : !Source.Items.IsValidIndex(From.Index)))
 	{
-		FPackItem Loose;
-		Loose.Item = Part.Item;
-		Loose.Count = 1;
-		Loose.Parts = { Part };
-		if (FPackGrid::Place(Items, Loose))
-		{
-			Items[Index].Parts.Pop();
-		}
 		return;
 	}
-	for (FPackItem& Entry : Items)
+	FPackItem& Origin = Pickup ? Pickup->Stack : bSlot ? Source.Guns[Slot] : Source.Items[From.Index];
+	const bool bPart = From.Part >= 0;
+	if (bPart && (!Origin.Parts.IsValidIndex(From.Part) || SpecOf(Origin.Item).Cools == 0))
 	{
-		if (Entry.Parts.Num() < SpecOf(Entry.Item).Cools)
+		return;
+	}
+	FPackItem Stack = Origin;
+	if (bPart)
+	{
+		Stack = FPackItem();
+		Stack.Item = Origin.Parts[From.Part].Item;
+		Stack.Count = 1;
+		Stack.Parts = { Origin.Parts[From.Part] };
+		Origin.Parts.RemoveAt(From.Part);
+	}
+	else if (bSlot)
+	{
+		Origin = FPackItem();
+	}
+	else if (!Pickup)
+	{
+		Source.Items.RemoveAt(From.Index);
+	}
+	Stack.Filling = 0;
+
+	// Put it down, and whatever did not go back where it was.
+	const FPackItem Lifted = Stack;
+	PutInto(Stack, To);
+	if (Pickup)
+	{
+		if (bPart && Stack.Count > 0) Pickup->Stack.Parts.Insert(Lifted.Parts[0], From.Part);
+		if (!bPart) Pickup->Stack.Count = Stack.Count;
+		if (Pickup->Stack.Count == 0) Pickup->Destroy();
+	}
+	else if (Stack.Count > 0)
+	{
+		if (bPart) Source.Items[From.Index].Parts.Insert(Lifted.Parts[0], From.Part);
+		else if (bSlot) Source.Guns[Slot] = Stack;
+		else Source.Items.Insert(Stack, From.Index);
+	}
+	if (bSlot || To.IsSlot() || SpecOf(Lifted.Item).Gun >= 0)
+	{
+		SyncGuns();
+		if (bOther) Source.SyncGuns();
+	}
+	if (bOther) StepSearch();
+}
+
+void UPackComponent::PutInto(FPackItem& Stack, const FItemPlace& To)
+{
+	const int32 Gun = SpecOf(Stack.Item).Gun;
+	const int32 Fits = Gun >= 0 ? Content::GetMedicalTables()->Weapons[Gun].Slot : INDEX_NONE;
+	if (To.Index == FItemPlace::Ground)
+	{
+		DropStack(Stack);
+		Stack.Count = 0;
+	}
+	else if (To.IsSlot())
+	{
+		if (Fits != (To.Index == FItemPlace::Sidearm ? 1 : 0))
 		{
-			Entry.Parts.Add(Part);
-			Items.RemoveAt(Index);
 			return;
 		}
+		// The gun that was there goes into the pack, or to the ground.
+		FPackItem Old = Guns[Fits];
+		Guns[Fits] = Stack;
+		Stack.Count = 0;
+		if (!Old.Item.IsNone())
+		{
+			FPackGrid::Put(Items, Old);
+			if (Old.Count > 0) DropStack(Old);
+		}
+	}
+	else if (To.X >= 0)
+	{
+		FPackGrid::PutAt(Items, Stack, FIntPoint(To.X, To.Y), To.bTurned);
+	}
+	else if (Fits != INDEX_NONE && Guns[Fits].Item.IsNone())
+	{
+		Guns[Fits] = Stack;
+		Stack.Count = 0;
+	}
+	else
+	{
+		FPackGrid::Put(Items, Stack);
+	}
+}
+
+void UPackComponent::Move(uint8 Index, int8 X, int8 Y, bool bTurned)
+{
+	FItemPlace From, To;
+	From.Index = Index;
+	To.X = X;
+	To.Y = Y;
+	To.bTurned = bTurned;
+	ServerTransfer(From, To);
+}
+
+void UPackComponent::Drop(uint8 Index)
+{
+	FItemPlace From, To;
+	From.Index = Index;
+	To.Index = FItemPlace::Ground;
+	ServerTransfer(From, To);
+}
+
+void UPackComponent::PickUp(AItemPickup* Pickup)
+{
+	FItemPlace From;
+	From.Holder = Pickup;
+	if (Pickup) ServerTransfer(From, FItemPlace());
+}
+
+void UPackComponent::TakeFrom(AFlatlineCharacter* Body, uint8 Index)
+{
+	FItemPlace From;
+	From.Holder = Body;
+	From.Index = Index;
+	if (Body) ServerTransfer(From, FItemPlace());
+}
+
+void UPackComponent::Cooler(uint8 Index)
+{
+	if (!Items.IsValidIndex(Index) || Items[Index].Parts.IsEmpty())
+	{
+		return;
+	}
+	FItemPlace From, To;
+	From.Index = Index;
+	if (SpecOf(Items[Index].Item).Cools > 0)
+	{
+		// Out, and next to it: a free place has to be named, or it would go straight back in.
+		FPackItem Loose = FPackItem::Make(Items[Index].Parts.Last().Item);
+		TArray<FPackItem> Trial = Items;
+		if (!FPackGrid::Place(Trial, Loose))
+		{
+			return;
+		}
+		From.Part = Items[Index].Parts.Num() - 1;
+		To.X = Trial.Last().X;
+		To.Y = Trial.Last().Y;
+		To.bTurned = Trial.Last().bTurned;
+	}
+	ServerTransfer(From, To);
+}
+
+void UPackComponent::Receive(FPackItem Stack)
+{
+	PutInto(Stack, FItemPlace());
+	if (Stack.Count > 0)
+	{
+		DropStack(Stack);
+	}
+	SyncGuns();
+}
+
+void UPackComponent::Clear()
+{
+	Items.Reset();
+	Guns.Reset();
+	Guns.SetNum(2);
+	SyncGuns();
+}
+
+void UPackComponent::Equip(FName Gun)
+{
+	const int32 Slot = Content::GetMedicalTables()->Weapons[SpecOf(Gun).Gun].Slot;
+	Guns[Slot] = FPackItem::Make(Gun);
+	CastChecked<AFlatlineCharacter>(GetOwner())->GetWeapon()->Hold(Slot);
+	SyncGuns();
+}
+
+void UPackComponent::ServerGive_Implementation(FName Gun)
+{
+#if !UE_BUILD_SHIPPING
+	if (const Content::FItemSpec* Spec = Content::GetMedicalTables()->Items.Find(Gun); Spec && Spec->Gun >= 0)
+	{
+		Equip(Gun);
+	}
+#endif
+}
+
+void UPackComponent::SyncGuns()
+{
+	if (GetOwner()->HasAuthority() && GetOwner()->GetNetConnection())
+	{
+		ClientGuns(Guns);
+	}
+}
+
+void UPackComponent::ClientGuns_Implementation(const TArray<FPackItem>& NewGuns)
+{
+	if (!GetOwner()->HasAuthority() && NewGuns.Num() == Guns.Num())
+	{
+		Guns = NewGuns;
+	}
+}
+
+// ---- Searching ----
+
+void UPackComponent::ServerSearch_Implementation(AFlatlineCharacter* Body)
+{
+	Searched = FSearched();
+	if (CanHandleItems() && CanSearch(Body))
+	{
+		Searched.Body = Body;
+		GetWorld()->GetTimerManager().SetTimer(SearchTimer, this, &UPackComponent::StepSearch, 0.25f, true);
+		StepSearch();
+	}
+	else
+	{
+		GetWorld()->GetTimerManager().ClearTimer(SearchTimer);
+	}
+}
+
+void UPackComponent::StepSearch()
+{
+	if (!CanHandleItems() || !CanSearch(Searched.Body))
+	{
+		Searched = FSearched();
+		GetWorld()->GetTimerManager().ClearTimer(SearchTimer);
+		return;
+	}
+	Searched.Items = Searched.Body->GetPack()->Items;
+	Searched.Guns = Searched.Body->GetPack()->Guns;
+}
+
+// ---- Ammunition ----
+
+bool UPackComponent::SwapMag(int32 Slot)
+{
+	FPackItem& Gun = Guns[Slot];
+	const int32 Kind = Gun.Item.IsNone() ? INDEX_NONE : SpecOf(Gun.Item).Gun;
+	const int32 Best = Kind == INDEX_NONE ? INDEX_NONE : FPackGrid::BestMag(Items, Content::GetMedicalTables()->Weapons[Kind].Mag);
+	if (Best == INDEX_NONE || (Gun.bMag && Items[Best].Rounds <= Gun.Rounds))
+	{
+		return false;
+	}
+	const uint8 Fresh = Items[Best].Rounds;
+	if (GetOwner()->HasAuthority())
+	{
+		StopFilling();
+		if (Gun.bMag) Items[Best].Rounds = Gun.Rounds; // the old one takes its place
+		else Items.RemoveAt(Best);
+	}
+	Gun.Rounds = Fresh;
+	Gun.bMag = true;
+	return true;
+}
+
+void UPackComponent::StopFilling()
+{
+	for (FPackItem& Entry : Items)
+	{
+		Entry.Filling = 0;
+	}
+	GetWorld()->GetTimerManager().ClearTimer(FillTimer);
+}
+
+void UPackComponent::ServerFill_Implementation(uint8 Index, int8 Way)
+{
+	AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	NoteActive(*Me);
+	Me->GetHaul()->BreakFree();
+	StopFilling();
+	if (Way != 0 && Items.IsValidIndex(Index) && SpecOf(Items[Index].Item).Holds > 0)
+	{
+		Items[Index].Filling = Way > 0 ? 1 : -1;
+		GetWorld()->GetTimerManager().SetTimer(FillTimer, this, &UPackComponent::StepFilling, Content::GetMedicalTables()->FillSec, true);
+	}
+}
+
+void UPackComponent::StepFilling()
+{
+	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
+	const FPackItem* Mag = Items.FindByPredicate([](const FPackItem& Entry) { return Entry.Filling != 0; });
+	const bool bHands = CanHandleItems() && Me->GetWeapon()->HandsFree() && !Me->GetHaul()->IsHauling() && !Me->GetFlatlineMovement()->IsSprinting() && Me->GetMedical()->GetVitals().Arms == 2;
+	if (!Mag || !bHands || !(Mag->Filling > 0 ? FPackGrid::FillOne(Items) : FPackGrid::EmptyOne(Items)))
+	{
+		StopFilling();
 	}
 }
 
@@ -480,10 +916,19 @@ void UPackComponent::Restock()
 {
 	DropMinds();
 	Items.Reset();
-	for (const TPair<FName, int32>& Entry : Content::GetMedicalTables()->Roles[Role].Kit)
+	Guns.Reset();
+	Guns.SetNum(2);
+	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+	for (const FName Gun : Tables.Roles[Role].Guns)
+	{
+		Guns[Tables.Weapons[SpecOf(Gun).Gun].Slot] = FPackItem::Make(Gun);
+	}
+	for (const TPair<FName, int32>& Entry : Tables.Roles[Role].Kit)
 	{
 		FPackGrid::Add(Items, Entry.Key, Entry.Value);
 	}
+	CastChecked<AFlatlineCharacter>(GetOwner())->GetWeapon()->Hold(Guns[0].Item.IsNone() ? 1 : 0);
+	SyncGuns();
 }
 
 bool UPackComponent::CanHandleItems() const
@@ -572,15 +1017,6 @@ void UPackComponent::ServerStandIn_Implementation()
 	}
 }
 
-/** Working in a menu moves neither feet nor eyes, but it is not idling. */
-static void NoteActive(const AFlatlineCharacter& Me)
-{
-	if (AFlatlinePlayerState* Player = Cast<AFlatlinePlayerState>(Me.GetPlayerState()))
-	{
-		Player->LastActive = Me.GetWorld()->GetTimeSeconds();
-	}
-}
-
 void UPackComponent::ServerOrder_Implementation(AMachine* Machine, FName Item)
 {
 	AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
@@ -615,58 +1051,13 @@ void UPackComponent::ServerTakeSupply_Implementation(FName Item)
 		{
 			return;
 		}
-		// What does not fit lands on the ground: it has been paid for.
-		if (const int32 Left = FPackGrid::Add(Items, Item, SpecOf(Item).Stack))
-		{
-			FPackItem Rest;
-			Rest.Item = Item;
-			Rest.Count = Left;
-			Drop(Rest);
-		}
+		Receive(FPackItem::Make(Item, SpecOf(Item).Stack)); // what does not fit lands on the ground: it has been paid for
 		return;
 	}
-	if (!SpecOf(Item).IsPart())
-	{
-		FPackGrid::Add(Items, Item, SpecOf(Item).Stack);
-	}
-	else
-	{
-		FOrganPart Fresh;
-		Fresh.Item = Item;
-		FPackGrid::StoreOrgan(Items, Fresh);
-	}
+	Receive(FPackItem::Make(Item, SpecOf(Item).Stack));
 }
 
-void UPackComponent::ServerMove_Implementation(uint8 Index, int8 X, int8 Y, bool bTurned)
-{
-	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
-	if (!Items.IsValidIndex(Index) || !CanHandleItems())
-	{
-		return;
-	}
-	FPackItem Moved = Items[Index];
-	Moved.X = X;
-	Moved.Y = Y;
-	Moved.bTurned = bTurned;
-	if (FPackGrid::Fits(Items, Moved, Index))
-	{
-		Items[Index] = Moved;
-	}
-}
-
-void UPackComponent::ServerDrop_Implementation(uint8 Index)
-{
-	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
-	if (!Items.IsValidIndex(Index) || !CanHandleItems())
-	{
-		return;
-	}
-	const FPackItem Stack = Items[Index];
-	Items.RemoveAt(Index);
-	Drop(Stack);
-}
-
-void UPackComponent::Drop(const FPackItem& Stack, FVector Offset)
+void UPackComponent::DropStack(const FPackItem& Stack, FVector Offset)
 {
 	const AFlatlineCharacter* Me = CastChecked<AFlatlineCharacter>(GetOwner());
 	// In front of the feet, but not through a wall.
@@ -689,29 +1080,6 @@ void UPackComponent::Drop(const FPackItem& Stack, FVector Offset)
 	AItemPickup* Pickup = GetWorld()->SpawnActorDeferred<AItemPickup>(AItemPickup::StaticClass(), FTransform(To));
 	Pickup->Stack = Stack;
 	Pickup->FinishSpawning(FTransform(To));
-}
-
-void UPackComponent::ServerPickUp_Implementation(AItemPickup* Pickup)
-{
-	CastChecked<AFlatlineCharacter>(GetOwner())->GetHaul()->BreakFree();
-	if (!CanReach(Pickup) || !CanHandleItems() || Pickup->IsActorBeingDestroyed())
-	{
-		return;
-	}
-	const Content::FItemSpec& Spec = SpecOf(Pickup->Stack.Item);
-	if (Spec.Cools > 0 || Spec.IsPart()) // these carry their own state
-	{
-		if (Spec.Cools > 0 ? FPackGrid::Place(Items, Pickup->Stack) : FPackGrid::StoreOrgan(Items, Pickup->Stack.Parts[0]))
-		{
-			Pickup->Destroy();
-		}
-		return;
-	}
-	Pickup->Stack.Count = FPackGrid::Add(Items, Pickup->Stack.Item, Pickup->Stack.Count);
-	if (Pickup->Stack.Count == 0)
-	{
-		Pickup->Destroy();
-	}
 }
 
 void UPackComponent::ServerChooseRole_Implementation(uint8 NewRole)

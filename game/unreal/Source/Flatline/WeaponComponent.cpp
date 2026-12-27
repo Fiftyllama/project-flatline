@@ -14,6 +14,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "MedicalComponent.h"
 #include "Net/UnrealNetwork.h"
+#include "PackComponent.h"
 
 using namespace Flatline;
 using namespace Flatline::Medical;
@@ -28,17 +29,6 @@ namespace
 	TAutoConsoleVariable<int32> CVarLagCompensation(TEXT("flatline.LagCompensation"), 1, TEXT("Rewind targets to what the shooter saw."), ECVF_Cheat);
 }
 
-bool FWeaponFeed::Chamber()
-{
-	if (bChambered || Rounds == 0)
-	{
-		return false;
-	}
-	--Rounds;
-	bChambered = true;
-	return true;
-}
-
 UWeaponComponent::UWeaponComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
@@ -48,7 +38,7 @@ UWeaponComponent::UWeaponComponent()
 void UWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
-	DOREPLIFETIME_CONDITION(UWeaponComponent, Index, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(UWeaponComponent, Shown, COND_SkipOwner);
 }
 
 AFlatlineCharacter* UWeaponComponent::GetCharacter() const
@@ -56,33 +46,58 @@ AFlatlineCharacter* UWeaponComponent::GetCharacter() const
 	return CastChecked<AFlatlineCharacter>(GetOwner());
 }
 
+const FPackItem& UWeaponComponent::GetGun() const
+{
+	return GetCharacter()->GetPack()->GetGun(Slot);
+}
+
+FPackItem& UWeaponComponent::EditGun()
+{
+	return GetCharacter()->GetPack()->EditGun(Slot);
+}
+
+int32 UWeaponComponent::GetIndex() const
+{
+	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
+	if (!GetOwner()->HasAuthority() && !GetCharacter()->IsLocallyControlled())
+	{
+		return Tables.Weapons.IsValidIndex(Shown) ? Shown : INDEX_NONE;
+	}
+	const Content::FItemSpec* Item = Tables.Items.Find(GetGun().Item);
+	return Item ? Item->Gun : INDEX_NONE;
+}
+
 const Content::FWeaponSpec& UWeaponComponent::GetSpec() const
 {
-	return Content::GetMedicalTables()->Weapons[Index];
+	static const Content::FWeaponSpec None;
+	const int32 Index = GetIndex();
+	return Index == INDEX_NONE ? None : Content::GetMedicalTables()->Weapons[Index];
 }
 
 void UWeaponComponent::BeginPlay()
 {
 	Super::BeginPlay();
-	Feeds.Reset();
-	for (const Content::FWeaponSpec& Spec : Content::GetMedicalTables()->Weapons)
+}
+
+void UWeaponComponent::Hold(int32 NewSlot)
+{
+	Slot = NewSlot;
+	Sync();
+}
+
+void UWeaponComponent::Sync()
+{
+	ReloadDone = 0;
+	if (GetOwner()->HasAuthority() && GetOwner()->GetNetConnection())
 	{
-		FWeaponFeed& Feed = Feeds.AddDefaulted_GetRef();
-		Feed.Rounds = Spec.Magazine - 1; // one is in the chamber
-		Feed.Spare = Spec.Magazine;
+		GetCharacter()->GetPack()->SyncGuns();
+		ClientSync(Slot);
 	}
 }
 
 void UWeaponComponent::ResetWeapons()
 {
-	for (int32 i = 0; i < Feeds.Num(); ++i)
-	{
-		const int32 Magazine = Content::GetMedicalTables()->Weapons[i].Magazine;
-		Feeds[i].Rounds = Magazine - 1;
-		Feeds[i].Spare = Magazine;
-		Feeds[i].bChambered = true;
-	}
-	ReadyTime = ReloadDone = 0;
+	ReadyTime = 0;
 	Sync();
 }
 
@@ -96,7 +111,7 @@ bool UWeaponComponent::IsReloading() const
 bool UWeaponComponent::CanUse() const
 {
 	const UMedicalComponent* Medical = GetCharacter()->GetMedical();
-	return Feeds.IsValidIndex(Index) && Medical->IsConscious() && Medical->GetVitals().Arms > 0 && !Medical->GetVitals().GetPainTier().bCollapse && HandsFree();
+	return GetIndex() != INDEX_NONE && Medical->IsConscious() && Medical->GetVitals().Arms > 0 && !Medical->GetVitals().GetPainTier().bCollapse && HandsFree();
 }
 
 bool UWeaponComponent::HandsFree() const
@@ -108,7 +123,11 @@ bool UWeaponComponent::HandsFree() const
 bool UWeaponComponent::Consume(double Slack)
 {
 	const double Now = GetWorld()->GetTimeSeconds();
-	FWeaponFeed& Feed = Feeds[Index];
+	if (GetOwner()->HasAuthority())
+	{
+		GetCharacter()->GetPack()->StopFilling();
+	}
+	FPackItem& Feed = EditGun();
 	if (!CanUse() || !Feed.bChambered || Now + Slack < ReadyTime || Now + Slack < ReloadDone)
 	{
 		return false;
@@ -132,7 +151,11 @@ void UWeaponComponent::BeginReload()
 	const Content::FMedicalTables& Tables = *Content::GetMedicalTables();
 	const FOwnVitals& Vitals = GetCharacter()->GetMedical()->GetVitals();
 	const bool bOneArm = Vitals.Arms < 2 || GetCharacter()->GetHaul()->IsHauling();
-	Swap(Feeds[Index].Rounds, Feeds[Index].Spare);
+	if (!GetCharacter()->GetPack()->SwapMag(Slot))
+	{
+		return; // nothing fuller to put in
+	}
+	KnownUntil = 0;
 	ReloadDone = Now() + GetSpec().ReloadSec * FMath::Max(bOneArm ? Tables.OneArmReloadMultiplier : 1.0, Vitals.GetPainTier().Handling);
 }
 
@@ -155,12 +178,12 @@ void UWeaponComponent::SetTrigger(bool bDown)
 void UWeaponComponent::Fire()
 {
 	AFlatlineCharacter* Character = GetCharacter();
-	if (GetSpec().bManualAction && !GetFeed().bChambered)
+	if (GetIndex() != INDEX_NONE && GetSpec().bManualAction && !GetGun().bChambered)
 	{
 		Cycle();
 		return;
 	}
-	if (!Consume(0))
+	if (IsChecking() || !Consume(0))
 	{
 		return;
 	}
@@ -173,7 +196,7 @@ void UWeaponComponent::Fire()
 	Sounds::Play(GetWorld(), Sounds::ECue::Snap, Spec.Pitch);
 	Sounds::Play(GetWorld(), Sounds::ECue::Tail);
 
-	ServerFire(Index, Origin, Direction, GetSeenTime(Origin, Direction));
+	ServerFire(GetIndex(), Origin, Direction, GetSeenTime(Origin, Direction));
 
 	if (Spec.bTwoHanded && Character->GetMedical()->GetVitals().Arms < 2)
 	{
@@ -215,25 +238,30 @@ void UWeaponComponent::Reload()
 
 void UWeaponComponent::Cycle()
 {
-	if (CanUse() && !IsReloading() && Feeds[Index].Chamber())
+	if (CanUse() && !IsReloading() && EditGun().Chamber())
 	{
 		ServerCycle();
 	}
 }
 
-void UWeaponComponent::Select(int32 NewIndex)
+void UWeaponComponent::Select(int32 NewSlot)
 {
-	const int32 Count = Feeds.Num();
-	if (Count == 0)
+	NewSlot = (NewSlot % 2 + 2) % 2;
+	if (NewSlot != Slot && !GetCharacter()->GetPack()->GetGun(NewSlot).Item.IsNone())
 	{
-		return; // play has not begun yet
+		Slot = NewSlot;
+		ReloadDone = KnownUntil = 0; // the shot interval carries over, so switching cannot beat it
+		ServerSelect(Slot);
 	}
-	NewIndex = (NewIndex % Count + Count) % Count;
-	if (NewIndex != Index)
+}
+
+void UWeaponComponent::HoldReload(bool bDown)
+{
+	const bool bTap = !bDown && ReloadHeld > 0 && !IsChecking();
+	ReloadHeld = bDown && CanUse() && !IsReloading() ? Now() : 0;
+	if (bTap)
 	{
-		Index = NewIndex;
-		ReloadDone = 0; // the shot interval carries over, so switching cannot beat it
-		ServerSelect(Index);
+		Reload();
 	}
 }
 
@@ -244,7 +272,7 @@ void UWeaponComponent::ServerFire_Implementation(uint8 Weapon, FVector_NetQuanti
 	const AFlatlineCharacter* Character = GetCharacter();
 	const FVector Eye = Character->GetEyeLocation();
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineMuzzle), false, Character);
-	const bool bPlausible = Weapon == Index && Direction.IsNormalized() && FVector::DistSquared(Eye, Origin) < FMath::Square(MaxOriginErrorCm)
+	const bool bPlausible = Weapon == GetIndex() && GetIndex() != INDEX_NONE && Direction.IsNormalized() && FVector::DistSquared(Eye, Origin) < FMath::Square(MaxOriginErrorCm)
 		&& !GetWorld()->LineTraceTestByChannel(Eye, Origin, ECC_Visibility, Params);
 	// A remote client already spent the round locally; on a listen host the client call has done it on this same object.
 	if (!bPlausible || (!Character->IsLocallyControlled() && !Consume(ServerSlackSec)))
@@ -303,7 +331,7 @@ void UWeaponComponent::Resolve(const FVector& Origin, const FVector& Direction, 
 	}
 	UE_LOG(LogFlatline, Log, TEXT("SHOT shooter=%s victim=%s region=%d organ=%d bone=%d artery=%d rewind_ms=%.0f"), *Shooter->GetName(), Victim ? *Victim->GetName() : TEXT("none"),
 		Victim ? static_cast<int32>(BodyHit.Region) : -1, Victim && BodyHit.Organ ? static_cast<int32>(*BodyHit.Organ) : -1, BodyHit.bBone, BodyHit.bArtery, (ServerNow - When) * 1000);
-	MulticastShot(Index, Origin, FMath::Lerp(Origin, End, Best), bWall && !Victim, Victim);
+	MulticastShot(GetIndex(), Origin, FMath::Lerp(Origin, End, Best), bWall && !Victim, Victim);
 }
 
 void UWeaponComponent::ServerReload_Implementation()
@@ -315,6 +343,7 @@ void UWeaponComponent::ServerReload_Implementation()
 			ReloadDone = 0;
 		}
 		BeginReload();
+		GetCharacter()->GetPack()->SyncGuns(); // it may have picked another magazine than the client did
 	}
 }
 
@@ -322,28 +351,27 @@ void UWeaponComponent::ServerCycle_Implementation()
 {
 	if (!GetCharacter()->IsLocallyControlled() && CanUse())
 	{
-		Feeds[Index].Chamber();
+		EditGun().Chamber();
 	}
 }
 
-void UWeaponComponent::ServerSelect_Implementation(uint8 NewIndex)
+void UWeaponComponent::ServerSelect_Implementation(uint8 NewSlot)
 {
-	if (!GetCharacter()->IsLocallyControlled() && Feeds.IsValidIndex(NewIndex) && NewIndex != Index)
+	if (!GetCharacter()->IsLocallyControlled() && NewSlot < 2 && NewSlot != Slot)
 	{
-		Index = NewIndex;
+		Slot = NewSlot;
 		ReloadDone = 0;
 	}
 }
 
 // ---- Feedback ----
 
-void UWeaponComponent::ClientSync_Implementation(uint8 NewIndex, const TArray<FWeaponFeed>& NewFeeds)
+void UWeaponComponent::ClientSync_Implementation(uint8 NewSlot)
 {
 	if (!GetOwner()->HasAuthority())
 	{
-		Index = NewIndex;
-		Feeds = NewFeeds;
-		ReadyTime = ReloadDone = 0;
+		Slot = NewSlot;
+		ReadyTime = ReloadDone = KnownUntil = 0;
 	}
 }
 
@@ -416,9 +444,22 @@ void UWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 	const AFlatlineCharacter* Character = GetCharacter();
+	const int32 Index = GetIndex();
+	if (GetOwner()->HasAuthority())
+	{
+		Shown = Index == INDEX_NONE ? 255 : Index;
+	}
 	if (!Character->IsLocallyControlled())
 	{
 		return;
+	}
+	if (IsChecking() && (!CanUse() || IsReloading()))
+	{
+		ReloadHeld = 0;
+	}
+	if (ReloadHeld > 0 && Now() > ReloadHeld + LookSec)
+	{
+		KnownUntil = Now() + KnowSec;
 	}
 	if (bTrigger && GetSpec().bAutomatic)
 	{
@@ -438,10 +479,10 @@ void UWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 	const float Sway = FMath::Min(Speed / 5, 1.f) * (1 - Focus);
 	const float Punch = Kick * Kick;
 	FVector Place = FMath::Lerp(FVector(34, 15, -17), FVector(36, 0, GetSpec().bTwoHanded ? -7.5 : -4.7), Focus);
-	Place += FVector(-3.2f * Punch, FMath::Sin(Stride) * 0.9f * Sway, -FMath::Abs(FMath::Cos(Stride)) * 0.8f * Sway - (IsReloading() ? 14 : 0));
+	Place += FVector(-3.2f * Punch, FMath::Sin(Stride) * 0.9f * Sway, -FMath::Abs(FMath::Cos(Stride)) * 0.8f * Sway - (IsReloading() ? 14 : IsChecking() ? 5 : 0));
 	const FVector2D Offset = Character->GetAimOffset();
 	const FQuat Aim = FRotator(-FMath::RadiansToDegrees(Offset.Y), FMath::RadiansToDegrees(Offset.X), 0).Quaternion();
-	const FQuat Tilt = FRotator(2.2f * Punch + (IsReloading() ? -25 : 0), 0, 0).Quaternion();
+	const FQuat Tilt = FRotator(2.2f * Punch + (IsReloading() ? -25 : IsChecking() ? 22 : 0), 0, 0).Quaternion();
 
 	struct FPart { FVector At, Size; };
 	const bool bLong = GetSpec().bTwoHanded;
@@ -454,7 +495,7 @@ void UWeaponComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActo
 		{ bLong ? FVector(12 + Barrel, 0, 4.5) : FVector(8, 0, 3.2), bLong ? FVector(1, 0.5, 5) : FVector(1, 0.5, 2) } };
 	for (int32 i = 0; i < ViewParts.Num(); ++i)
 	{
-		ViewParts[i]->SetVisibility(Character->GetMedical()->IsConscious() && HandsFree());
+		ViewParts[i]->SetVisibility(Index != INDEX_NONE && Character->GetMedical()->IsConscious() && HandsFree());
 		ViewParts[i]->SetRelativeTransform(FTransform(Aim * Tilt, Aim.RotateVector(Place + Tilt.RotateVector(Parts[i].At)), Parts[i].Size / 100));
 	}
 }

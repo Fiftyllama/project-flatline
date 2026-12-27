@@ -85,6 +85,10 @@ void AFlatlineHUD::Close()
 		Me->GetCare()->ServerCancel();
 		Me->GetCare()->ServerExamine(nullptr);
 	}
+	if (AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn()); Me && Me->GetPack()->GetSearched().Body)
+	{
+		Me->GetPack()->ServerSearch(nullptr);
+	}
 	OpenPage(EPage::None);
 }
 
@@ -257,6 +261,15 @@ namespace
 	FString OrganStatus(const FExamReport& Exam, int32 Organ)
 	{
 		return Exam.OrgansMissing & (1 << Organ) ? FString(TEXT("MISSING")) : Exam.OrgansLost & (1 << Organ) ? FString(TEXT("DESTROYED")) : FString::Printf(TEXT("%d%% damaged"), Exam.OrganDamage[Organ]);
+	}
+
+	/** What is worth knowing about a stack besides its name. */
+	FString StackStatus(const FPackItem& Item)
+	{
+		const Content::FItemSpec& Spec = Content::GetMedicalTables()->Items.FindChecked(Item.Item);
+		if (Spec.Holds > 0) return FString::Printf(TEXT("%d/%d"), Item.Rounds, Spec.Holds);
+		if (Spec.Gun >= 0) return Item.bMag ? TEXT("loaded") : TEXT("no magazine");
+		return Spec.Stack > 1 ? FString::Printf(TEXT("x%d"), Item.Count) : FString();
 	}
 
 	/** On the same scale as an organ in a body: 100% is destroyed. */
@@ -790,106 +803,158 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 		return;
 	}
 	Text(150, 78, FString::Printf(TEXT("Pack - %s"), *Tables.Roles[Pack.GetRole()].Name), Pale, 1.4f);
-	constexpr float Cell = 82, Left = 150, Top = 130;
-	if (!Items.IsValidIndex(Held))
+	constexpr float Cell = 66, Left = 150, Top = 126;
+	const bool bHeldSlot = Held == FItemPlace::Long || Held == FItemPlace::Sidearm;
+	const FPackItem* InHand = bHeldSlot ? &Pack.GetGun(Held - FItemPlace::Long) : Items.IsValidIndex(Held) ? &Items[Held] : nullptr;
+	if (!InHand || InHand->Item.IsNone())
 	{
 		Held = INDEX_NONE;
+		InHand = nullptr;
 	}
 	for (int32 i = 0; i < Items.Num(); ++i)
 	{
 		const FIntRect Area = Items[i].GetArea();
 		const FLinearColor Fill = i == Held ? FLinearColor(0.1f, 0.2f, 0.17f) : FLinearColor(0.07f, 0.115f, 0.135f);
-		Panel(Left + Area.Min.X * Cell + 3, Top + Area.Min.Y * Cell + 3, Area.Width() * Cell - 6, Area.Height() * Cell - 6, Fill);
+		Panel(Left + Area.Min.X * Cell + 2, Top + Area.Min.Y * Cell + 2, Area.Width() * Cell - 4, Area.Height() * Cell - 4, Fill);
 	}
 	for (int32 Index = 0; Index < Tables.PackGrid.X * Tables.PackGrid.Y; ++Index)
 	{
 		const FIntPoint At(Index % Tables.PackGrid.X, Index / Tables.PackGrid.X);
 		const int32 Here = FPackGrid::At(Items, At);
 		FLinearColor Fill(0.03f, 0.05f, 0.06f, Here == INDEX_NONE ? 1.f : 0.f);
-		if (Held != INDEX_NONE)
+		if (InHand)
 		{
-			FPackItem Moved = Items[Held];
-			Moved.X = At.X;
-			Moved.Y = At.Y;
-			Moved.bTurned = bHeldTurned;
-			if (FPackGrid::Fits(Items, Moved, Held))
+			TArray<FPackItem> Trial = Items;
+			FPackItem Moved = *InHand;
+			if (!bHeldSlot)
 			{
-				Fill = FLinearColor(0.06f, 0.2f, 0.15f, 0.6f); // the item's top left corner can go here
+				Trial.RemoveAt(Held);
+			}
+			FPackGrid::PutAt(Trial, Moved, At, bHeldTurned);
+			if (Moved.Count < InHand->Count)
+			{
+				Fill = FLinearColor(0.06f, 0.2f, 0.15f, 0.6f); // it can go here
 			}
 		}
-		if (Button(Left + At.X * Cell + 4, Top + At.Y * Cell + 4, Cell - 8, Cell - 8, FString(), true, Fill))
+		if (Button(Left + At.X * Cell + 3, Top + At.Y * Cell + 3, Cell - 6, Cell - 6, FString(), true, Fill))
 		{
-			if (Held == INDEX_NONE)
+			if (!InHand)
 			{
 				Held = Here;
 				bHeldTurned = Here != INDEX_NONE && Items[Here].bTurned;
 			}
 			else
 			{
-				Pack.ServerMove(Held, At.X, At.Y, bHeldTurned);
+				Pack.Move(Held, At.X, At.Y, bHeldTurned);
 				Held = INDEX_NONE;
 			}
+			return; // the lists have changed
 		}
 	}
 	for (const FPackItem& Item : Items)
 	{
 		const FIntRect Area = Item.GetArea();
 		const Content::FItemSpec& Spec = ItemSpec(Item.Item);
-		Text(Left + Area.Min.X * Cell + 9, Top + Area.Min.Y * Cell + 9, Spec.Name, Pale, 0.72f);
-		if (Spec.Cools > 0 || Spec.IsPart())
+		Text(Left + Area.Min.X * Cell + 6, Top + Area.Min.Y * Cell + 7, Spec.Name, Pale, 0.56f);
+		const FString Status = Spec.Cools > 0 ? FString::Printf(TEXT("%d/%d organs"), Item.Parts.Num(), Spec.Cools) : Spec.IsPart() ? PartStatus(Item.Parts[0]).Replace(TEXT(" damaged"), TEXT("")) : StackStatus(Item);
+		Text(Left + Area.Min.X * Cell + 6, Top + Area.Max.Y * Cell - 24, Status + (Item.Filling > 0 ? TEXT(" +") : Item.Filling < 0 ? TEXT(" -") : TEXT("")), Item.Filling ? Amber : Teal, 0.78f);
+	}
+	for (int32 Slot = 0; Slot < 2; ++Slot)
+	{
+		const uint8 Place = FItemPlace::Long + Slot;
+		const FPackItem& Gun = Pack.GetGun(Slot);
+		const float At = Top + Slot * 112;
+		Text(556, At, Slot ? TEXT("Sidearm") : TEXT("Long gun"), Pale * 0.7f, 0.75f);
+		const int32 Kind = InHand ? ItemSpec(InHand->Item).Gun : INDEX_NONE;
+		const bool bGoesHere = Kind != INDEX_NONE && Tables.Weapons[Kind].Slot == Slot && Held != Place;
+		const FLinearColor Fill = Held == Place ? FLinearColor(0.1f, 0.2f, 0.17f) : bGoesHere ? FLinearColor(0.06f, 0.2f, 0.15f) : FLinearColor(0.045f, 0.075f, 0.09f);
+		if (Button(556, At + 20, 130, 80, Gun.Item.IsNone() ? FString(TEXT("empty")) : ItemSpec(Gun.Item).Name, bGoesHere || (!InHand && !Gun.Item.IsNone()), Fill, 0.85f))
 		{
-			Text(Left + Area.Min.X * Cell + 9, Top + Area.Max.Y * Cell - 28, Spec.Cools > 0 ? FString::Printf(TEXT("%d/%d organs"), Item.Parts.Num(), Spec.Cools) : PartStatus(Item.Parts[0]).Replace(TEXT(" damaged"), TEXT("")), Teal, 0.8f);
-		}
-		if (Spec.Stack > 1)
-		{
-			Text(Left + Area.Min.X * Cell + 9, Top + Area.Max.Y * Cell - 28, FString::Printf(TEXT("x%d"), Item.Count), Teal, 0.9f);
+			if (bGoesHere)
+			{
+				FItemPlace From, To;
+				From.Index = Held;
+				To.Index = Place;
+				Pack.ServerTransfer(From, To);
+				Held = INDEX_NONE;
+			}
+			else
+			{
+				Held = Place;
+				bHeldTurned = false;
+			}
+			return;
 		}
 	}
-	if (Held != INDEX_NONE)
+	if (InHand)
 	{
-		if (Button(150, 472, 150, 34, TEXT("Drop")))
+		const Content::FItemSpec& Spec = ItemSpec(InHand->Item);
+		if (Button(150, 466, 120, 32, TEXT("Drop")))
 		{
-			Pack.ServerDrop(Held);
+			Pack.Drop(Held);
 			Held = INDEX_NONE;
+			return;
 		}
-		if (Button(310, 472, 150, 34, TEXT("Turn")))
+		if (Button(278, 466, 120, 32, TEXT("Turn")))
 		{
 			Turn();
 		}
-		if (Button(470, 472, 150, 34, TEXT("Put back")))
+		if (Button(406, 466, 120, 32, TEXT("Put back")))
 		{
 			Held = INDEX_NONE;
+			return;
 		}
-		if (Items.IsValidIndex(Held) && !Items[Held].Parts.IsEmpty())
+		if (Spec.Holds > 0)
 		{
-			const bool bCooler = ItemSpec(Items[Held].Item).Cools > 0;
+			const TCHAR* Labels[] = { TEXT("Fill by hand"), TEXT("Take rounds out"), TEXT("Stop") };
+			const int8 Ways[] = { 1, -1, 0 };
+			const bool bCan[] = { InHand->Rounds < Spec.Holds, InHand->Rounds > 0, InHand->Filling != 0 };
+			for (int32 i = 0; i < 3; ++i)
+			{
+				if (Button(150 + i * 146, 504, 138, 30, Labels[i], bCan[i], FLinearColor(0.045f, 0.075f, 0.09f), 0.8f))
+				{
+					Pack.ServerFill(Held, Ways[i]);
+				}
+			}
+		}
+		if (!InHand->Parts.IsEmpty())
+		{
 			FString Inside;
-			for (const FOrganPart& Part : Items[Held].Parts)
+			for (const FOrganPart& Part : InHand->Parts)
 			{
 				Inside += FString::Printf(TEXT("%s%s %s"), Inside.IsEmpty() ? TEXT("") : TEXT(", "), *ItemSpec(Part.Item).Name, *PartStatus(Part));
 			}
-			Text(310, 519, Inside, Teal, 0.75f);
-			if (!ItemSpec(Items[Held].Item).Limb && Button(150, 511, 150, 30, bCooler ? TEXT("Take one out") : TEXT("Into cooler")))
+			Text(300, 511, Inside, Teal, 0.75f);
+			if (!Spec.Limb && Button(150, 504, 140, 30, Spec.Cools > 0 ? TEXT("Take one out") : TEXT("Into cooler"), true, FLinearColor(0.045f, 0.075f, 0.09f), 0.8f))
 			{
-				Pack.ServerCooler(Held);
+				Pack.Cooler(Held);
 				Held = INDEX_NONE;
+				return;
 			}
 		}
 	}
 	else
 	{
-		Text(150, 480, TEXT("Select an item to move, turn or drop it"), Pale * 0.7f, 0.9f);
+		Text(150, 474, Pack.IsFilling() ? TEXT("Working on a magazine. Shooting, sprinting or treating stops it") : TEXT("Select an item to move, turn or drop it"), Pale * 0.7f, 0.85f);
 	}
 
 	Text(700, 126, TEXT("On the ground"), Teal);
 	float Y = 150;
 	const TArray<AItemPickup*> Ground = Pack.GetReachablePickups();
 	AActor* Station = Pack.FindStation();
-	for (int32 i = 0; i < FMath::Min(Ground.Num(), Station ? 3 : 7); ++i, Y += 38)
+	// An unconscious soldier in front of you can be searched; at a machine, the machine comes first.
+	AFlatlineCharacter* Body = Station ? nullptr : Me.GetCare()->FindPatient();
+	Body = Body && !Body->GetMedical()->IsConscious() ? Body : nullptr;
+	if (Body != Pack.GetSearched().Body && GetWorld()->GetTimeSeconds() > NextSearch)
 	{
-		if (Button(700, Y, 330, 32, FString::Printf(TEXT("Take  %s  x%d"), *ItemSpec(Ground[i]->Stack.Item).Name, Ground[i]->Stack.Count)))
+		NextSearch = GetWorld()->GetTimeSeconds() + 1;
+		Pack.ServerSearch(Body);
+	}
+	for (int32 i = 0; i < FMath::Min(Ground.Num(), Station || Body ? 3 : 7); ++i, Y += 38)
+	{
+		if (Button(700, Y, 330, 32, FString::Printf(TEXT("Take  %s  %s"), *ItemSpec(Ground[i]->Stack.Item).Name, *StackStatus(Ground[i]->Stack))))
 		{
-			Pack.ServerPickUp(Ground[i]);
+			Pack.PickUp(Ground[i]);
 		}
 	}
 	if (Ground.IsEmpty())
@@ -913,7 +978,33 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 		}
 	};
 	auto Price = [](uint8 Side, int32 Points) { return Side ? FString::Printf(TEXT("  %dp"), Points) : FString(); };
-	if (const ABrainStorage* Storage = Cast<ABrainStorage>(Station))
+	if (Body)
+	{
+		Text(700, 272, TEXT("Searching the unconscious soldier"), Teal);
+		const FSearched& Found = Pack.GetSearched();
+		int32 Row = 0;
+		auto Offer = [&](const FPackItem& Item, uint8 Index)
+		{
+			if (Row < 30 && Button(700 + (Row % 3) * 149, 298 + (Row / 3) * 30, 144, 26, ItemSpec(Item.Item).Name + TEXT("  ") + StackStatus(Item), true, FLinearColor(0.045f, 0.075f, 0.09f), 0.68f))
+			{
+				Pack.TakeFrom(Body, Index);
+			}
+			++Row;
+		};
+		if (Found.Body == Body)
+		{
+			for (int32 i = 0; i < Found.Guns.Num(); ++i)
+			{
+				if (!Found.Guns[i].Item.IsNone()) Offer(Found.Guns[i], FItemPlace::Long + i);
+			}
+			for (int32 i = 0; i < Found.Items.Num(); ++i) Offer(Found.Items[i], i);
+		}
+		if (Row == 0)
+		{
+			Text(700, 304, Found.Body == Body ? TEXT("Nothing on them") : TEXT("..."), Pale * 0.7f, 0.9f);
+		}
+	}
+	else if (const ABrainStorage* Storage = Cast<ABrainStorage>(Station))
 	{
 		Text(700, 272, TEXT("Brain storage"), Teal);
 		if (Button(700, 298, 330, 32, TEXT("Store the brains you carry"), Pack.Count(TEXT("brain")) > 0))
@@ -934,16 +1025,24 @@ void AFlatlineHUD::DrawPack(AFlatlineCharacter& Me)
 	{
 		Text(700, 272, Cabinet->Side ? TEXT("Supply machine") : TEXT("Supply machine (free on the range)"), Teal);
 		Refusal(Cabinet->Side);
+		const TCHAR* Shelves[] = { TEXT("Medical"), TEXT("Weapons"), TEXT("Body parts") };
+		for (int32 Shelf = 0; Shelf < (Cabinet->Side ? 2 : 3); ++Shelf)
+		{
+			if (Button(700 + Shelf * 149, 298, 144, 26, Shelves[Shelf], true, Shelf == ShopShelf ? FLinearColor(0.1f, 0.2f, 0.17f) : FLinearColor(0.045f, 0.075f, 0.09f), 0.8f))
+			{
+				ShopShelf = Shelf;
+			}
+		}
 		int32 i = 0;
 		for (const auto& Item : Tables.Items)
 		{
 			const int32* Cost = Tables.Prices.Find(Item.Key);
-			if (Item.Key == TEXT("brain") || (Cabinet->Side && !Cost))
+			if (Item.Key == TEXT("brain") || (Cabinet->Side && !Cost) || (Item.Value.IsArms() ? 1 : Item.Value.IsPart() ? 2 : 0) != ShopShelf)
 			{
 				continue;
 			}
 			const FString Label = (Item.Value.Stack > 1 ? FString::Printf(TEXT("%s x%d"), *Item.Value.Name, Item.Value.Stack) : Item.Value.Name) + Price(Cabinet->Side, Cost ? *Cost : 0);
-			if (Button(700 + (i % 3) * 149, 298 + (i / 3) * 30, 144, 26, Label, Pack.WhyNotBuy(Cabinet->Side, Cost ? *Cost : 0).IsEmpty(), FLinearColor(0.045f, 0.075f, 0.09f), 0.72f))
+			if (Button(700 + (i % 3) * 149, 332 + (i / 3) * 30, 144, 26, Label, Pack.WhyNotBuy(Cabinet->Side, Cost ? *Cost : 0).IsEmpty(), FLinearColor(0.045f, 0.075f, 0.09f), 0.72f))
 			{
 				Pack.ServerTakeSupply(Item.Key);
 			}
@@ -1030,9 +1129,23 @@ void AFlatlineHUD::DrawOverlay(const AFlatlineCharacter& Character)
 				}
 			}
 		}
-		const FWeaponFeed& Feed = Weapon->GetFeed();
-		const TCHAR* Chamber = Weapon->IsReloading() ? TEXT("reloading") : Feed.bChambered ? TEXT("+1") : Feed.Rounds ? TEXT("EMPTY - F to chamber") : TEXT("EMPTY - R to reload");
-		DrawText(FString::Printf(TEXT("%s   %s   Mag %d / Spare %d"), *Weapon->GetSpec().Name, Chamber, Feed.Rounds, Feed.Spare), Pale, 24 * S, Canvas->SizeY - 40 * S, Font, S);
+		if (Weapon->GetIndex() == INDEX_NONE)
+		{
+			DrawText(TEXT("Empty hands"), Pale * 0.7f, 24 * S, Canvas->SizeY - 40 * S, Font, S);
+		}
+		else
+		{
+			const FPackItem& Gun = Weapon->GetGun();
+			const Content::FWeaponSpec& Spec = Weapon->GetSpec();
+			int32 Mags = 0;
+			for (const FPackItem& Item : Me->GetPack()->GetItems())
+			{
+				Mags += Item.Item == Spec.Mag && Item.Rounds > 0;
+			}
+			const FString State = Weapon->IsReloading() ? FString(TEXT("reloading")) : Weapon->KnowsRounds() ? FString::Printf(TEXT("%d of %d in the magazine%s"), Gun.Rounds, Spec.Magazine, Gun.bChambered ? TEXT(", one in the chamber") : TEXT(""))
+				: Weapon->IsChecking() ? FString(TEXT("checking the magazine")) : Gun.bChambered ? FString() : Gun.Rounds ? FString(TEXT("EMPTY - F to chamber")) : FString(TEXT("EMPTY - R to reload"));
+			DrawText(FString::Printf(TEXT("%s   %d spare mag%s   %s"), *Spec.Name, Mags, Mags == 1 ? TEXT("") : TEXT("s"), *State), Pale, 24 * S, Canvas->SizeY - 40 * S, Font, S);
+		}
 		// Being treated is something you feel, whoever is doing it.
 		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
 		{

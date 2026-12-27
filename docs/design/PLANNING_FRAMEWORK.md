@@ -160,6 +160,14 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 
 ### 6.2 Everything is an item
 - **All equipment is a physical item:** weapons, magazines, medicine, tools, parts. Items live in the grid pack, can be dropped, picked up, looted and handed over. (Supersedes Salt Cut's per-weapon magazine counts and the "replenish reserves near home" shortcut.)
+- **Weapons and ammunition as items** (rulings and built 2026-12-27; next are the network sending fix, then turrets):
+  - Two weapon slots: one long gun, one sidearm. Spare guns take pack space.
+  - Guns, magazines, bullet packs and loose bullets are items. A gun remembers its magazine and chambered round; a magazine keeps its own count and is refilled by hand, which takes time.
+  - Two calibres to start with: pistol/SMG and rifle/MG. Guns of one calibre share bullets, not magazines.
+  - In the inventory the exact number of rounds in a magazine is always shown. For the magazine in the gun, a long hold of R checks it.
+  - One server rule moves every item (`UPackComponent::ServerTransfer`): pack, weapon slots, ground, coolers, unconscious bodies. Machines deliver through the same rule.
+  - A reload takes the fullest magazine in the pack; the old one goes back with what is left in it. Unconscious soldiers of either side can be searched, conscious ones cannot.
+  - *(Assistant's starting choices, not ruled: pack grid 6x5 instead of 6x4, each role's guns and magazines, 0.6 s per round by hand, prices. No role starts with the MG; it is bought.)*
 - **Supply machine** (CM vendor lineage): dispenses items. Its stock is part of the supply economy (§3.1, §5.5).
 - **Role decides your kit:** the equipment you spawn with, and which supply-machine items you can draw. Picking up, carrying or being handed an item is not role-restricted; *using* it is still tier-gated (medical v1 §5) — a rifleman can carry a defib to a corpsman but not use it.
 - **Supply machine is at the main base only.** Initial stock = an adjustable multiplier × one full team's kit.

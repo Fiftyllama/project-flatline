@@ -26,6 +26,7 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `python Tools/net_test.py --surgery` — medicines, overdose, operating table, organ repair, transplants, organ decay and cooler, supply cabinet, severed limbs, brain transfer and storage, wound repair (49 checks, about 8 minutes).
 - `python Tools/net_test.py --transplant` — the body machine grows a body, a limbless player's brain goes into it, and it must then get up and walk (10 checks, about 5 minutes).
 - `python Tools/load_test.py` — fills the server to 120 players, each with their own ping, jitter and loss (about 5 minutes; results in `docs/tech/LOAD_TEST.md`).
+- `python Tools/net_test.py --items` — guns, magazines and rounds as items, weapon slots, searching a body (19 checks, about 1 minute; `--shots` saves pictures).
 - `python Tools/net_test.py --slots` — three players: role slots, squads and the interim quartermaster (16 checks, about 4 minutes).
 - `python Tools/net_test.py --round [--shots]` — two sides on `Front`: quartermaster and machines, resource points and pool, base capture, contest, win, restart, long-range fire, collapse (21 checks, about 4 minutes); `--shots` also saves pictures to `Saved/Round`.
 - `Tools\make-front.bat` — regenerates the round map `/Game/Maps/Front` from `make_front.py` (overwrites manual edits).
@@ -37,6 +38,6 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `Binaries/`, `Intermediate/`, `Saved/`, `DerivedDataCache/` are ignored.
 
 ## Controls (range)
-WASD move, Shift sprint, Space jump, C crouch, Z prone, Q/E lean, mouse aim, LMB fire, RMB sights, R swap magazine, F work the action / chamber,
-1-4 or scroll weapons. M medical menu (whoever is in front of you, otherwise yourself), I pack, G drag / let go (next to the operating table: lay the patient on it, or lie down yourself), H carry. In menus: mouse, or arrows + Enter.
+WASD move, Shift sprint, Space jump, C crouch, Z prone, Q/E lean, mouse aim, LMB fire, RMB sights, R swap magazine (hold: check how many rounds are in it), F work the action / chamber,
+1-2 or scroll: long gun, sidearm. M medical menu (whoever is in front of you, otherwise yourself), I pack, G drag / let go (next to the operating table: lay the patient on it, or lie down yourself), H carry. In menus: mouse, or arrows + Enter.
 Development: change role in the pack screen, F3 vitals readout, F5 reset yourself and the casualties, F6 reload `tools/medsim/data` on every machine without restarting (a broken file is refused and the old values stay), F7 blow a limb off the body in front of you (or off yourself if nobody is), F8 take out a brain the same way (F5 gets you back into a body), console `flatline.ShowOrgans 1`. Gamepad is mapped too.
