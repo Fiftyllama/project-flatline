@@ -23,7 +23,7 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `python Tools/net_test.py ... --server <path to the packaged FlatlineServer.exe>` — runs a network test on the packaged server; `load_test.py` takes it too. For `net_test.py`, add `--remote user@host` when the server is on another machine, with `--server` the path there.
 - `python Tools/net_test.py ... --client <path to the packaged Flatline\Binaries\Win64\Flatline.exe>` — runs a network test with packaged Development clients against the editor server.
 - `Tools\run-tests.bat [Filter]` — runs automation tests headless (default filter `Flatline`). Exits non-zero if any test fails or none run.
-- `Tools\play.bat` — the training range in a window. `play.bat <ip>` joins a host; `play.bat /Game/Maps/Range?listen` hosts.
+- `Tools\play.bat` — the game in a window, starting in the main menu. `play.bat /Game/Maps/Range` goes straight to the training range; `play.bat <ip>` joins a host.
 - `Tools\play-two.bat` — a dedicated server and two windows on this machine: the training range, or `play-two.bat front` for the two-sided round map.
 - `python Tools/net_test.py [--lag 100] [--no-lag-compensation]` — headless server and two clients: hit rate, wound replication, no leaked vitals.
 - `python Tools/net_test.py --medic` — two clients run every field-care action, drag, carry, drop and pick up (41 checks).
@@ -35,9 +35,16 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `python Tools/net_test.py --rejoin` — squad map, disconnecting, coming back to a body or brain, joining late (17 checks, four games, about 5 minutes; `--shots` saves pictures). Two games on one PC need different `-FlatlineToken=` values to be told apart when they return; otherwise the second is a player of its own.
 - `python Tools/net_test.py --slots` — three players: role slots, squads and the interim quartermaster (16 checks, about 4 minutes).
 - `python Tools/net_test.py --round [--shots]` — two sides on `Front`: quartermaster and machines, resource points and pool, base capture, contest, win, restart, long-range fire, collapse (21 checks, about 4 minutes); `--shots` also saves pictures to `Saved/Round`.
+- `python Tools/net_test.py --menu` — one player works the front menu by keys: refused without a password, joining by name, leaving, hosting (11 checks, about 1 minute; pictures in `Saved/Menu`).
+- `Tools\make-menu.bat` — regenerates the main menu's backdrop `/Game/Maps/Menu` from `make_menu.py`.
 - `Tools\make-front.bat` — regenerates the round map `/Game/Maps/Front` from `make_front.py` (overwrites manual edits).
 - `Tools\make-range.bat` — regenerates the level `/Game/Maps/Range` from `make_range.py` (overwrites manual edits).
 - Open `Flatline.uproject` in UE 5.8 to use the editor. For networked testing use Play → Net Mode → **Play As Client** (runs an in-process dedicated server).
+
+## Menu and server settings
+- Main menu: Multiplayer (address, password, recent servers), Host server (round or training range, player limit, password), Settings, Quit. Esc or Start opens the pause menu in a game. Hosting runs the server inside the player's own game.
+- A dedicated server reads `Saved/server.ini` (`Password`, `MaxPlayers`) and writes one with defaults on its first start. `-FlatlinePassword=` overrides it, for server and client.
+- Player settings live in `GameUserSettings.ini` (`UFlatlineSettings`).
 
 ## Repo notes
 - Binary assets (`.uasset`, `.umap`, meshes, textures, audio) go through Git LFS (`.gitattributes`).
@@ -45,5 +52,5 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 
 ## Controls (range)
 WASD move, Shift sprint, Space jump, C crouch, Z prone, Q/E lean, mouse aim, LMB fire, RMB sights, R swap magazine (hold: check how many rounds are in it), F work the action / chamber,
-1-2 or scroll: long gun, sidearm. T: use or leave the turret or camera beside you; while unconscious or in brain storage, step through all of your side's (R loads a turret you stand at). N: the squad leader's map. M medical menu (whoever is in front of you, otherwise yourself), I pack, G drag / let go (next to the operating table: lay the patient on it, or lie down yourself), H carry. In menus: mouse, or arrows + Enter.
+1-2 or scroll: long gun, sidearm. T: use or leave the turret or camera beside you; while unconscious or in brain storage, step through all of your side's (R loads a turret you stand at). N: the squad leader's map. M medical menu (whoever is in front of you, otherwise yourself), I pack, G drag / let go (next to the operating table: lay the patient on it, or lie down yourself), H carry. In menus: mouse, or arrows + Enter. Esc: pause menu. Gamepad: Start pauses, View opens the pack.
 Development: change role in the pack screen, F3 vitals readout, F5 reset yourself and the casualties, F6 reload `tools/medsim/data` on every machine without restarting (a broken file is refused and the old values stay), F7 blow a limb off the body in front of you (or off yourself if nobody is), F8 take out a brain the same way (F5 gets you back into a body), console `flatline.ShowOrgans 1`. Gamepad is mapped too.

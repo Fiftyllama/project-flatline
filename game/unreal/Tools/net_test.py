@@ -35,6 +35,7 @@ def main():
     p.add_argument("--devices", action="store_true", help="turrets and cameras: set up, load, fire awake, unconscious and as a stored brain")
     p.add_argument("--rejoin", action="store_true", help="four players on the Front map: squad map, disconnecting, coming back, joining late")
     p.add_argument("--slots", action="store_true", help="three players on the Front map: role slots, interim quartermaster")
+    p.add_argument("--menu", action="store_true", help="one player works the front menu by keys: refused, joining, leaving, hosting; pictures in Saved/Menu")
     p.add_argument("--round", action="store_true", help="two sides on the Front map: capture, contest, collapse, restart")
     p.add_argument("--shots", action="store_true", help="with --round: the attacker renders and saves pictures to Saved/Round")
     p.add_argument("--fps", type=int, default=120, help="client frame rate, 0 = unlimited")
@@ -60,7 +61,7 @@ def main():
         if a.server and name == "server":
             packaged = True
             args = [x for x in args if x != "-server"]
-        command = [*([a.server if name == "server" else a.client] if packaged else [EDITOR, str(ROOT / "Flatline.uproject")]), *args, f"-PktLag={a.lag}", *(c for c in COMMON if c != "-nullrhi" or "-RoundShots" not in args)]
+        command = [*([a.server if name == "server" else a.client] if packaged else [EDITOR, str(ROOT / "Flatline.uproject")]), *args, f"-PktLag={a.lag}", *(c for c in COMMON if c != "-nullrhi" or not {"-RoundShots", "-RenderOffscreen"} & set(args))]
         if a.remote and name == "server":
             # -tt: closing the connection also ends the server
             command = ["ssh", "-tt", "-i", str(Path.home() / ".ssh" / "flatline_host"), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", a.remote, shlex.join(command)]
@@ -74,8 +75,17 @@ def main():
             time.sleep(0.5)
 
     try:
-        start("server", f"/Game/Maps/{'Front' if a.round or a.slots or a.rejoin else 'Range'}", "-server", f"-port={a.port}", *(["-FlatlineFreeJoin=30"] if a.rejoin else []), f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
+        start("server", f"/Game/Maps/{'Front' if a.round or a.slots or a.rejoin else 'Range'}", "-server", f"-port={a.port}", *(["-FlatlineFreeJoin=30"] if a.rejoin else []), *(["-FlatlinePassword=secret"] if a.menu else []), f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
         wait("server", f"listening on port {a.port}")
+        if a.menu:
+            start("medic", "-game", "-FlatlinePilot=menu", f"-FlatlineTestPort={a.port}", "-RenderOffscreen", "-ResX=1280", "-ResY=720", "-windowed")
+            wait("medic", "MEDIC done", seconds=240)
+            print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
+            secret = "secret" in "".join(line for line in log("server").splitlines() if "FlatlinePassword" not in line)
+            print("FAIL" if secret else "PASS", "the password stays out of the server's log")
+            ok = "failures=0" in log("medic") and not secret
+            print("PASS" if ok else "FAIL")
+            return 0 if ok else 1
         if a.transplant:
             start("medic", f"{address}:{a.port}", "-game", "-FlatlinePilot=transplant")
             start("patient", f"{address}:{a.port}", "-game", "-FlatlinePilot=nugget")

@@ -15,6 +15,7 @@
  * =items checks guns, magazines, loose rounds and searching a body (other player =still);
  * =devices checks turrets and cameras (other player =stored);
  * =slots checks role slots and standing in for the quartermaster (a player on its side =buyer, one on the other =still);
+ * =menu works the front menu by keys: wrong password, right password by name, leaving, hosting (Tools/net_test.py --menu);
  * =tour (single player) walks through stances, shooting and injury, logs measurements and takes screenshots. Not in shipping builds.
  */
 /** One step of a scripted run: Enter once, Hold every frame, Leave when the time is up. */
@@ -62,6 +63,7 @@ private:
 	TWeakObjectPtr<class AFlatlineCharacter> AimedAt;
 	int32 CrowdFrames = 0;
 	void Check(const TCHAR* What, bool bOk);
+	void Menu(class AFlatlineController& Player);
 	double HeldSince = 0;
 	int32 Failures = 0;
 	int32 Stock = 0;

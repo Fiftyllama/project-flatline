@@ -18,7 +18,17 @@ class FLATLINE_API AFlatlineHUD : public AHUD
 public:
 	virtual void DrawHUD() override;
 
+	enum class EPage : uint8 { None, Medical, Pack, Map, Main, Join, Host, Settings, Pause }; // from Main on: the front menu
+	enum class EField : uint8 { Address, Password, HostPassword, Name, None };
+
 	bool IsMenuOpen() const { return Page != EPage::None; }
+	/** Main menu, joining, hosting, settings or pause: works without a body and takes every key (FrontMenu.cpp). */
+	bool IsFrontOpen() const;
+	/** A key for the front menu, or the one that opens it. False if the game should have it. */
+	bool FrontKey(const FKey& Key, EInputEvent Event);
+	bool TypeChar(TCHAR Letter);
+	void OpenFront(EPage NewPage);
+	EPage GetPage() const { return Page; }
 	/** Examines whoever is in front of you, or yourself. */
 	void OpenMedical();
 	void OpenPack();
@@ -36,7 +46,17 @@ public:
 	void MapButton();
 
 private:
-	enum class EPage : uint8 { None, Medical, Pack, Map };
+	void BeginMenu();
+	void EndMenu();
+	void DrawFront();
+	void DrawSettings();
+	void DrawKeypad();
+	void FrontBack();
+	bool IsMenuWorld() const;
+	/** A labelled value with arrows on both sides. Way becomes -1 or 1 when one is pressed. */
+	bool Choice(float Y, const FString& Label, int32& Way, const FString& Value, bool bEnabled = true);
+	void Field(float Y, const FString& Label, EField Which, const FString& Hint);
+	static FString& FieldText(EField Field);
 
 	void OpenPage(EPage NewPage);
 	void DrawOverlay(const AFlatlineCharacter& Me);
@@ -77,4 +97,11 @@ private:
 	int32 ShopShelf = 0;
 	double NextSearch = 0;
 	double Opened = 0;
+
+	EField Editing = EField::None;
+	bool bSubmit = false;
+	bool bEditNext = false;
+	int32 HostMap = 0;
+	int32 HostSize = 20;
+	FString OwnAddress;
 };

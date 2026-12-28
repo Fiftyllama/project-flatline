@@ -1,5 +1,6 @@
 #include "FlatlineAudio.h"
 
+#include "FlatlineSettings.h"
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundWaveProcedural.h"
@@ -67,7 +68,7 @@ namespace Flatline::Sounds
 			return Wave;
 		}
 
-		float Gain(ECue Cue) { return FMath::Pow(10.f, Recipes[static_cast<int32>(Cue)].GainDb / 20); }
+		float Gain(ECue Cue) { return FMath::Pow(10.f, Recipes[static_cast<int32>(Cue)].GainDb / 20) * UFlatlineSettings::Get().Volume; }
 		bool CanPlay(const UWorld* World) { return World && World->GetNetMode() != NM_DedicatedServer && World->GetAudioDeviceRaw(); }
 	}
 

@@ -6,6 +6,6 @@ public class Flatline : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 		SetupIrisSupport(Target);
-		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "NetCore", "FlatlineMedical", "FlatlineContent" });
+		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "NetCore", "Slate", "SlateCore", "ApplicationCore", "Sockets", "FlatlineMedical", "FlatlineContent" });
 	}
 }

@@ -15,6 +15,7 @@
 #include "Flatline.h"
 #include "FlatlineAudio.h"
 #include "FlatlineHUD.h"
+#include "FlatlineSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "HaulComponent.h"
 #include "InputAction.h"
@@ -41,7 +42,7 @@ namespace
 	constexpr float LieSpeed = 3.2f;
 	constexpr double HistorySec = 0.6;
 	constexpr double MouseRadians = 0.0025; // per count
-	constexpr double StickRadiansPerSec = 3.1;
+	constexpr double StickBaseSpeed = 3.1; // radians per second
 	const FVector2D AimLimit(0.112, 0.076); // free-aim bounds in radians
 
 #if !UE_BUILD_SHIPPING
@@ -367,6 +368,7 @@ void AFlatlineCharacter::UpdateView(float DeltaSeconds)
 	}
 	Suppression = FMath::Max(0.f, Suppression - DeltaSeconds * 1.6f);
 	Camera->SetWorldLocationAndRotation(GetEyeLocation(), GetViewRoll());
+	Camera->SetFieldOfView(UFlatlineSettings::Get().FieldOfView);
 
 	// One visual language per source (medical-system-v1.md 7): blood loss and OXY dim and drain colour; near misses shade the edges.
 	const FOwnVitals& Vitals = Medical->GetVitals();
@@ -712,12 +714,12 @@ void AFlatlineCharacter::BuildInput()
 		{ TEXT("Fire"), EKeys::LeftMouseButton, EKeys::Gamepad_RightTrigger }, { TEXT("Focus"), EKeys::RightMouseButton, EKeys::Gamepad_LeftTrigger },
 		{ TEXT("Reload"), EKeys::R, EKeys::Gamepad_DPad_Left }, { TEXT("Cycle"), EKeys::F, EKeys::Gamepad_DPad_Right },
 		{ TEXT("NextWeapon"), EKeys::MouseScrollDown, EKeys::Gamepad_FaceButton_Left }, { TEXT("Details"), EKeys::F3, EKeys::Gamepad_DPad_Up },
-		{ TEXT("Medical"), EKeys::M, EKeys::Gamepad_DPad_Down }, { TEXT("Pack"), EKeys::I, EKeys::Gamepad_Special_Right },
+		{ TEXT("Medical"), EKeys::M, EKeys::Gamepad_DPad_Down }, { TEXT("Pack"), EKeys::I, EKeys::Gamepad_Special_Left },
 		{ TEXT("Drag"), EKeys::G, EKeys::Gamepad_RightThumbstick }, { TEXT("Carry"), EKeys::H, EKeys::Invalid }, { TEXT("Device"), EKeys::T, EKeys::Invalid }, { TEXT("Map"), EKeys::N, EKeys::Invalid }, { TEXT("CloseMenu"), EKeys::BackSpace, EKeys::Invalid },
 		{ TEXT("MenuUp"), EKeys::Up, EKeys::Invalid }, { TEXT("MenuDown"), EKeys::Down, EKeys::Invalid },
 		{ TEXT("MenuLeft"), EKeys::Left, EKeys::Invalid }, { TEXT("MenuRight"), EKeys::Right, EKeys::Invalid }, { TEXT("MenuAccept"), EKeys::Enter, EKeys::Invalid },
 		{ TEXT("ReloadTables"), EKeys::F6, EKeys::Invalid }, { TEXT("LoseLimb"), EKeys::F7, EKeys::Invalid }, { TEXT("LoseBrain"), EKeys::F8, EKeys::Invalid },
-		{ TEXT("ResetRange"), EKeys::F5, EKeys::Gamepad_Special_Left },
+		{ TEXT("ResetRange"), EKeys::F5, EKeys::Invalid },
 		{ TEXT("Weapon1"), EKeys::One, EKeys::Invalid }, { TEXT("Weapon2"), EKeys::Two, EKeys::Invalid },
 		{ TEXT("Weapon3"), EKeys::Three, EKeys::Invalid }, { TEXT("Weapon4"), EKeys::Four, EKeys::Invalid } };
 	for (const FButton& Button : Buttons)
@@ -832,6 +834,10 @@ void AFlatlineCharacter::UseDevice()
 
 void AFlatlineCharacter::OnMove(const FInputActionValue& Value)
 {
+	if (const AFlatlineHUD* Menu = GetMenu(); Menu && Menu->IsFrontOpen())
+	{
+		return;
+	}
 	if (UOperatorComponent* Remote = GetRemote())
 	{
 		if (Medical->IsConscious()) Remote->Leave(); // walks away from it
@@ -850,7 +856,8 @@ void AFlatlineCharacter::OnLook(const FInputActionValue& Value)
 	{
 		return; // the mouse is a cursor now
 	}
-	const FVector2D Counts = Value.Get<FVector2D>();
+	const UFlatlineSettings& Settings = UFlatlineSettings::Get();
+	const FVector2D Counts = Value.Get<FVector2D>() * Settings.MouseSpeed * FVector2D(1, Settings.bInvertLook ? -1 : 1);
 	if (UOperatorComponent* Remote = GetRemote())
 	{
 		Remote->Look(FMath::RadiansToDegrees(FVector2D(Counts.X, Counts.Y) * MouseRadians));
@@ -861,7 +868,13 @@ void AFlatlineCharacter::OnLook(const FInputActionValue& Value)
 
 void AFlatlineCharacter::OnLookStick(const FInputActionValue& Value)
 {
-	const FVector2D Stick = Value.Get<FVector2D>();
+	if (const AFlatlineHUD* Menu = GetMenu(); Menu && Menu->IsFrontOpen())
+	{
+		return;
+	}
+	const UFlatlineSettings& Settings = UFlatlineSettings::Get();
+	const FVector2D Stick = Value.Get<FVector2D>() * FVector2D(1, Settings.bInvertLook ? -1 : 1);
+	const double StickRadiansPerSec = StickBaseSpeed * Settings.StickSpeed;
 	if (UOperatorComponent* Remote = GetRemote())
 	{
 		Remote->Look(FMath::RadiansToDegrees(FVector2D(Stick.X, Stick.Y) * Stick.Size() * StickRadiansPerSec * GetWorld()->GetDeltaSeconds()));

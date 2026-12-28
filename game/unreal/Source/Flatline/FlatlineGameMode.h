@@ -25,6 +25,9 @@ public:
 	bool HasRoleSlot(const AFlatlinePlayerState& Player, int32 Wanted) const;
 	/** Makes this player the interim quartermaster, if the side needs one. */
 	void StandIn(AFlatlinePlayerState& Player);
+	virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+	/** The server's password. */
+	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage) override;
 	virtual FString InitNewPlayer(APlayerController* Player, const FUniqueNetIdRepl& UniqueId, const FString& Options, const FString& Portal = TEXT("")) override;
 	virtual void HandleStartingNewPlayer_Implementation(APlayerController* Player) override;
 	/** A player goes: their body or brain stays, and their place is kept for them. False if it should vanish instead. */

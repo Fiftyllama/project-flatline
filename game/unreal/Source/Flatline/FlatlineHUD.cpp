@@ -15,6 +15,7 @@
 #include "MedicalTables.h"
 #include "PackComponent.h"
 #include "Round.h"
+#include "Session.h"
 #include "Theatre.h"
 #include "WeaponComponent.h"
 
@@ -290,6 +291,17 @@ void AFlatlineHUD::DrawHUD()
 	Super::DrawHUD();
 	AFlatlineCharacter* Me = Cast<AFlatlineCharacter>(GetOwningPawn());
 	Unit = FMath::Min(Canvas->SizeX / 1280.f, Canvas->SizeY / 720.f);
+	if (Page == EPage::None && IsMenuWorld())
+	{
+		OpenFront(Flatline::Session::Problem().IsEmpty() ? EPage::Main : EPage::Join); // refused: straight back to try again
+	}
+	if (IsFrontOpen())
+	{
+		BeginMenu();
+		DrawFront();
+		EndMenu();
+		return;
+	}
 	DrawRound();
 	if (const ABrainView* Brain = Cast<ABrainView>(GetOwningPawn()))
 	{
@@ -315,18 +327,7 @@ void AFlatlineHUD::DrawHUD()
 		Close();
 		return;
 	}
-	float X = 0, Y = 0;
-	if (GetOwningPlayerController()->GetMousePosition(X, Y))
-	{
-		const FVector2D Now(X, Y);
-		bPad &= Now.Equals(Mouse, 1); // moving the mouse takes over again
-		Mouse = Now;
-	}
-	if (bClick)
-	{
-		bPad = false;
-	}
-	Rects.Reset();
+	BeginMenu();
 	Panel(-2000, -1000, 6000, 3000, FLinearColor(0, 0, 0, 0.45f));
 	if (Page == EPage::Medical)
 	{
@@ -340,6 +341,27 @@ void AFlatlineHUD::DrawHUD()
 	{
 		DrawPack(*Me);
 	}
+	EndMenu();
+}
+
+void AFlatlineHUD::BeginMenu()
+{
+	float X = 0, Y = 0;
+	if (GetOwningPlayerController()->GetMousePosition(X, Y))
+	{
+		const FVector2D Now(X, Y);
+		bPad &= Now.Equals(Mouse, 1); // moving the mouse takes over again
+		Mouse = Now;
+	}
+	if (bClick)
+	{
+		bPad = false;
+	}
+	Rects.Reset();
+}
+
+void AFlatlineHUD::EndMenu()
+{
 	LastRects = Rects;
 	Focus = FMath::Clamp(Focus, 0, FMath::Max(0, Rects.Num() - 1));
 	bAccept = bClick = false;

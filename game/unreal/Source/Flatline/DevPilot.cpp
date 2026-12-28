@@ -13,6 +13,8 @@
 #include "MedicalComponent.h"
 #include "Misc/CommandLine.h"
 #include "PackComponent.h"
+#include "Engine/GameViewportClient.h"
+#include "Session.h"
 #include "Round.h"
 #include "Theatre.h"
 #include "UnrealClient.h"
@@ -38,11 +40,98 @@ bool UDevPilot::ShouldCreateSubsystem(UObject* Outer) const
 #endif
 }
 
+void UDevPilot::Menu(AFlatlineController& Player)
+{
+	// Static: the run goes through several worlds.
+	static int32 At = 0, Bad = 0;
+	static double Next = 0, Since = 0;
+	const double Now = FPlatformTime::Seconds();
+	Since = Since ? Since : Now;
+	Next = Next ? Next : Now + 3;
+	if (Now < Next)
+	{
+		return;
+	}
+	AFlatlineHUD& Hud = *CastChecked<AFlatlineHUD>(Player.GetHUD());
+	const bool bMenuWorld = GetWorld()->GetMapName().Contains(TEXT("Menu"));
+	const bool bSoldier = Player.GetPawn() && Player.GetPawn()->IsA<AFlatlineCharacter>();
+	const FString& Problem = Flatline::Session::Problem();
+	auto Tap = [&](const FKey& Key, int32 Times = 1)
+	{
+		for (; Times > 0; --Times)
+		{
+			Player.InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Pressed, 1));
+			Player.InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Released, 0));
+		}
+	};
+	auto Type = [&](const FString& Line) { for (const TCHAR Letter : Line) GetWorld()->GetGameViewport()->InputChar(GetWorld()->GetGameViewport()->Viewport, 0, Letter); };
+	auto Shot = [](const TCHAR* Name) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Menu") / Name, true, false); };
+	auto Expect = [&](const TCHAR* What, bool bOk) { Bad += !bOk; UE_LOG(LogFlatline, Log, TEXT("MEDIC %s %s"), bOk ? TEXT("PASS") : TEXT("FAIL"), What); };
+	// Waits for something slow, up to a limit.
+	auto Ready = [&](bool bDone) { return bDone || Now - Since > 40; };
+	auto Go = [&](double Seconds = 0.6) { ++At; Next = Now + Seconds; Since = Now; };
+	int32 Port = 7777;
+	FParse::Value(FCommandLine::Get(), TEXT("FlatlineTestPort="), Port);
+	using EPage = AFlatlineHUD::EPage;
+	switch (At)
+	{
+	case 0: Expect(TEXT("starts in the main menu"), bMenuWorld && Hud.GetPage() == EPage::Main); Shot(TEXT("1_main.png")); Go(); break;
+	case 1: Tap(EKeys::Down); Go(0.2); break;
+	case 2: Tap(EKeys::Down); Go(0.2); break;
+	case 3: Tap(EKeys::Enter); Go(); break;
+	case 4: Expect(TEXT("settings open"), Hud.GetPage() == EPage::Settings); Shot(TEXT("2_settings.png")); Go(); break;
+	case 5: Tap(EKeys::Escape); Go(); break;
+	case 6: Expect(TEXT("Esc goes back"), Hud.GetPage() == EPage::Main); Tap(EKeys::Down); Go(0.2); break;
+	case 7: Tap(EKeys::Enter); Go(); break;
+	case 8: Expect(TEXT("host page opens"), Hud.GetPage() == EPage::Host); Shot(TEXT("3_host.png")); Go(); break;
+	case 9: Tap(EKeys::Gamepad_FaceButton_Right); Go(); break;
+	case 10: Tap(EKeys::Gamepad_FaceButton_Bottom); Go(); break;
+	case 11: Expect(TEXT("a gamepad opens the join page"), Hud.GetPage() == EPage::Join); Tap(EKeys::Enter); Go(0.3); break;
+	case 12: Tap(EKeys::BackSpace, 60); Type(FString::Printf(TEXT("127.0.0.1:%d"), Port)); Go(); break;
+	case 13: Shot(TEXT("4_join.png")); Go(); break;
+	case 14: Tap(EKeys::Enter); Go(1); break;
+	case 15: if (Ready(!Problem.IsEmpty() && bMenuWorld)) { Expect(TEXT("refused without the password, and told why"), Problem.Contains(TEXT("needs a password")) && !bSoldier); Go(2); } break;
+	case 16: Shot(TEXT("5_refused.png")); Go(); break;
+	case 17: if (Hud.GetPage() == EPage::Main) Tap(EKeys::Enter); Go(); break;
+	case 18: Tap(EKeys::Enter); Go(0.3); break;
+	case 19: Tap(EKeys::BackSpace, 60); Type(FString::Printf(TEXT("localhost:%d"), Port)); Go(0.3); break;
+	case 20: Tap(EKeys::Tab); Go(0.3); break;
+	case 21: Shot(TEXT("5b_password.png")); Go(0.3); break;
+	case 22: Type(TEXT("secret")); Go(0.3); break;
+	case 23: Tap(EKeys::Enter); Go(1); break;
+	case 24: if (Ready(bSoldier)) { Expect(TEXT("joins by name with the password"), bSoldier && GetWorld()->GetNetMode() == NM_Client); Go(2); } break;
+	case 25: Tap(EKeys::Escape); Go(); break;
+	case 26: Expect(TEXT("Esc pauses"), Hud.GetPage() == EPage::Pause); Shot(TEXT("6_pause.png")); Tap(EKeys::Down); Go(0.3); break;
+	case 27: Tap(EKeys::Down); Go(0.2); break;
+	case 28: Tap(EKeys::Enter); Go(2); break;
+	case 29: if (Ready(bMenuWorld)) { Expect(TEXT("leaving returns to the menu"), bMenuWorld && Problem.IsEmpty()); Go(2); } break;
+	case 30: Tap(EKeys::Down); Go(0.2); break;
+	case 31: Tap(EKeys::Enter); Go(); break;
+	case 32: Tap(EKeys::Down, 1); Go(0.2); break;
+	case 33: Tap(EKeys::Down, 1); Go(0.2); break;
+	case 34: Tap(EKeys::Down, 1); Go(0.2); break;
+	case 35: Tap(EKeys::Enter); Go(2); break;
+	case 36: if (Ready(bSoldier)) { Expect(TEXT("hosting starts a round"), bSoldier && GetWorld()->GetNetMode() == NM_ListenServer); Go(2); } break;
+	case 37: Tap(EKeys::Gamepad_Special_Right); Go(1); break;
+	case 38: Shot(TEXT("7_hosting.png")); Go(); break;
+	case 39: UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=%d"), Bad); ++At; break;
+	default: break;
+	}
+}
+
 void UDevPilot::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 	const UWorld* World = GetWorld();
 	APlayerController* Player = World->GetFirstPlayerController();
+	if (PilotMode() == TEXT("menu"))
+	{
+		if (AFlatlineController* Mine = Cast<AFlatlineController>(Player); Mine && Mine->GetHUD())
+		{
+			Menu(*Mine);
+		}
+		return;
+	}
 	if (ABrainView* Brain = Player ? Cast<ABrainView>(Player->GetPawn()) : nullptr)
 	{
 		if (PilotMode() == TEXT("stored"))

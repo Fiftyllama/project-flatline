@@ -9,6 +9,7 @@
 #include "Flatline.h"
 #include "FlatlineCharacter.h"
 #include "FlatlineHUD.h"
+#include "GameFramework/GameSession.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
 #include "Kismet/GameplayStatics.h"
@@ -150,6 +151,30 @@ AActor* AFlatlineGameMode::ChoosePlayerStart_Implementation(AController* Player)
 }
 
 // ---- Joining, leaving and coming back ----
+
+void AFlatlineGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
+{
+	Super::InitGame(MapName, Options, ErrorMessage);
+	if (GetNetMode() == NM_DedicatedServer)
+	{
+		Flatline::Session::ReadServerFile();
+	}
+	if (GameSession)
+	{
+		GameSession->MaxPlayers = Flatline::Session::ServerMaxPlayers();
+	}
+}
+
+void AFlatlineGameMode::PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& UniqueId, FString& ErrorMessage)
+{
+	Super::PreLogin(Options, Address, UniqueId, ErrorMessage);
+	const FString Needed = Flatline::Session::Scramble(Flatline::Session::ServerPassword());
+	const FString Given = UGameplayStatics::ParseOption(Options, TEXT("Pass"));
+	if (ErrorMessage.IsEmpty() && !Needed.IsEmpty() && Given != Needed)
+	{
+		ErrorMessage = Given.IsEmpty() ? TEXT("This server needs a password") : TEXT("Wrong password");
+	}
+}
 
 void AFlatlineGameMode::AssignSide(AFlatlinePlayerState& Player) const
 {
