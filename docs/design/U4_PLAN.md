@@ -12,6 +12,8 @@ Status: PROPOSED 2026-12-27, order and open questions not yet agreed. Start here
 - Packaged clients (2026-12-27, `Tools\package.bat`): Windows Development plays the full round test against the editor server (21 checks) and the role-slot test. Windows Shipping joins a server. Linux Development is packaged but has never been run.
 - There are no bots and there will be none (ruling 2026-12-27). The simulated players in `LoadTest.cpp` and the scripted ones in `DevPilot.cpp` are test tools and never part of a round.
 
+**On hold (ruling 2026-12-28):** multiplayer performance is fine as it is; back to it once the designer has scheduled a playtest. *(Assistant's reading: this covers the 120-player test on `servo`, the rest of the sending list, measuring how a client draws 120 soldiers, and the long-run test. Frame rate on the Steam Machine is not included.)*
+
 ## Steps
 0. **Play U3 by hand** and fix what turns up. Rebuild first: `Tools\build-editor.bat`.
 1. **Source-built engine.** Built 2026-12-28 from the 5.8.4 tag; server and editor compile, network tests pass on its server. The unit tests have only been run on the launcher engine.
