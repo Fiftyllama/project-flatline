@@ -1,0 +1,14 @@
+diff --git a/Engine/Shaders/Private/ShaderPrint.ush b/Engine/Shaders/Private/ShaderPrint.ush
+index a13bc3e73..e09278b6f 100644
+--- a/Engine/Shaders/Private/ShaderPrint.ush
++++ b/Engine/Shaders/Private/ShaderPrint.ush
+@@ -10,7 +10,8 @@
+ // ES3.1 doesn't support buffers in structs.
+ // FXC compiler can't unroll the Print loops correctly when the buffers are in structs.
+ // FXC compiler can't use buffers which are conditionally initialized.
+-#if ES3_1_PROFILE || (COMPILER_HLSL && !COMPILER_DXC)
++// Flatline: Vulkan too. Buffers in structs come out as invalid SPIR-V, which crashes AMD's Linux driver (SteamOS). Fixed by Epic in 5.9 (UE-380928).
++#if ES3_1_PROFILE || (COMPILER_HLSL && !COMPILER_DXC) || VULKAN_PROFILE || VULKAN_PROFILE_SM5 || VULKAN_PROFILE_SM6
+ #define SHADER_PRINT_USE_GLOBAL_RESOURCE 1
+ #else
+ #define SHADER_PRINT_USE_GLOBAL_RESOURCE 0
