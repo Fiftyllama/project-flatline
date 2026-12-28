@@ -37,7 +37,8 @@ def main():
     p.add_argument("--shots", action="store_true", help="with --round: the attacker renders and saves pictures to Saved/Round")
     p.add_argument("--fps", type=int, default=120, help="client frame rate, 0 = unlimited")
     p.add_argument("--port", type=int, default=7787)
-    p.add_argument("--client", help="a packaged Development client (.exe) to use for the players; the server stays the editor build")
+    p.add_argument("--client", help="a packaged Development client (.exe) to use for the players instead of the editor build")
+    p.add_argument("--server", help="a packaged Development server (FlatlineServer.exe under Flatline/Binaries/Win64) to use instead of the editor build")
     a = p.parse_args()
     LOGS.mkdir(parents=True, exist_ok=True)
     running = []
@@ -52,7 +53,10 @@ def main():
         packaged = a.client and name != "server"
         if packaged:
             args = [x for x in args if x != "-game"]
-        running.append(subprocess.Popen([*([a.client] if packaged else [EDITOR, str(ROOT / "Flatline.uproject")]), *args, f"-PktLag={a.lag}", *(c for c in COMMON if c != "-nullrhi" or "-RoundShots" not in args)], stdout=out, stderr=subprocess.STDOUT))
+        if a.server and name == "server":
+            packaged = True
+            args = [x for x in args if x != "-server"]
+        running.append(subprocess.Popen([*([a.server if name == "server" else a.client] if packaged else [EDITOR, str(ROOT / "Flatline.uproject")]), *args, f"-PktLag={a.lag}", *(c for c in COMMON if c != "-nullrhi" or "-RoundShots" not in args)], stdout=out, stderr=subprocess.STDOUT))
 
     def wait(name, text, count=1, seconds=120):
         end = time.time() + seconds

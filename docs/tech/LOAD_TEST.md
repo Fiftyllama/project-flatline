@@ -51,3 +51,14 @@ With five real clients on the same PC taking part of the processor, 120 players 
 
 **Also changed:** a body no longer asks every soldier whether they are treating it (that loop grew with the square of the player count).
 **Limits** are those above. Not yet done: sending shots only to players in earshot or near the bullet; teammate positions for the squad leader's map.
+
+# Standalone server, 2026-12-28
+
+Same test and PC, packaged Windows server (Development) from the source-built engine: `load_test.py --steps 60,120 --server <FlatlineServer.exe>`. Two runs agreed within 1%; this is the second.
+
+| Players | Updates/s | Work per update, ms (worst 5%) | of which sending | game | medicine | kB/s per player |
+|---|---|---|---|---|---|---|
+| 60 | 60 (the cap) | 7.1 (8.0) | 4.6 | 1.1 | 0.04 | 25 |
+| 120 | 52 | 18.7 (21.6) | 12.8 | 1.9 | 0.07 | 44 |
+
+Players are still simulated, and no real clients shared the processor.

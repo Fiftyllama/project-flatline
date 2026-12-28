@@ -29,6 +29,7 @@ def main():
     p.add_argument("--port", type=int, default=7788)
     p.add_argument("--set", default="", help="extra console settings for the server, comma separated")
     p.add_argument("--extra", default="", help="extra server arguments")
+    p.add_argument("--server", help="a packaged Development server (FlatlineServer.exe under Flatline/Binaries/Win64) to measure instead of the editor build")
     a = p.parse_args()
     LOGS.mkdir(parents=True, exist_ok=True)
     running = []
@@ -38,7 +39,11 @@ def main():
 
     def start(name, *args, priority=subprocess.NORMAL_PRIORITY_CLASS):
         out = open(LOGS / f"{name}.log", "w")
-        running.append(subprocess.Popen([EDITOR, str(ROOT / "Flatline.uproject"), *args, *COMMON], stdout=out, stderr=subprocess.STDOUT, creationflags=priority))
+        program = [EDITOR, str(ROOT / "Flatline.uproject")]
+        if a.server and name == "server":
+            program = [a.server]
+            args = [x for x in args if x != "-server"]
+        running.append(subprocess.Popen([*program, *args, *COMMON], stdout=out, stderr=subprocess.STDOUT, creationflags=priority))
         return running[-1]
 
     def wait(name, text, process, seconds):
