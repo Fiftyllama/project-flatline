@@ -3,6 +3,8 @@
 #include "Brain.h"
 #include "Device.h"
 #include "CareComponent.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "EngineUtils.h"
 #include "Flatline.h"
 #include "FlatlineCharacter.h"
@@ -38,6 +40,86 @@ bool UDevPilot::ShouldCreateSubsystem(UObject* Outer) const
 	const UWorld* World = Cast<UWorld>(Outer);
 	return World && World->IsGameWorld() && !PilotMode().IsEmpty();
 #endif
+}
+
+void UDevPilot::Gallery(AFlatlineCharacter& Me, APlayerController& Player)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bFront = GetWorld()->GetMapName().Contains(TEXT("Front"));
+	auto Shot = [&](const FString& Name) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Gallery") / ((bFront ? TEXT("front_") : TEXT("range_")) + Name + TEXT(".png")), true, false); };
+	if (Now < 4 || Now < NextShot)
+	{
+		return;
+	}
+	UWeaponComponent& Gun = *Me.GetWeapon();
+	static const TCHAR* Guns[] = { TEXT("pistol"), TEXT("rifle"), TEXT("smg"), TEXT("mg") };
+	const int32 Step = TourStep++;
+	NextShot = Now + 0.5;
+	if (!bFront && Step < 4 * 9)
+	{
+		// Each gun: carried, over the sights, fired (three moments), worked or reloaded (three moments).
+		const int32 Which = Step / 9, Moment = Step % 9;
+		const int32 Slot = Which == 0 ? 1 : 0;
+		const FString Name = FString::Printf(TEXT("%d_%s_%d"), Which, Guns[Which], Moment);
+		switch (Moment)
+		{
+		case 0:
+		{
+			FPackItem Item = FPackItem::Make(Guns[Which]);
+			Item.bMag = Item.bChambered = true;
+			Item.Rounds = 20;
+			Me.GetPack()->EditGun(Slot) = Item;
+			Gun.Hold(Slot);
+			Player.SetControlRotation(FRotator(-1, 8, 0));
+			NextShot = Now + 0.9;
+			break;
+		}
+		case 1: Shot(Name + TEXT("_carried")); Gun.bFocus = false; NextShot = Now + 0.3; break;
+		case 2: Gun.bFocus = true; NextShot = Now + 0.8; break;
+		case 3: Shot(Name + TEXT("_sights")); NextShot = Now + 0.3; break;
+		case 4: Gun.SetTrigger(true); Shot(Name + TEXT("_fired")); NextShot = Now + 0.05; break;
+		case 5: Shot(Name + TEXT("_recoil")); Gun.bFocus = false; NextShot = Now + (Which == 1 ? 0.95 : 0.3); break;
+		case 6: Gun.SetTrigger(false); if (Which == 1) Gun.Cycle(); else Gun.Reload(); NextShot = Now + (Which == 1 ? 0.24 : Gun.GetSpec().ReloadSec * 0.3); break;
+		case 7: Shot(Name + TEXT("_hands")); NextShot = Now + (Which == 1 ? 0.1 : Gun.GetSpec().ReloadSec * 0.3); break;
+		default: Shot(Name + TEXT("_hands2")); NextShot = Now + 2.5; break;
+		}
+		return;
+	}
+	struct FView { const TCHAR* Name; FVector At; FVector To; };
+	static const FView RangeViews[] = {
+		{ TEXT("soldier_near"), FVector(-210, 60, 150), FVector(0, 0, 120) }, { TEXT("soldier_back"), FVector(190, 130, 160), FVector(0, 0, 120) },
+		{ TEXT("face"), FVector(-75, 12, 170), FVector(0, 0, 168) }, { TEXT("theatre"), FVector(-900, 60, 175), FVector(-1500, 0, 95) },
+		{ TEXT("machines"), FVector(-1230, 60, 165), FVector(-1600, 330, 110) }, { TEXT("machines2"), FVector(-1230, -60, 165), FVector(-1600, -330, 110) }, { TEXT("room"), FVector(500, -420, 170), FVector(1300, 0, 130) },
+		{ TEXT("truck"), FVector(3250, -1500, 170), FVector(3900, -1950, 130) }, { TEXT("wreck"), FVector(3700, 1500, 165), FVector(4350, 1850, 110) }, { TEXT("overview"), FVector(-1500, -1700, 520), FVector(1800, 200, 80) } };
+	static const FView FrontViews[] = {
+		{ TEXT("base"), FVector(-52800, -2300, 520), FVector(-49300, 300, 60) }, { TEXT("gate"), FVector(-49900, 250, 165), FVector(-46000, 0, 150) }, { TEXT("road"), FVector(-30000, 120, 165), FVector(-20000, -300, 150) },
+		{ TEXT("point"), FVector(-1500, -900, 240), FVector(0, 0, 100) }, { TEXT("field"), FVector(-22000, 5200, 165), FVector(-12000, 7000, 150) }, { TEXT("field2"), FVector(9000, -9000, 165), FVector(16000, -12500, 150) }, { TEXT("above"), FVector(-14000, -9000, 2600), FVector(0, 0, 0) } };
+	const TConstArrayView<FView> Views = bFront ? TConstArrayView<FView>(FrontViews) : TConstArrayView<FView>(RangeViews);
+	const int32 View = (Step - (bFront ? 0 : 36)) / 2;
+	if (View >= Views.Num())
+	{
+		UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=0 frame_ms=%.1f"), 1000 * FApp::GetDeltaTime());
+		NextShot = Now + 1000;
+		return;
+	}
+	if ((Step - (bFront ? 0 : 36)) % 2 == 0)
+	{
+		static TWeakObjectPtr<ACameraActor> Eye;
+		if (!Eye.IsValid())
+		{
+			Eye = GetWorld()->SpawnActor<ACameraActor>();
+			Eye->GetCameraComponent()->SetFieldOfView(80);
+			Eye->GetCameraComponent()->bConstrainAspectRatio = false;
+			Player.bAutoManageActiveCameraTarget = false;
+		}
+		Eye->SetActorLocationAndRotation(Views[View].At, (Views[View].To - Views[View].At).Rotation());
+		Player.SetViewTarget(Eye.Get());
+		NextShot = Now + 1.4;
+	}
+	else
+	{
+		Shot(Views[View].Name);
+	}
 }
 
 void UDevPilot::Menu(AFlatlineController& Player)
@@ -168,6 +250,11 @@ void UDevPilot::Tick(float DeltaTime)
 	}
 	const double Now = World->GetTimeSeconds();
 	const FString Mode = PilotMode();
+	if (Mode == TEXT("gallery"))
+	{
+		Gallery(*Me, *Player);
+		return;
+	}
 	if (Mode == TEXT("tour"))
 	{
 		Tour(*Me, *Player);

@@ -116,14 +116,16 @@ public:
 	FString AbsentToken;
 	double AbsentSince = 0;
 
+	/** Where this soldier's gun fires from on this player's screen. */
+	FVector GetShownMuzzle() const;
+
 	/** Training casualty that walks side to side. Server only. */
 	bool bPatrol = false;
 
 private:
 	void UpdatePose(float DeltaSeconds);
 	void UpdateView(float DeltaSeconds);
-	void UpdateBody();
-	void BuildBody();
+	void UpdateBody(float DeltaSeconds);
 	void BuildInput();
 	void SetLean(int8 NewLean);
 	UFUNCTION() void OnRep_Stance();
@@ -148,9 +150,7 @@ private:
 	UPROPERTY() TObjectPtr<UPackComponent> Pack;
 	UPROPERTY() TObjectPtr<UCareComponent> Care;
 	UPROPERTY() TObjectPtr<UHaulComponent> Haul;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BodyMaterials;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> CarriedWeapon;
+	UPROPERTY() TObjectPtr<class USoldierLook> Shape;
 	UPROPERTY() TObjectPtr<UInputMappingContext> Mapping;
 	UPROPERTY() TMap<FName, TObjectPtr<UInputAction>> Actions;
 

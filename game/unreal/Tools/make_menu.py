@@ -1,46 +1,36 @@
 """Builds the main menu's backdrop: /Game/Maps/Menu. Re-running replaces it. Run with Tools\\make-menu.bat."""
+import sys
+from pathlib import Path
+
 import unreal
 
-MAP = "/Game/Maps/Menu"
-levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-if unreal.EditorAssetLibrary.does_asset_exist(MAP):
-    levels.load_level(MAP)
-    for a in actors.get_all_level_actors():
-        actors.destroy_actor(a)
-else:
-    levels.new_level(MAP)
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scene
+from scene import bags, barrier, berm, box, crates, dice, house, lamp, marker, model, tree, truck
 
-cube = unreal.load_asset("/Engine/BasicShapes/Cube")
-plain = unreal.load_asset("/Engine/BasicShapes/BasicShapeMaterial")
-
-
-def box(name, x, y, z, sx, sy, sz, yaw=0.0):
-    """Centre x/y and bottom z, sizes in cm."""
-    a = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x, y, z + sz / 2), unreal.Rotator(0, 0, yaw))
-    a.static_mesh_component.set_static_mesh(cube)
-    a.static_mesh_component.set_material(0, plain)
-    a.set_actor_scale3d(unreal.Vector(sx / 100, sy / 100, sz / 100))
-    a.set_actor_label(name)
-
-
-box("Ground", 5000, 0, -50, 16000, 16000, 50)
-for i, (x, y, sx, sy, h, yaw) in enumerate([(900, 420, 300, 60, 110, 20), (1500, 900, 600, 500, 300, -8), (2600, 250, 900, 40, 260, 78), (3200, 1500, 800, 700, 420, 12), (4200, 600, 200, 200, 700, 0), (5200, 2400, 1200, 900, 520, -15)]):
-    box(f"Shape{i}", x, y, 0, sx, sy, h, yaw)
-
-camera = actors.spawn_actor_from_class(unreal.CameraActor, unreal.Vector(0, 0, 150), unreal.Rotator(0, 2, 8))
+scene.start("/Game/Maps/Menu")
+box("Ground", 5000, 0, -50, 40000, 40000, 50, "Ground")
+box("Track", 2500, 700, 0, 9000, 420, 1, "Mud", yaw=9, collide=False)
+model("truck", 900, 430, 0, 201)
+model("sandbags_300", 420, 130, 0, 100)
+model("item_ammo", 372, 60, 0, 20)
+model("rifle", 392, 178, 34, 95, 1, -62)
+model("drum", 610, 40)
+lamp(610, 40, 125, 26, 1300, (1.0, 0.42, 0.12))
+model("flash", 610, 40, 86, 0, (1.5, 3.4, 3.4), 90)
+model("truck_wreck", 2700, -500, 0, 40)
+house("House", 2300, 1500)
+for x, y in ((1500, -260), (1900, 760), (3300, 500), (4200, -900), (1250, 1500)):
+    tree(x, y)
+for i in range(7):
+    model("pole", 700 + i * 1500, 850 + i * 240, 0, 99)
+for i in range(5):
+    model("wire", 1100 + i * 300, -120 - i * 18, 0, -4)
+for i, y in enumerate((-2600, 900, 4600)):
+    model("ruin", 9500 + i * 900, y, -40, 70 + i * 12, 1.2)
+for y in range(-9000, 9001, 9000):
+    model("hills", 15000, y, -120, 90, (1, 1.4, 1.2))
+camera = scene.actors.spawn_actor_from_class(unreal.CameraActor, unreal.Vector(0, 0, 135), unreal.Rotator(0, 1, 2))
 camera.set_editor_property("auto_activate_for_player", unreal.AutoReceiveInput.PLAYER0)
-
-sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 900), unreal.Rotator(0, -7, 205))
-sun.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
-sun.light_component.set_intensity(2.0)
-sun.light_component.set_editor_property("atmosphere_sun_light", True)
-actors.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0))
-sky = actors.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 900))
-sky.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
-sky.light_component.set_editor_property("real_time_capture", True)
-fog = actors.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0))
-fog.component.set_editor_property("fog_density", 0.06)
-
-ok = levels.save_current_level()
-unreal.log(f"MENU saved={ok} actors={len(actors.get_all_level_actors())}")
+scene.weather(-6.0, 196.0, 1.6, 0.03)
+scene.finish("MENU")

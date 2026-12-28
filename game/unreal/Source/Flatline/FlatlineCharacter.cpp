@@ -1,6 +1,7 @@
 #include "FlatlineCharacter.h"
 
 #include "Brain.h"
+#include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "CareComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -27,6 +28,7 @@
 #include "Net/UnrealNetwork.h"
 #include "PackComponent.h"
 #include "Round.h"
+#include "SoldierLook.h"
 #include "WeaponComponent.h"
 
 using namespace Flatline;
@@ -92,7 +94,9 @@ void AFlatlineCharacter::BeginPlay()
 	Pose.Yaw = GetActorRotation().Yaw;
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		BuildBody();
+		Shape = NewObject<USoldierLook>(this);
+		Shape->RegisterComponent();
+		Shape->Build(*this);
 		Weapon->BuildViewModel(Camera);
 	}
 }
@@ -112,7 +116,7 @@ void AFlatlineCharacter::Tick(float DeltaSeconds)
 	if (HasAuthority())
 	{
 		Haul->CheckHaul();
-		if (APlayerController* Player = Cast<APlayerController>(Controller); Player && Player->GetViewTarget() != this && !Player->GetViewTarget()->IsA<ADevice>())
+		if (APlayerController* Player = Cast<APlayerController>(Controller); Player && Player->GetViewTarget() != this && !Player->GetViewTarget()->IsA<ADevice>() && !Player->GetViewTarget()->IsA<ACameraActor>())
 		{
 			const AFlatlineCharacter* Watched = Cast<AFlatlineCharacter>(Player->GetViewTarget());
 			if (Medical->IsConscious() || !Watched || !Watched->Medical->IsConscious())
@@ -135,7 +139,7 @@ void AFlatlineCharacter::Tick(float DeltaSeconds)
 		}
 	}
 	UpdateView(DeltaSeconds);
-	UpdateBody();
+	UpdateBody(DeltaSeconds);
 }
 
 // ---- Side ----
@@ -367,7 +371,8 @@ void AFlatlineCharacter::UpdateView(float DeltaSeconds)
 		AimOffset = FVector2D::ZeroVector;
 	}
 	Suppression = FMath::Max(0.f, Suppression - DeltaSeconds * 1.6f);
-	Camera->SetWorldLocationAndRotation(GetEyeLocation(), GetViewRoll());
+	const FVector Knock = Weapon->GetPunch();
+	Camera->SetWorldLocationAndRotation(GetEyeLocation(), (GetViewRoll().Quaternion() * FRotator(Knock.X, Knock.Y, Knock.Z).Quaternion()));
 	Camera->SetFieldOfView(UFlatlineSettings::Get().FieldOfView);
 
 	// One visual language per source (medical-system-v1.md 7): blood loss and OXY dim and drain colour; near misses shade the edges.
@@ -405,102 +410,34 @@ void AFlatlineCharacter::ClientStruck_Implementation()
 
 // ---- Body ----
 
-void AFlatlineCharacter::BuildBody()
+FVector AFlatlineCharacter::GetShownMuzzle() const
 {
-	for (UStaticMeshComponent* Part : BodyParts)
-	{
-		if (Part) Part->DestroyComponent();
-	}
-	if (CarriedWeapon)
-	{
-		CarriedWeapon->DestroyComponent();
-	}
-	BodyParts.Reset();
-	BodyMaterials.Reset();
-	UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
-	UMaterialInterface* Base = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
-	auto MakeCube = [&]()
-	{
-		UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
-		Part->SetStaticMesh(Cube);
-		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		Part->SetUsingAbsoluteLocation(true);
-		Part->SetUsingAbsoluteRotation(true);
-		Part->SetUsingAbsoluteScale(true);
-		Part->SetOwnerNoSee(true);
-		Part->SetupAttachment(GetCapsuleComponent());
-		Part->RegisterComponent();
-		return Part;
-	};
-	for (const FBodyVolume& Volume : Content::GetMedicalTables()->Anatomy.Volumes)
-	{
-		UStaticMeshComponent* Part = Volume.Region ? MakeCube() : nullptr;
-		BodyParts.Add(Part);
-		UMaterialInstanceDynamic* Material = Part ? UMaterialInstanceDynamic::Create(Base, this) : nullptr;
-		BodyMaterials.Add(Material);
-		if (Part)
-		{
-			Part->SetMaterial(0, Material);
-		}
-	}
-	CarriedWeapon = MakeCube();
-	UMaterialInstanceDynamic* Iron = UMaterialInstanceDynamic::Create(Base, this);
-	Iron->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.03f, 0.03f));
-	CarriedWeapon->SetMaterial(0, Iron);
+	return IsLocallyControlled() || !Shape ? Weapon->GetMuzzle() : Shape->GetMuzzle();
 }
 
-void AFlatlineCharacter::UpdateBody()
+void AFlatlineCharacter::UpdateBody(float DeltaSeconds)
 {
-	const FAnatomy& Anatomy = Content::GetMedicalTables()->Anatomy;
-	const FVisibleBody& Look = Medical->GetVisible();
+	if (!Shape)
+	{
+		return;
+	}
 	if (!IsLocallyControlled())
 	{
 		Camera->SetVisibility(false, true); // the first-person weapon would show to anyone watching this soldier
 	}
-	for (int32 i = 0; i < BodyParts.Num(); ++i)
-	{
-		FBodyVolume Volume = Anatomy.Volumes[i];
-		if (Volume.Region && Look.Missing & (1 << static_cast<int32>(*Volume.Region)))
-		{
-			// Only a stump is left, at the joint.
-			Volume.Center.Z += Volume.Size.Z * 0.42;
-			Volume.Size.Z *= 0.16;
-		}
-		FVector Size;
-		const FTransform Place = PlaceVolume(Anatomy, Volume, Pose, Size);
-		if (!BodyParts[i])
-		{
+	Shape->Pose(*this, DeltaSeconds);
 #if !UE_BUILD_SHIPPING
-			if (CVarShowOrgans.GetValueOnGameThread() && !IsLocallyControlled())
-			{
-				DrawDebugBox(GetWorld(), Place.GetLocation(), Size / 2, Place.GetRotation(), Volume.Bone ? FColor::White : Volume.Artery ? FColor::Red : FColor::Cyan, false, -1, SDPG_Foreground, 0.4f);
-			}
-#endif
-			continue;
-		}
-		// A body across your own shoulders would fill the view.
-		BodyParts[i]->SetVisibility(Haul->GetHauledMode() != EHaul::Carry || !Haul->GetBearer()->IsLocallyControlled());
-		BodyParts[i]->SetOwnerNoSee(IsLocallyControlled()); // someone watching this soldier must see them
-		BodyParts[i]->SetWorldTransform(FTransform(Place.GetRotation(), Place.GetLocation(), Size / 100));
-
-		const uint8 Bit = 1 << static_cast<int32>(*Volume.Region);
-		FLinearColor Color = *Volume.Region == ERegion::Head ? FLinearColor(0.42f, 0.27f, 0.18f) : SideColor(Side);
-		if (Look.Dressed & Bit) Color = FLinearColor(0.75f, 0.7f, 0.55f);
-		if (Look.Splinted & Bit) Color = FLinearColor(0.1f, 0.2f, 0.5f);
-		if (Look.Tourniquet & Bit) Color = FLinearColor(0.02f, 0.02f, 0.025f);
-		if (Look.Bleeding & Bit) Color = FLinearColor(0.42f, 0.012f, 0.01f);
-		if (Look.Arterial & Bit) Color = FMath::Lerp(Color, FLinearColor(1, 0.02f, 0.01f), 0.5f + 0.5f * FMath::Sin(GetWorld()->GetTimeSeconds() * 9)); // spurts with the pulse
-		if (Look.Disabled & Bit) Color *= 0.45f;
-		BodyMaterials[i]->SetVectorParameterValue(TEXT("Color"), Color);
-	}
-	if (CarriedWeapon)
+	if (CVarShowOrgans.GetValueOnGameThread() && !IsLocallyControlled())
 	{
-		CarriedWeapon->SetOwnerNoSee(IsLocallyControlled());
-		CarriedWeapon->SetVisibility(Look.bConscious && Weapon->HandsFree() && Weapon->GetIndex() != INDEX_NONE);
-		const FRotator Aim(GetLookRotation().Pitch, Pose.Yaw, 0);
-		const FVector Hands = GetEyeLocation() + Aim.RotateVector(FVector(45, 12, -18));
-		CarriedWeapon->SetWorldTransform(FTransform(Aim, Hands, FVector(Weapon->GetSpec().bTwoHanded ? 0.85 : 0.24, 0.05, 0.09)));
+		const FAnatomy& Anatomy = Content::GetMedicalTables()->Anatomy;
+		for (const FBodyVolume& Volume : Anatomy.Volumes)
+		{
+			FVector Size;
+			const FTransform Place = PlaceVolume(Anatomy, Volume, Pose, Size);
+			DrawDebugBox(GetWorld(), Place.GetLocation(), Size / 2, Place.GetRotation(), Volume.Region ? FColor::Yellow : Volume.Bone ? FColor::White : Volume.Artery ? FColor::Red : FColor::Cyan, false, -1, SDPG_Foreground, 0.4f);
+		}
 	}
+#endif
 }
 
 void AFlatlineCharacter::OnRep_Stance()
@@ -632,10 +569,6 @@ void AFlatlineCharacter::MulticastReloadTables_Implementation()
 	for (TActorIterator<AFlatlineCharacter> It(GetWorld()); bOk && It; ++It)
 	{
 		It->Medical->UseCurrentTables();
-		if (!It->BodyParts.IsEmpty())
-		{
-			It->BuildBody(); // hit volumes may have changed
-		}
 	}
 #endif
 }

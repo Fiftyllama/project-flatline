@@ -1,52 +1,30 @@
 """Builds the greybox round map as an editable level: /Game/Maps/Front. Re-running replaces it.
 Two mirrored bases about 1 km apart with a clear road between them, and five resource points. Run with Tools\\make-front.bat."""
 import random
+import sys
+from pathlib import Path
 
 import unreal
 
-MAP = "/Game/Maps/Front"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import scene
+from scene import bags, barrier, berm, box, crates, dice, house, lamp, marker, model, tree, truck
+
 BASE_X = 50000
 HALF_LENGTH, HALF_WIDTH = 54000, 20000
-levels = unreal.get_editor_subsystem(unreal.LevelEditorSubsystem)
-actors = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
-if unreal.EditorAssetLibrary.does_asset_exist(MAP):
-    levels.load_level(MAP)
-    for a in actors.get_all_level_actors():
-        actors.destroy_actor(a)
-else:
-    levels.new_level(MAP)
+scene.start("/Game/Maps/Front")
+actors = scene.actors
 
-cube = unreal.load_asset("/Engine/BasicShapes/Cube")
-grid = unreal.load_asset("/Engine/EngineMaterials/WorldGridMaterial")
-plain = unreal.load_asset("/Engine/BasicShapes/BasicShapeMaterial")
-
-
-def box(name, x, y, z, sx, sy, sz, material=plain):
-    """Centre x/y and bottom z, sizes in cm."""
-    a = actors.spawn_actor_from_class(unreal.StaticMeshActor, unreal.Vector(x, y, z + sz / 2))
-    a.static_mesh_component.set_static_mesh(cube)
-    a.static_mesh_component.set_material(0, material)
-    a.set_actor_scale3d(unreal.Vector(sx / 100, sy / 100, sz / 100))
-    a.set_actor_label(name)
-
-
-def marker(name, x, y, tags, z, yaw):
-    """The game mode spawns what the tags name."""
-    t = actors.spawn_actor_from_class(unreal.TargetPoint, unreal.Vector(x, y, z), unreal.Rotator(0, 0, yaw))
-    t.set_editor_property("tags", tags)
-    t.set_actor_label(name)
-
-
-box("Ground", 0, 0, -50, 2 * HALF_LENGTH, 2 * HALF_WIDTH, 50, grid)
+box("Ground", 0, 0, -50, 2 * HALF_LENGTH, 2 * HALF_WIDTH, 50, "Ground")
 for i, (x, y, sx, sy) in enumerate([(-HALF_LENGTH, 0, 20, 2 * HALF_WIDTH), (HALF_LENGTH, 0, 20, 2 * HALF_WIDTH), (0, -HALF_WIDTH, 2 * HALF_LENGTH, 20), (0, HALF_WIDTH, 2 * HALF_LENGTH, 20)]):
-    box(f"Boundary{i}", x, y, 0, sx, sy, 400)
+    box(f"Boundary{i}", x, y, 0, sx, sy, 400, "Concrete")
 
 # One resource point near each base, three across the middle. They sit clear of obstacles.
 POINTS = {"A": (-26000, 5000), "B": (0, -11000), "C": (0, 0), "D": (0, 11000), "E": (26000, -5000)}
 for label, (x, y) in POINTS.items():
     marker(f"Point{label}", x, y, ["ResourcePoint", label], 1, 0)
     for i, (dx, dy, sx, sy) in enumerate([(520, 260, 60, 260), (-520, -260, 60, 260), (-200, 560, 260, 60), (200, -560, 260, 60)]):
-        box(f"Point{label}Cover{i}", x + dx, y + dy, 0, sx, sy, 100)
+        bags(f"Point{label}Cover{i}", x + dx, y + dy, 0, sx, sy, 100)
 
 for side, s in ((1, 1), (2, -1)):
     n = f"Side{side}_"
@@ -55,8 +33,11 @@ for side, s in ((1, 1), (2, -1)):
         """Base coordinates: x towards the enemy, origin at the base."""
         return -s * BASE_X + s * x, s * y
 
-    def wall(name, x, y, sx, sy, h=280):
-        box(n + name, *at(x, y), 0, sx, sy, h)
+    def wall(name, x, y, sx, sy, h=280, material="Planks"):
+        box(n + name, *at(x, y), 0, sx, sy, h, material)
+
+    def low(name, x, y, sx, sy, h=100):
+        bags(n + name, *at(x, y), 0, sx, sy, h)
 
     def point(name, x, y, tags, z=0, yaw=90):
         marker(n + name, *at(x, y), tags, z, yaw + (0 if s > 0 else 180))
@@ -78,21 +59,12 @@ for side, s in ((1, 1), (2, -1)):
         p.set_actor_label(f"{n}Start{i}")
     # Perimeter with a gate on the road and two flank gaps; cover in and around the zone.
     for i, y in enumerate((-1000, 1000)):
-        wall(f"Front{i}", 1500, y, 40, 1200)
-        wall(f"Flank{i}", 300, y * 2.2, 1600, 40)
-        wall(f"ZoneCover{i}", 700, y * 0.33, 60, 220, 100)
-        wall(f"GateCover{i}", 1900, y * 0.5, 60, 260, 100)
-
-
-def house(name, x, y):
-    """Four walls, a doorway at each end and a roof."""
-    box(f"{name}_L", x, y - 290, 0, 800, 20, 280)
-    box(f"{name}_R", x, y + 290, 0, 800, 20, 280)
-    for e in (-1, 1):
-        box(f"{name}_E{e}a", x + e * 390, y - 175, 0, 20, 230, 280)
-        box(f"{name}_E{e}b", x + e * 390, y + 175, 0, 20, 230, 280)
-        box(f"{name}_E{e}c", x + e * 390, y, 210, 20, 120, 70)
-    box(f"{name}_Roof", x, y, 280, 800, 600, 20)
+        wall(f"Front{i}", 1500, y, 40, 1200, material="Concrete")
+        for k in range(4):
+            model("wire", *at(1500, y - 450 + 300 * k), 276, 90, 0.7)
+        wall(f"Flank{i}", 300, y * 2.2, 1600, 40, material="Concrete")
+        low(f"ZoneCover{i}", 700, y * 0.33, 60, 220, 100)
+        low(f"GateCover{i}", 1900, y * 0.5, 60, 260, 100)
 
 
 # Between the bases: the same obstacles for both sides, turned half round. |y| < 350 stays clear as the road.
@@ -112,20 +84,73 @@ while len(placed) < 300 and tries < 40000:
             if name == "House":
                 house(f"House{len(placed)}_{half}", half * x, half * y)
             else:
-                box(f"{name}{len(placed)}_{half}", half * x, half * y, 0, sx, sy, h)
+                label = f"{name}{len(placed)}_{half}"
+                if name == "Low":
+                    bags(label, half * x, half * y, 0, sx, sy, h)
+                elif name == "Block":
+                    crates(label, half * x, half * y, sx, sy, h)
+                elif name == "Bank":
+                    berm(label, half * x, half * y, sx, sy, h)
+                else:
+                    box(label, half * x, half * y, 0, sx, sy, h, dice.choice(("Brick", "Plaster", "Concrete")))
+                    model("rubble", half * x + (sx / 2 if sx > sy else 40), half * y + (sy / 2 if sy > sx else 40), 0, dice.uniform(0, 360), dice.uniform(0.6, 1))
 for i, x in enumerate(range(2500, BASE_X - 3500, 2500)):
     for half in (1, -1):
-        box(f"RoadCover{i}_{half}", half * x, half * 420 * (1 if i % 2 else -1), 0, 260, 80, 100)
+        barrier(f"RoadCover{i}_{half}", half * x, half * 420 * (1 if i % 2 else -1), 260, 80, 100)
 
-sun = actors.spawn_actor_from_class(unreal.DirectionalLight, unreal.Vector(0, 0, 900), unreal.Rotator(0, -48, -35))
-sun.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
-sun.light_component.set_intensity(2.2)
-sun.light_component.set_editor_property("atmosphere_sun_light", True)
-actors.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0))
-sky = actors.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 900))
-sky.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
-sky.light_component.set_editor_property("real_time_capture", True)
-actors.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0))
+# The road, and what war left beside it. New solid things stand only where nothing else does, the same for both sides.
+# In sections: as one box, stretched a kilometre long and a centimetre high, it rendered black.
+ROAD, PIECES = 2 * BASE_X - 3400, 70
+for i in range(PIECES):
+    box("Road", -ROAD / 2 + ROAD / PIECES * (i + 0.5), 0, 0, ROAD / PIECES, 470, 1.2, "Road", collide=False)
+for side in (-1, 1):  # its edges, churned up by lorries
+    for i, x in enumerate(range(-47600, 47601, 1400)):
+        box("Verge", x, side * (262 + 18 * (i % 3)), 0, 1460, 130 + 34 * (i % 4), 1.6 + 0.3 * (i % 2), "Mud", yaw=dice.uniform(-2.4, 2.4), collide=False)
+taken = list(placed)
 
-ok = levels.save_current_level()
-unreal.log(f"FRONT saved={ok} obstacles={len(placed)} actors={len(actors.get_all_level_actors())}")
+
+def free(x, y, room):
+    ok = all(abs(x - ox) > room + osx / 2 or abs(y - oy) > room + osy / 2 for ox, oy, osx, osy in taken)
+    return ok and all(abs(x - px) > 1100 or abs(y - py) > 1100 for px, py in POINTS.values()) and abs(y) < HALF_WIDTH - 500
+
+
+wrecks = 0
+while wrecks < 7:
+    x, y = dice.uniform(3000, BASE_X - 5000), dice.choice((-1, 1)) * (dice.uniform(800, 1500) if wrecks < 4 else dice.uniform(3000, 15000))
+    if free(x, y, 520):
+        yaw = dice.uniform(-40, 40) + dice.choice((0, 180))
+        for half in (1, -1):
+            truck(f"Wreck{wrecks}_{half}", half * x, half * y, yaw + (0 if half > 0 else 180), wreck=wrecks % 3 != 2)
+        taken.append((x, y, 700, 700))
+        wrecks += 1
+trees = 0
+while trees < 90:
+    x, y = dice.uniform(400, BASE_X - 3500), dice.choice((-1, 1)) * dice.uniform(700, HALF_WIDTH - 600)
+    if free(x, y, 160):
+        for half in (1, -1):
+            tree(half * x, half * y)
+        taken.append((x, y, 80, 80))
+        trees += 1
+for x in range(-46000, 46001, 4000):
+    model("pole", x, -640, 0, 0)
+for i in range(120):
+    x, y = dice.uniform(500, BASE_X - 3000), dice.choice((-1, 1)) * dice.uniform(400, HALF_WIDTH - 600)
+    if free(x, y, 90):
+        for half in (1, -1):
+            model("drum" if i % 3 == 0 else "rubble", half * x, half * y, 0, dice.uniform(0, 360), dice.uniform(0.7, 1.1))
+for s in (1, -1):
+    def spot(x, y):
+        return -s * BASE_X + s * x, s * y
+    turn = 0 if s > 0 else 180
+    box(f"Yard{s}", *spot(-200, 0), 0, 3400, 4300, 1.4, "Mud", collide=False)
+    box(f"Floor{s}", *spot(-1450, 0), 0, 500, 1000, 2, "Floor", collide=False)
+    box(f"Canvas{s}", *spot(-1460, 0), 284, 560, 1060, 6, "Tarp", collide=False)
+    for lx, ly, strength in ((-1350, 0, 16), (-1500, -300, 7), (-1500, 300, 7)):
+        lamp(*spot(lx, ly), 215, strength)
+    truck(f"Lorry{s}a", *spot(-2350, -1300), turn + 78)
+    truck(f"Lorry{s}b", *spot(-2350, 1150), turn - 84)
+    for i, (dx, dy) in enumerate(((-1760, 640), (-1800, 720), (-1740, -640), (1420, 1500), (1420, -1500))):
+        model("drum" if i % 2 else "crates", *spot(dx, dy), 0, 30 * i, 1 if i % 2 else 0.5)
+scene.skyline(HALF_LENGTH, HALF_WIDTH)
+scene.weather()
+scene.finish("FRONT", f"obstacles={len(placed)}")

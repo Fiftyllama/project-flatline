@@ -41,7 +41,11 @@ public:
 	bool bShowDetails = false;
 
 	/** Visual shake of the held weapon when struck. */
-	void Jolt() { Kick = 1.6f; }
+	void Jolt();
+	/** A short knock of the view with every shot, in degrees: pitch, yaw, roll. Looks only; the aim does not move. */
+	FVector GetPunch() const { return Punch.At; }
+	/** Where the own gun's muzzle is on screen. */
+	FVector GetMuzzle() const;
 	/** Server only. */
 	void ResetWeapons();
 
@@ -97,7 +101,26 @@ private:
 	double KnownUntil = 0;
 	bool bTrigger = false;
 	float Focus = 0;
-	float Kick = 0;
+
+	// How the own gun moves on screen
+	struct FSpring
+	{
+		FVector At = FVector::ZeroVector, Speed = FVector::ZeroVector;
+		void Step(float DeltaTime, float Stiffness, float Damping);
+	};
+	void Recoil(float Strength);
+	void ShowShot();
+	void EjectCase();
+	void ShowView(float DeltaTime);
+	FSpring Push, Twist, Punch;
+	double ReloadBegan = 0;
+	double BoltAt = -10;
+	float LastChange = 1;
+	float Raised = 0;
+	bool bEjected = true;
+	int32 ViewIndex = INDEX_NONE;
+	FVector2D Lag = FVector2D::ZeroVector;
+	FRotator LastView = FRotator::ZeroRotator;
 	float Confirm = 0;
 	float Stride = 0;
 };

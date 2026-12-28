@@ -104,7 +104,6 @@ public:
 private:
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Disc;
 	UPROPERTY() TObjectPtr<class UStaticMeshComponent> Pole;
-	UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> Paint;
 };
 
 /** The ground attackers must hold inside a base. */

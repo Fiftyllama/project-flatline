@@ -1,6 +1,7 @@
 #include "PackComponent.h"
 
 #include "Brain.h"
+#include "Art.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Device.h"
@@ -381,22 +382,27 @@ void AItemPickup::BeginPlay()
 	Super::BeginPlay();
 	if (GetNetMode() != NM_DedicatedServer)
 	{
-		Mesh->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")));
-		UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")), this);
-		Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.75f, 0.7f, 0.5f));
-		Mesh->SetMaterial(0, Material);
-		Mesh->SetWorldScale3D(FVector(0.18, 0.24, 0.1));
-		if (!Stack.Item.IsNone() && SpecOf(Stack.Item).Gun >= 0)
+		// The root has to be the mesh, so lying flat is up to the model.
+		const FName Item = Stack.Item;
+		const FString Name = Item.ToString();
+		const TCHAR* Model = TEXT("item_medical");
+		FRotator Lie = FRotator::ZeroRotator;
+		if (!Item.IsNone() && SpecOf(Item).Gun >= 0)
 		{
-			Mesh->SetWorldScale3D(FVector(0.05, 0.2 * SpecOf(Stack.Item).Size.X, 0.08));
-			Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.03f, 0.03f, 0.035f));
+			Model = *Name;
+			Lie = FRotator(0, 90, 86);
 		}
-		if (const TOptional<Medical::ERegion> Limb = Stack.Item.IsNone() ? TOptional<Medical::ERegion>() : SpecOf(Stack.Item).Limb)
+		else if (const TOptional<Medical::ERegion> Limb = Item.IsNone() ? TOptional<Medical::ERegion>() : SpecOf(Item).Limb)
 		{
-			const bool bArm = *Limb == Medical::ERegion::ArmL || *Limb == Medical::ERegion::ArmR;
-			Mesh->SetWorldScale3D(bArm ? FVector(0.12, 0.65, 0.12) : FVector(0.16, 0.85, 0.16));
-			Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.19f, 0.18f, 0.11f));
+			Model = *Limb == Medical::ERegion::ArmL || *Limb == Medical::ERegion::ArmR ? TEXT("severed_arm") : TEXT("severed_leg");
 		}
+		else if (Name.StartsWith(TEXT("mag_"))) Model = TEXT("item_mag");
+		else if (Name.StartsWith(TEXT("rounds_")) || Name.StartsWith(TEXT("pack_"))) Model = TEXT("item_ammo");
+		else if (!Item.IsNone() && SpecOf(Item).Organs.Num()) Model = TEXT("item_organ");
+		else if (Name == TEXT("turret") || Name == TEXT("camera") || Name == TEXT("cooler")) Model = TEXT("item_box");
+		Mesh->SetStaticMesh(Art::Mesh(Model));
+		Mesh->SetWorldRotation(FRotator(0, GetActorRotation().Yaw, 0) + Lie);
+		Art::Paint(*Mesh, Art::Uniform(0));
 	}
 }
 

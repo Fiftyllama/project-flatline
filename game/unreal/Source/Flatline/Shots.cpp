@@ -5,6 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Effects.h"
 #include "EngineUtils.h"
 #include "Device.h"
 #include "Flatline.h"
@@ -81,17 +82,26 @@ Shots::FShot Shots::Resolve(AActor& Shooter, const Content::FWeaponSpec& Spec, c
 	return { FMath::Lerp(Origin, End, Best), bWall && !Victim, Victim };
 }
 
-void Shots::Show(UWorld& World, int32 Weapon, const FVector& Start, const FVector& End, bool bSurface, const AFlatlineCharacter* Victim, bool bOwn)
+void Shots::Show(UWorld& World, int32 Weapon, const FVector& Start, const FVector& End, bool bSurface, const AFlatlineCharacter* Victim, bool bOwn, const FVector& Muzzle)
 {
 	if (World.GetNetMode() == NM_DedicatedServer)
 	{
 		return;
 	}
+	UFlatlineEffects* Effects = UFlatlineEffects::Get(World);
+	const FVector Way = (End - Start).GetSafeNormal();
+	const float Kick = Content::GetMedicalTables()->Weapons[Weapon].Kick;
 	if (!bOwn)
 	{
-		const float Pitch = Content::GetMedicalTables()->Weapons[Weapon].Pitch;
-		Sounds::PlayAt(&World, Sounds::ECue::Shot, Start, Pitch);
-		Sounds::PlayAt(&World, Sounds::ECue::Tail, Start);
+		Sounds::PlayShot(&World, Weapon, Start);
+		if (Effects)
+		{
+			Effects->Muzzle(Muzzle, Way, FMath::Clamp(Kick, 0.55f, 1.3f));
+			if (FMath::FRand() < 0.4f)
+			{
+				Effects->Tracer(Muzzle, End);
+			}
+		}
 
 		const APlayerController* Player = World.GetFirstPlayerController();
 		AFlatlineCharacter* Me = Player ? Cast<AFlatlineCharacter>(Player->GetPawn()) : nullptr;
@@ -100,18 +110,13 @@ void Shots::Show(UWorld& World, int32 Weapon, const FVector& Start, const FVecto
 			Me->Suppress();
 		}
 	}
-	if (bSurface)
+	if (Effects && bSurface)
 	{
-		Sounds::PlayAt(&World, Sounds::ECue::Surface, End, FMath::FRandRange(0.9f, 1.1f));
-		AStaticMeshActor* Mark = World.SpawnActor<AStaticMeshActor>(End, FRotator::ZeroRotator);
-		Mark->SetMobility(EComponentMobility::Movable);
-		Mark->SetActorEnableCollision(false);
-		Mark->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
-		Mark->GetStaticMeshComponent()->SetCastShadow(false);
-		UMaterialInstanceDynamic* Dark = Mark->GetStaticMeshComponent()->CreateDynamicMaterialInstance(0);
-		Dark->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.01f, 0.01f, 0.01f));
-		Mark->SetActorScale3D(FVector(0.05));
-		Mark->SetLifeSpan(12);
+		Effects->Impact(Start, End, FMath::Clamp(Kick, 0.6f, 1.3f));
+	}
+	if (Effects && Victim)
+	{
+		Effects->Blood(End, Way);
 	}
 }
 
