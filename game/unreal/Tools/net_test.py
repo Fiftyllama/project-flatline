@@ -9,6 +9,8 @@ the victim, or if the shooter's machine learns the victim's private vitals.
 import argparse
 import ctypes
 import re
+import shlex
+import socket
 import subprocess
 import sys
 import time
@@ -39,7 +41,9 @@ def main():
     p.add_argument("--port", type=int, default=7787)
     p.add_argument("--client", help="a packaged Development client (.exe) to use for the players instead of the editor build")
     p.add_argument("--server", help="a packaged Development server (FlatlineServer.exe under Flatline/Binaries/Win64) to use instead of the editor build")
+    p.add_argument("--remote", help="run the packaged server on another machine: user@host, with --server the path there (key: ~/.ssh/flatline_host)")
     a = p.parse_args()
+    address = socket.gethostbyname(a.remote.split("@")[-1]) if a.remote else "127.0.0.1"  # Unreal reads "name:port" without a dot as a protocol, not an address
     LOGS.mkdir(parents=True, exist_ok=True)
     running = []
 
@@ -56,7 +60,11 @@ def main():
         if a.server and name == "server":
             packaged = True
             args = [x for x in args if x != "-server"]
-        running.append(subprocess.Popen([*([a.server if name == "server" else a.client] if packaged else [EDITOR, str(ROOT / "Flatline.uproject")]), *args, f"-PktLag={a.lag}", *(c for c in COMMON if c != "-nullrhi" or "-RoundShots" not in args)], stdout=out, stderr=subprocess.STDOUT))
+        command = [*([a.server if name == "server" else a.client] if packaged else [EDITOR, str(ROOT / "Flatline.uproject")]), *args, f"-PktLag={a.lag}", *(c for c in COMMON if c != "-nullrhi" or "-RoundShots" not in args)]
+        if a.remote and name == "server":
+            # -tt: closing the connection also ends the server
+            command = ["ssh", "-tt", "-i", str(Path.home() / ".ssh" / "flatline_host"), "-o", "IdentitiesOnly=yes", "-o", "BatchMode=yes", a.remote, shlex.join(command)]
+        running.append(subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT))
 
     def wait(name, text, count=1, seconds=120):
         end = time.time() + seconds
@@ -69,8 +77,8 @@ def main():
         start("server", f"/Game/Maps/{'Front' if a.round or a.slots or a.rejoin else 'Range'}", "-server", f"-port={a.port}", *(["-FlatlineFreeJoin=30"] if a.rejoin else []), f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
         wait("server", f"listening on port {a.port}")
         if a.transplant:
-            start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=transplant")
-            start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=nugget")
+            start("medic", f"{address}:{a.port}", "-game", "-FlatlinePilot=transplant")
+            start("patient", f"{address}:{a.port}", "-game", "-FlatlinePilot=nugget")
             wait("medic", "MEDIC done", seconds=330)
             print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
             body = re.findall(r"NEWBODY .*", log("patient"))
@@ -79,16 +87,16 @@ def main():
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         if a.devices:
-            start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=devices", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
-            start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=stored")
+            start("medic", f"{address}:{a.port}", "-game", "-FlatlinePilot=devices", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
+            start("patient", f"{address}:{a.port}", "-game", "-FlatlinePilot=stored")
             wait("medic", "MEDIC done", seconds=240)
             print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
             ok = "failures=0" in log("medic")
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         if a.items:
-            start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=items", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
-            start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=still")
+            start("medic", f"{address}:{a.port}", "-game", "-FlatlinePilot=items", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
+            start("patient", f"{address}:{a.port}", "-game", "-FlatlinePilot=still")
             wait("medic", "MEDIC done", seconds=200)
             print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
             ok = "failures=0" in log("medic")
@@ -96,7 +104,7 @@ def main():
             return 0 if ok else 1
         if a.rejoin:
             def join(name, pilot, token, *args):
-                start(name, f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={pilot}", f"-FlatlineToken={token}", *args)
+                start(name, f"{address}:{a.port}", "-game", f"-FlatlinePilot={pilot}", f"-FlatlineToken={token}", *args)
                 return running[-1]
             join("medic", "leader", "test-leader-0000001", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
             wait("server", "ROUND player joins", 1)
@@ -140,7 +148,7 @@ def main():
         if a.slots:
             # One after the other: the first and third player land on the same side.
             for i, (name, pilot) in enumerate((("patient", "buyer"), ("target", "still"), ("medic", "slots"))):
-                start(name, f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={pilot}")
+                start(name, f"{address}:{a.port}", "-game", f"-FlatlinePilot={pilot}")
                 wait("server", "ROUND player joins", i + 1)
             wait("medic", "MEDIC done", seconds=330)
             print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
@@ -149,8 +157,8 @@ def main():
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         if a.round:
-            start("medic", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=attack", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
-            start("patient", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=defend")
+            start("medic", f"{address}:{a.port}", "-game", "-FlatlinePilot=attack", *(["-RenderOffscreen", "-ResX=1280", "-ResY=720", "-RoundShots"] if a.shots else []))
+            start("patient", f"{address}:{a.port}", "-game", "-FlatlinePilot=defend")
             wait("medic", "MEDIC done", seconds=300)
             time.sleep(1)
             print("\n".join(re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))))
@@ -159,8 +167,8 @@ def main():
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
         if a.medic or a.surgery:
-            start("medic", f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={'surgeon' if a.surgery else 'medic'}")
-            start("patient", f"127.0.0.1:{a.port}", "-game", f"-FlatlinePilot={'still' if a.surgery else 'idle'}")
+            start("medic", f"{address}:{a.port}", "-game", f"-FlatlinePilot={'surgeon' if a.surgery else 'medic'}")
+            start("patient", f"{address}:{a.port}", "-game", f"-FlatlinePilot={'still' if a.surgery else 'idle'}")
             wait("medic", "MEDIC done", seconds=560)
             time.sleep(2)
             lines = re.findall(r"MEDIC (?:PASS|FAIL).*", log("medic"))
@@ -188,8 +196,8 @@ def main():
             ok = (not a.medic or (watched and own)) and (not a.surgery or (followed and returned)) and "failures=0" in log("medic") and apart < 15 and stale < 5 and overflow == 0 and (a.surgery or len(reloaded) == 3)
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
-        start("shooter", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=shoot")
-        start("target", f"127.0.0.1:{a.port}", "-game", "-FlatlinePilot=strafe")
+        start("shooter", f"{address}:{a.port}", "-game", "-FlatlinePilot=shoot")
+        start("target", f"{address}:{a.port}", "-game", "-FlatlinePilot=strafe")
         wait("server", "Join succeeded", 2)
         time.sleep(a.seconds)
     finally:

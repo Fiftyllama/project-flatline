@@ -20,7 +20,7 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `Tools\build-linux.bat` — cross-compiles the Linux/SteamOS game client (UE Linux toolchain v26_clang-20.1.8 in `C:\UnrealToolchains`).
 - `Tools\package.bat [Win64|Linux] [Development|Shipping]` — packages the client into `Saved\Packages\<config>`. Start it with `Flatline.exe -FlatlineJoin=<ip>:<port>` to join a server (7777 is the default port). A plain address works in Development only.
 - `Tools\package-server.bat [Win64|Linux] [Development|Shipping]` — packages the standalone server with the source-built engine in `C:\UE584`. `Tools\start-server.bat [port]` starts it on the round map. Client and server need the same engine version and the same `ProjectVersion` (`Config/DefaultGame.ini`).
-- `python Tools/net_test.py ... --server <path to the packaged FlatlineServer.exe>` — runs a network test on the packaged server; `load_test.py` takes it too.
+- `python Tools/net_test.py ... --server <path to the packaged FlatlineServer.exe>` — runs a network test on the packaged server; `load_test.py` takes it too. For `net_test.py`, add `--remote user@host` when the server is on another machine, with `--server` the path there.
 - `python Tools/net_test.py ... --client <path to the packaged Flatline\Binaries\Win64\Flatline.exe>` — runs a network test with packaged Development clients against the editor server.
 - `Tools\run-tests.bat [Filter]` — runs automation tests headless (default filter `Flatline`). Exits non-zero if any test fails or none run.
 - `Tools\play.bat` — the training range in a window. `play.bat <ip>` joins a host; `play.bat /Game/Maps/Range?listen` hosts.
