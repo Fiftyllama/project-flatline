@@ -16,9 +16,6 @@ using namespace Flatline;
 
 namespace
 {
-	const FLinearColor Pale(0.86f, 0.84f, 0.76f);
-	const FLinearColor Teal(0.25f, 0.8f, 0.65f);
-	const FLinearColor Amber(0.95f, 0.65f, 0.25f);
 	const FLinearColor Dark(0.045f, 0.075f, 0.09f);
 	const TCHAR* Maps[][2] = { { TEXT("Round: Front"), TEXT("/Game/Maps/Front") }, { TEXT("Training range"), TEXT("/Game/Maps/Range") } };
 	const int32 Sizes[] = { 2, 8, 16, 20, 32, 40, 60, 80, 100, 120 };

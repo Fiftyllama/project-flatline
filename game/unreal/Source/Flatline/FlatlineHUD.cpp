@@ -24,9 +24,6 @@ using namespace Flatline::Medical;
 
 namespace
 {
-	const FLinearColor Pale(0.86f, 0.84f, 0.76f);
-	const FLinearColor Teal(0.25f, 0.8f, 0.65f);
-	const FLinearColor Amber(0.95f, 0.65f, 0.25f);
 	const FLinearColor Red(0.35f, 0.03f, 0.025f);
 	const TCHAR* RegionNames[] = { TEXT("Head"), TEXT("Chest"), TEXT("Groin"), TEXT("Left arm"), TEXT("Right arm"), TEXT("Left leg"), TEXT("Right leg") };
 	const TCHAR* OrganNames[] = { TEXT("brain"), TEXT("heart"), TEXT("left lung"), TEXT("right lung"), TEXT("liver"), TEXT("eyes"), TEXT("ears") };
