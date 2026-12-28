@@ -37,6 +37,15 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `python Tools/net_test.py --round [--shots]` — two sides on `Front`: quartermaster and machines, resource points and pool, base capture, contest, win, restart, long-range fire, collapse (21 checks, about 4 minutes); `--shots` also saves pictures to `Saved/Round`.
 - `python Tools/net_test.py --menu` — one player works the front menu by keys: refused without a password, joining by name, leaving, hosting (11 checks, about 1 minute; pictures in `Saved/Menu`).
 - `Tools\make-menu.bat` — regenerates the main menu's backdrop `/Game/Maps/Menu` from `make_menu.py`.
+- `Tools\make-art.bat` — rebuilds the look in `/Game/Art`: textures from `Art/tiles.py`, models from `Art/models.py`, imported by `import_art.py`. Rerun the `make-*.bat` map scripts after it if material names change.
+- `python Tools/gallery.py [range] [front]` — pictures of every gun, the soldiers, the machines and both maps, in `Saved/Gallery`.
+
+### The look (branch `art/retro-pass`)
+
+- Everything is made by code: 35 textures of 64 x 64 and 64 models, all original. `tiles.py` order is the texture layer number, so only append.
+- Hits and collision still use the plain boxes; models only show. Arms and legs move for show, and their hit boxes do not follow yet.
+- `scene.py` holds what the map scripts share: dressed cover, houses, lorries, sky, light. Lorries stop bullets.
+- Do not stretch one box over a very long stretch of ground: a road made as one kilometre-long box rendered black.
 - `Tools\make-front.bat` — regenerates the round map `/Game/Maps/Front` from `make_front.py` (overwrites manual edits).
 - `Tools\make-range.bat` — regenerates the level `/Game/Maps/Range` from `make_range.py` (overwrites manual edits).
 - Open `Flatline.uproject` in UE 5.8 to use the editor. For networked testing use Play → Net Mode → **Play As Client** (runs an in-process dedicated server).
