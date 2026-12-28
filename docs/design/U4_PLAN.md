@@ -15,10 +15,10 @@ Status: PROPOSED 2026-12-27, order and open questions not yet agreed. Start here
 ## Steps
 0. **Play U3 by hand** and fix what turns up. Rebuild first: `Tools\build-editor.bat`.
 1. **Source-built engine.** Built 2026-12-28 from the 5.8.4 tag; server and editor compile, network tests pass on its server. The unit tests have only been run on the launcher engine.
-2. **Standalone server** for Windows and Linux. Windows done 2026-12-28, with `Tools\start-server.bat`. Open: Linux, and a settings file. *Done when:* a packaged client plays a round on a packaged server.
+2. **Standalone server** for Windows and Linux. Windows done 2026-12-28, with `Tools\start-server.bat`. Linux is the main one (ruling 2026-12-28): in progress. Open: a settings file. *Done when:* a packaged client plays a round on a packaged server.
 3. **Release-build check.** Client side done 2026-12-27, except choosing a role by hand in a Shipping build. Fixed: choosing roles was compiled out of Shipping; a Shipping client ignores the server address the engine normally takes, so it joins with `-FlatlineJoin=address:port`. Every other block left out of Shipping is development-only (injuring, moving, resetting, table reload, test pilots). Still missing: a join screen in the game. Repeat the check on the server once it can be built.
 4. **Measure again**: done 2026-12-28 (`docs/tech/LOAD_TEST.md`). Then finish the sending list: shots only to players in earshot or near the bullet. Also measure how a client draws 120 soldiers, which has never been done.
-5. **SteamOS client:** packaged; next: run on the device, frame rate, gamepad through every menu. Native Linux first, Proton as fallback.
+5. **SteamOS client** (Steam Machine, 60 frames a second: ruling 2026-12-28): packaged; next: run on the device, frame rate, gamepad through every menu. Native Linux first, Proton as fallback.
 6. ~~Bots~~ Dropped: rounds are all players (ruling 2026-12-27).
 7. **Long-run test:** 2-3 hours with simulated players; watch memory, update rate, leftover items and bodies, and disconnects.
 8. **The 2-hour session** with real people on the server. This is the exit.
@@ -26,9 +26,9 @@ Status: PROPOSED 2026-12-27, order and open questions not yet agreed. Start here
 Step 5 can start on the launcher engine if step 1 is held up.
 
 ## Questions for the designer
-1. Where does the server run: this PC, another machine at home, or rented? Linux or Windows?
+1. ~~Where does the server run?~~ Answered 2026-12-28: a separate Linux machine for the 2-hour session, and Linux is likely the main dedicated server. The Windows server stays for tests on this PC. Open: which machine (at home or rented).
 2. ~~How much should bots do?~~ Answered: no bots.
-3. Which SteamOS device is the test target, and what frame rate is good enough?
+3. ~~Which SteamOS device, what frame rate?~~ Answered 2026-12-28: Steam Machine, 60 frames a second. Open: the resolution.
 4. Late joiners' bodies: bought automatically (as built) or decided by the quartermaster?
 
 ## Not in U4
