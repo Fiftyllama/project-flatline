@@ -6,6 +6,14 @@
 
 class AFlatlineCharacter;
 
+/** Shared by the HUD and the front menu. */
+namespace Flatline
+{
+	inline const FLinearColor Pale(0.86f, 0.84f, 0.76f);
+	inline const FLinearColor Teal(0.25f, 0.8f, 0.65f);
+	inline const FLinearColor Amber(0.95f, 0.65f, 0.25f);
+}
+
 /**
  * Greybox overlay and menus. Menus are drawn and handled in one pass each frame, so every button works the same
  * with a mouse and with a gamepad or arrow keys. The world keeps running behind them.
