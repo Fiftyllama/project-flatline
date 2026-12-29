@@ -342,8 +342,8 @@ void AFlatlineHUD::DrawSettings()
 	bool bChanged = false, bWindow = false;
 	auto Percent = [](float Value) { return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(Value * 100)); };
 	const auto Slide = [&](float& Value, float By, float Low, float High) { Value = FMath::Clamp(FMath::RoundToFloat((Value + Way * By) / By) * By, Low, High); bChanged = true; };
-	float Y = 134;
-	auto Row = [&Y] { const float At = Y; Y += 37; return At; };
+	float Y = 130;
+	auto Row = [&Y] { const float At = Y; Y += 36; return At; };
 
 	Field(Row(), TEXT("Your name"), EField::Name, TEXT("the computer's name"));
 	if (Editing != EField::Name && S.PlayerName != FieldText(EField::Name))
@@ -369,26 +369,23 @@ void AFlatlineHUD::DrawSettings()
 	if (Choice(Row(), TEXT("Monitor"), Way, S.Monitor < 0 ? FString(TEXT("automatic")) : FString::Printf(TEXT("%d of %d"), S.Monitor + 1, Monitors), Monitors > 1))
 	{
 		S.Monitor = FMath::Clamp(S.Monitor + Way, 0, Monitors - 1);
-		UFlatlineSettings::MoveToMonitor(S.Monitor);
 		if (bFull)
 		{
 			S.SetScreenResolution(UFlatlineSettings::MonitorSize(S.Monitor));
-			bWindow = true;
 		}
-		bChanged = true;
+		bWindow = true;
 	}
 
 	float Normal = 0, Scale = 0, Low = 0, High = 0;
 	S.GetResolutionScaleInformationEx(Normal, Scale, Low, High);
 	const TCHAR* Levels[] = { TEXT("Low"), TEXT("Medium"), TEXT("High"), TEXT("Very high") };
-	const int32 Level = S.GetOverallScalabilityLevel();
+	const int32 Level = S.GetGraphics();
 	if (Choice(Row(), TEXT("Graphics"), Way, Level >= 0 && Level < 4 ? Levels[Level] : TEXT("Mixed")))
 	{
-		S.SetOverallScalabilityLevel(FMath::Clamp((Level < 0 || Level > 3 ? 3 : Level) + Way, 0, 3));
-		S.SetResolutionScaleValueEx(Scale); // a level would change it too
+		S.SetGraphics(Level + Way);
 		bChanged = true;
 	}
-	if (Choice(Row(), TEXT("Sharpness"), Way, Scale <= 0 ? FString(TEXT("automatic")) : FString::Printf(TEXT("%d%%"), FMath::RoundToInt(Scale))))
+	if (Choice(Row(), TEXT("Render resolution"), Way, Scale <= 0 ? FString(TEXT("automatic")) : FString::Printf(TEXT("%d%%  (%d x %d)"), FMath::RoundToInt(Scale), FMath::RoundToInt(Canvas->SizeX * Scale / 100), FMath::RoundToInt(Canvas->SizeY * Scale / 100))))
 	{
 		const float From = Scale <= 0 ? 100 : Scale;
 		S.SetResolutionScaleValueEx(FMath::Clamp(FMath::RoundToFloat(From / 10) * 10 + Way * 10, 50.f, 100.f));
@@ -398,6 +395,11 @@ void AFlatlineHUD::DrawSettings()
 	if (Choice(Row(), TEXT("Frame limit"), Way, Limit <= 0 ? FString(TEXT("none")) : FString::FromInt(FMath::RoundToInt(Limit))))
 	{
 		S.SetFrameRateLimit(Step<float>(Limits, Limit, Way));
+		bChanged = true;
+	}
+	if (Choice(Row(), TEXT("Show frame rate"), Way, S.bShowRate ? TEXT("on") : TEXT("off")))
+	{
+		S.bShowRate = !S.bShowRate;
 		bChanged = true;
 	}
 	if (Choice(Row(), TEXT("V-Sync"), Way, S.IsVSyncEnabled() ? TEXT("on") : TEXT("off")))
@@ -415,14 +417,8 @@ void AFlatlineHUD::DrawSettings()
 	}
 	if (Choice(Row(), TEXT("Volume"), Way, Percent(S.Volume))) Slide(S.Volume, 0.1f, 0, 1);
 
-	if (bWindow)
-	{
-		S.ApplyResolutionSettings(false);
-		S.ConfirmVideoMode();
-	}
 	if (bChanged || bWindow)
 	{
-		S.ApplyNonResolutionSettings();
-		S.SaveSettings();
+		S.ApplySoon(bWindow);
 	}
 }

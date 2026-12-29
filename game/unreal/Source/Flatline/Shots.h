@@ -50,6 +50,8 @@ public:
 		double NearestCm = 1e9;
 		FVector Nearest = FVector::ZeroVector;
 		double NearestAge = 0;
+		double NearestStride = 0;
+		double NearestSpeed = 0; // sideways, for the test logs
 	};
 	void Add(FBullet&& Bullet, const FVector& Direction);
 

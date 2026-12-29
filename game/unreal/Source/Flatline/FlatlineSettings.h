@@ -16,6 +16,14 @@ public:
 
 	/** Moves the game's window to that monitor (counted from 0). False if there is no such monitor or window. */
 	static bool MoveToMonitor(int32 Index);
+	/**
+	 * Applies and saves everything once the current frame is finished. Never apply while drawing: a new window size draws a whole frame at once,
+	 * inside the one that asked for it.
+	 */
+	void ApplySoon(bool bWindow);
+	/** 0 low to 3 very high. The engine's own answer is "mixed" as soon as the render resolution is set by hand. */
+	int32 GetGraphics() const { return GetShadowQuality(); }
+	void SetGraphics(int32 Level);
 	static int32 CountMonitors();
 	/** The size of the monitor in use. */
 	static FIntPoint MonitorSize(int32 Index);
@@ -29,7 +37,13 @@ public:
 	UPROPERTY(config) bool bInvertLook = false;
 	UPROPERTY(config) float FieldOfView = 105;
 	UPROPERTY(config) float Volume = 1;
+	UPROPERTY(config) bool bShowRate = false;
 	/** INDEX_NONE: wherever the system opens it. */
 	UPROPERTY(config) int32 Monitor = INDEX_NONE;
 	UPROPERTY(config) TArray<FString> Recent;
+
+private:
+	void ApplyNow();
+	bool bApplying = false;
+	bool bWindowToo = false;
 };

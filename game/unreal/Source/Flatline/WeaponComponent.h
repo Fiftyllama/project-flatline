@@ -9,6 +9,20 @@ class AFlatlineCharacter;
 class UCameraComponent;
 class UStaticMeshComponent;
 
+UENUM()
+enum class EHandling : uint8 { None, Reload, Bolt };
+
+/** What the hands are doing with the gun, for everyone to see. */
+USTRUCT()
+struct FHandling
+{
+	GENERATED_BODY()
+
+	UPROPERTY() EHandling Kind = EHandling::None;
+	UPROPERTY() double StartedAt = 0; // server time
+	UPROPERTY() float Seconds = 0;
+};
+
 /**
  * Using the gun in the weapon slot in hand (UPackComponent holds the guns). The owning client runs its own copy for instant response;
  * the server owns the truth, rewinds targets to what the shooter saw and decides every hit.
@@ -58,6 +72,7 @@ public:
 	const Flatline::Content::FWeaponSpec& GetSpec() const;
 	const struct FPackItem& GetGun() const;
 	bool IsReloading() const;
+	const FHandling& GetHandling() const { return Handling; }
 	/** Not carrying, treating or collapsed; a drag leaves one hand for a pistol. */
 	bool HandsFree() const;
 	/** 1 just after a confirmed hit, fading to 0. */
@@ -92,6 +107,8 @@ private:
 	uint8 Slot = 0;
 	/** For everyone else: the weapon in hand, 255 for none. */
 	UPROPERTY(Replicated) uint8 Shown = 255;
+	UPROPERTY(Replicated) FHandling Handling;
+	void Handle(EHandling Kind, double Seconds);
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ViewParts;
 
 	double ReadyTime = 0;

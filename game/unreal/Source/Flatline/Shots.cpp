@@ -158,6 +158,8 @@ bool UBullets::Fly(FBullet& Bullet, double Now)
 		{
 			Bullet.NearestCm = Gap;
 			Bullet.Nearest = Pose.Feet;
+			Bullet.NearestStride = Pose.Stride;
+			Bullet.NearestSpeed = It->GetVelocity().Y;
 			Bullet.NearestAge = FMath::Lerp(Bullet.Age, Until, Share);
 		}
 		const TOptional<FBodyHit> Hit = TraceBody(Tables.Anatomy, Pose, From, To, It->GetMedical()->GetVisible().Missing);
@@ -190,8 +192,8 @@ bool UBullets::Fly(FBullet& Bullet, double Now)
 		}
 		if (bSpent)
 		{
-			UE_LOG(LogFlatline, Log, TEXT("SHOT shooter=%s victim=%s region=%d organ=%d bone=%d artery=%d rewind_ms=%.0f flight_ms=%.0f id=%d hit=%d body=%.0f,%.0f gap=%.0f at_ms=%.0f"), *GetNameSafe(Bullet.Shooter.Get()), Victim ? *Victim->GetName() : TEXT("none"),
-				Victim ? static_cast<int32>(BodyHit.Region) : -1, Victim && BodyHit.Organ ? static_cast<int32>(*BodyHit.Organ) : -1, BodyHit.bBone, BodyHit.bArtery, Bullet.Rewind * 1000, Flown * 1000, Bullet.Id, Victim != nullptr, Bullet.Nearest.X, Bullet.Nearest.Y, Bullet.NearestCm, Bullet.NearestAge * 1000);
+			UE_LOG(LogFlatline, Log, TEXT("SHOT shooter=%s victim=%s region=%d organ=%d bone=%d artery=%d rewind_ms=%.0f flight_ms=%.0f id=%d hit=%d body=%.0f,%.0f gap=%.0f at_ms=%.0f stride=%.2f vy=%.0f"), *GetNameSafe(Bullet.Shooter.Get()), Victim ? *Victim->GetName() : TEXT("none"),
+				Victim ? static_cast<int32>(BodyHit.Region) : -1, Victim && BodyHit.Organ ? static_cast<int32>(*BodyHit.Organ) : -1, BodyHit.bBone, BodyHit.bArtery, Bullet.Rewind * 1000, Flown * 1000, Bullet.Id, Victim != nullptr, Bullet.Nearest.X, Bullet.Nearest.Y, Bullet.NearestCm, Bullet.NearestAge * 1000, Bullet.NearestStride, Bullet.NearestSpeed);
 		}
 		return !bSpent;
 	}
@@ -228,7 +230,7 @@ bool UBullets::Fly(FBullet& Bullet, double Now)
 	}
 	if (bSpent && Bullet.bOwn)
 	{
-		UE_LOG(LogFlatline, Log, TEXT("SEEN id=%d hit=%d body=%.0f,%.0f gap=%.0f at_ms=%.0f"), Bullet.Id, Victim != nullptr, Bullet.Nearest.X, Bullet.Nearest.Y, Bullet.NearestCm, Bullet.NearestAge * 1000);
+		UE_LOG(LogFlatline, Log, TEXT("SEEN id=%d hit=%d body=%.0f,%.0f gap=%.0f at_ms=%.0f region=%d stride=%.2f vy=%.0f"), Bullet.Id, Victim != nullptr, Bullet.Nearest.X, Bullet.Nearest.Y, Bullet.NearestCm, Bullet.NearestAge * 1000, Victim ? static_cast<int32>(BodyHit.Region) : -1, Bullet.NearestStride, Bullet.NearestSpeed);
 	}
 	return !bSpent; // a body stops it here; whether that counted is for the server to say
 }

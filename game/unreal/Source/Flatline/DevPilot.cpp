@@ -10,6 +10,7 @@
 #include "Flatline.h"
 #include "FlatlineCharacter.h"
 #include "FlatlineHUD.h"
+#include "FlatlineSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "HaulComponent.h"
@@ -207,6 +208,8 @@ void UDevPilot::Poses(AFlatlineCharacter& Me, APlayerController& Player)
 		}, false, 0 },
 		{ TEXT("lineup_back"), 1.0, nullptr, false, 0 },
 		{ TEXT("stand"), 1.5, [&] { for (AFlatlineCharacter* One : Line) One->Destroy(); Line.Reset(); }, false, 1 },
+		{ TEXT("reload1"), 0.55, [&] { Me.GetPack()->EditGun(0).Rounds = 0; Me.GetWeapon()->Reload(); }, false, 1 }, { TEXT("reload2"), 0.5, nullptr, false, 1 }, { TEXT("reload3"), 0.5, nullptr, false, 1 }, { TEXT("reload4"), 0.4, nullptr, false, 1 },
+		{ TEXT("bolt"), 0.25, [&] { Me.GetWeapon()->ResetWeapons(); Me.GetPack()->EditGun(0).bChambered = false; Me.GetWeapon()->Cycle(); }, false, 1 },
 		{ TEXT("run1"), 1.0, nullptr, true, 1 }, { TEXT("run2"), 0.15, nullptr, true, 1 }, { TEXT("run3"), 0.15, nullptr, true, 1 },
 		{ TEXT("crouch"), 1.2, [&] { Stance = EStance::Crouch; }, false, 1 }, { TEXT("crouch_front"), 0.3, nullptr, false, -0.6 },
 		{ TEXT("prone"), 2.0, [&] { Stance = EStance::Prone; }, false, 1 },
@@ -281,6 +284,9 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	// Waits for something slow, up to a limit.
 	auto Ready = [&](bool bDone) { return bDone || Now - Since > 40; };
 	auto Go = [&](double Seconds = 0.6) { ++At; Next = Now + Seconds; Since = Now; };
+	static bool WasFull = false, S_Rate = false;
+	static uint64 Frames0 = 0;
+	static double Clock0 = 0;
 	int32 Port = 7777;
 	FParse::Value(FCommandLine::Get(), TEXT("FlatlineTestPort="), Port);
 	using EPage = AFlatlineHUD::EPage;
@@ -290,7 +296,28 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	case 1: Tap(EKeys::Down); Go(0.2); break;
 	case 2: Tap(EKeys::Down); Go(0.2); break;
 	case 3: Tap(EKeys::Enter); Go(); break;
-	case 4: Expect(TEXT("settings open"), Hud.GetPage() == EPage::Settings); Shot(TEXT("2_settings.png")); Go(); break;
+	case 4: Expect(TEXT("settings open"), Hud.GetPage() == EPage::Settings); Shot(TEXT("2_settings.png")); Go(); At = 40; break;
+	// Changing the window from its own settings page: the page is being drawn while it happens.
+	case 40: Tap(EKeys::Down); Go(0.3); break;
+	case 41: WasFull = UFlatlineSettings::Get().GetFullscreenMode() != EWindowMode::Windowed; Tap(EKeys::Enter); Go(2); break;
+	case 42: Expect(TEXT("the window setting changes without a crash"), (UFlatlineSettings::Get().GetFullscreenMode() != EWindowMode::Windowed) != WasFull && Hud.GetPage() == EPage::Settings); Shot(TEXT("2b_window.png")); Go(); break;
+	case 43: Tap(EKeys::Enter); Go(2); break;
+	case 44: Expect(TEXT("and back"), (UFlatlineSettings::Get().GetFullscreenMode() != EWindowMode::Windowed) == WasFull && Hud.GetPage() == EPage::Settings);
+		{
+			// Every graphics level can be reached, also with a render resolution of one's own.
+			UFlatlineSettings& S = UFlatlineSettings::Get();
+			const int32 Was = S.GetGraphics();
+			S.SetResolutionScaleValueEx(80);
+			S.SetGraphics(3);
+			for (int32 i = 0; i < 3; ++i) S.SetGraphics(S.GetGraphics() - 1);
+			Expect(TEXT("graphics go down to low"), S.GetGraphics() == 0 && S.GetTextureQuality() == 0);
+			S.SetGraphics(Was);
+			S.SetResolutionScaleValueEx(100);
+		}
+		S_Rate = UFlatlineSettings::Get().bShowRate; UFlatlineSettings::Get().bShowRate = true; UFlatlineSettings::Get().SetFrameRateLimit(60); UFlatlineSettings::Get().ApplySoon(false); Frames0 = GFrameCounter; Clock0 = FPlatformTime::Seconds(); Go(3); break;
+	case 45: { const double Rate = (GFrameCounter - Frames0) / (FPlatformTime::Seconds() - Clock0); Expect(*FString::Printf(TEXT("a limit of 60 holds: %.1f"), Rate), Rate > 40 && Rate < 63); }
+		Shot(TEXT("2c_rate.png")); Go(); break;
+	case 46: UFlatlineSettings::Get().bShowRate = S_Rate; UFlatlineSettings::Get().SetFrameRateLimit(0); UFlatlineSettings::Get().ApplySoon(false); Go(); At = 5; break;
 	case 5: Tap(EKeys::Escape); Go(); break;
 	case 6: Expect(TEXT("Esc goes back"), Hud.GetPage() == EPage::Main); Tap(EKeys::Down); Go(0.2); break;
 	case 7: Tap(EKeys::Enter); Go(); break;
@@ -310,7 +337,7 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	case 21: Shot(TEXT("5b_password.png")); Go(0.3); break;
 	case 22: Type(TEXT("secret")); Go(0.3); break;
 	case 23: Tap(EKeys::Enter); Go(1); break;
-	case 24: if (Ready(bSoldier)) { Expect(TEXT("joins by name with the password"), bSoldier && GetWorld()->GetNetMode() == NM_Client); Go(2); } break;
+	case 24: if (Ready(bSoldier)) { Expect(TEXT("joins by name with the password"), bSoldier && GetWorld()->GetNetMode() == NM_Client); Expect(TEXT("the mouse looks around at once after joining"), GetWorld()->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently || GetWorld()->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown); Go(2); } break;
 	case 25: Tap(EKeys::Escape); Go(); break;
 	case 26: Expect(TEXT("Esc pauses"), Hud.GetPage() == EPage::Pause); Shot(TEXT("6_pause.png")); Tap(EKeys::Down); Go(0.3); break;
 	case 27: Tap(EKeys::Down); Go(0.2); break;
@@ -322,7 +349,7 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	case 33: Tap(EKeys::Down, 1); Go(0.2); break;
 	case 34: Tap(EKeys::Down, 1); Go(0.2); break;
 	case 35: Tap(EKeys::Enter); Go(2); break;
-	case 36: if (Ready(bSoldier)) { Expect(TEXT("hosting starts a round"), bSoldier && GetWorld()->GetNetMode() == NM_ListenServer); Go(2); } break;
+	case 36: if (Ready(bSoldier)) { Expect(TEXT("hosting starts a round"), bSoldier && GetWorld()->GetNetMode() == NM_ListenServer); Expect(TEXT("the mouse looks around at once after hosting"), GetWorld()->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently || GetWorld()->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown); Go(2); } break;
 	case 37: Tap(EKeys::Gamepad_Special_Right); Go(1); break;
 	case 38: Shot(TEXT("7_hosting.png")); Go(); break;
 	case 39: UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=%d"), Bad); ++At; break;
@@ -540,7 +567,8 @@ void UDevPilot::Tick(float DeltaTime)
 	{
 		const bool bRight = FMath::Fmod(Now, 3.0) < 1.5;
 		Me->AddMovementInput(FarCm() > 0 ? FVector(0, 1, 0) : FVector(1, 0, 0), bRight ? 1 : -1); // across the line of fire
-		if ((!Me->GetMedical()->IsConscious() || Me->GetMedical()->GetVitals().Pain >= 40) && Now > NextShot) // pain would slow the target
+		const bool bLow = FParse::Param(FCommandLine::Get(), TEXT("FlatlineAimLow"));
+		if ((!Me->GetMedical()->IsConscious() || Me->GetMedical()->GetVitals().Pain >= (bLow ? 1 : 40) || (bLow && Me->GetMedical()->GetVitals().LegLoad > 0)) && Now > NextShot) // pain or a bad leg would slow the target
 		{
 			NextShot = Now + 1;
 			Me->ServerResetRange();
@@ -548,7 +576,7 @@ void UDevPilot::Tick(float DeltaTime)
 	}
 	else if (Mode == TEXT("shoot") && Other)
 	{
-		const FVector Chest = Other->GetPose().Feet + FVector(0, 0, Other->GetPose().Stature * 0.72);
+		const FVector Chest = Other->GetPose().Feet + FVector(0, 0, Other->GetPose().Stature * (FParse::Param(FCommandLine::Get(), TEXT("FlatlineAimLow")) ? 0.25 : 0.72)); // the knees, or the chest
 		if (const double Far = FarCm(); Far > 0 && FMath::Abs(FVector::Dist2D(Me->GetActorLocation(), Other->GetActorLocation()) - Far) > 1500 && Now > NextShot)
 		{
 			NextShot = Now + 3;
@@ -582,16 +610,22 @@ void UDevPilot::Tick(float DeltaTime)
 		}
 	}
 
+	if (const FHandling* Hands = Other ? &Other->GetWeapon()->GetHandling() : nullptr; Hands && Hands->Kind == EHandling::Reload && Other->GetMotion().bArmed && Other->GetBodyTime() < Hands->StartedAt + Hands->Seconds)
+	{
+		HandsSeen = 1; // the other one is changing a magazine, as shown here
+	}
 	if (Now > NextReport)
 	{
 		NextReport = Now + 1;
 		const FOwnVitals& V = Me->GetMedical()->GetVitals();
 		UE_LOG(LogFlatline, Log, TEXT("VIEW conscious=%d watching=%s"), Me->GetMedical()->IsConscious(), *GetNameSafe(Me->GetWatched()));
-		UE_LOG(LogFlatline, Log, TEXT("PILOT %s pos=%s speed=%.0f blood=%d oxy=%d bleed=%d conscious=%d ping=%.0f other_bleeding=%d other_conscious=%d other_blood_known=%d other_pos=%s"),
+		UE_LOG(LogFlatline, Log, TEXT("PILOT %s pos=%s speed=%.0f blood=%d oxy=%d bleed=%d conscious=%d ping=%.0f other_bleeding=%d other_conscious=%d other_blood_known=%d other_pos=%s other_hands=%d"),
 			*Mode, *Me->GetActorLocation().ToCompactString(), Me->GetVelocity().Size2D(), V.BloodMl, V.Oxygen, V.BleedMlMin, Me->GetMedical()->IsConscious(),
 			Me->GetPlayerState()->GetPingInMilliseconds(), Other ? Other->GetMedical()->GetVisible().Bleeding : -1,
 			Other ? Other->GetMedical()->IsConscious() : -1, Other ? Other->GetMedical()->GetVitals().BloodMl : -1,
-			Other ? *Other->GetActorLocation().ToCompactString() : TEXT("-"));
+			Other ? *Other->GetActorLocation().ToCompactString() : TEXT("-"),
+			HandsSeen);
+		HandsSeen = 0;
 	}
 }
 

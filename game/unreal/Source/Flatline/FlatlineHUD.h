@@ -25,6 +25,7 @@ class FLATLINE_API AFlatlineHUD : public AHUD
 
 public:
 	virtual void DrawHUD() override;
+	virtual void BeginPlay() override;
 
 	enum class EPage : uint8 { None, Medical, Pack, Map, Main, Join, Host, Settings, Pause }; // from Main on: the front menu
 	enum class EField : uint8 { Address, Password, HostPassword, Name, None };
@@ -58,6 +59,7 @@ private:
 	void EndMenu();
 	void DrawFront();
 	void DrawSettings();
+	void DrawRate();
 	void DrawKeypad();
 	void FrontBack();
 	bool IsMenuWorld() const;

@@ -8,6 +8,7 @@
 #include "Engine/Texture2D.h"
 #include "EngineUtils.h"
 #include "FlatlineCharacter.h"
+#include "FlatlineSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "HaulComponent.h"
@@ -283,6 +284,34 @@ bool AFlatlineHUD::Button(float X, float Y, float Width, float Height, const FSt
 
 // ---- Frame ----
 
+void AFlatlineHUD::BeginPlay()
+{
+	Super::BeginPlay();
+	if (!IsMenuWorld())
+	{
+		OpenPage(EPage::None); // the main menu leaves the mouse free, and that outlives the menu's map
+	}
+}
+
+void AFlatlineHUD::DrawRate()
+{
+	static double Began = 0;
+	static int32 Frames = 0;
+	static float Rate = 0;
+	const double Now = FPlatformTime::Seconds();
+	++Frames;
+	if (Now - Began > 0.5)
+	{
+		Rate = Began > 0 ? Frames / (Now - Began) : 0;
+		Began = Now;
+		Frames = 0;
+	}
+	if (UFlatlineSettings::Get().bShowRate)
+	{
+		Text(1130, 8, FString::Printf(TEXT("%.0f fps  %.1f ms"), Rate, Rate > 0 ? 1000 / Rate : 0), Pale, 0.9f);
+	}
+}
+
 void AFlatlineHUD::DrawHUD()
 {
 	Super::DrawHUD();
@@ -297,8 +326,10 @@ void AFlatlineHUD::DrawHUD()
 		BeginMenu();
 		DrawFront();
 		EndMenu();
+		DrawRate();
 		return;
 	}
+	DrawRate();
 	DrawRound();
 	if (const ABrainView* Brain = Cast<ABrainView>(GetOwningPawn()))
 	{

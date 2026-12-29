@@ -18,6 +18,7 @@
 #include "FlatlineAudio.h"
 #include "FlatlineHUD.h"
 #include "FlatlineSettings.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "HaulComponent.h"
 #include "InputAction.h"
@@ -85,6 +86,7 @@ void AFlatlineCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME(AFlatlineCharacter, AbsentName);
 	DOREPLIFETIME_CONDITION(AFlatlineCharacter, Person, COND_InitialOnly);
 	DOREPLIFETIME(AFlatlineCharacter, Worn);
+	DOREPLIFETIME_CONDITION(AFlatlineCharacter, SentStride, COND_SkipOwner);
 	DOREPLIFETIME(AFlatlineCharacter, AbsentSquad);
 }
 
@@ -137,10 +139,13 @@ void AFlatlineCharacter::Tick(float DeltaSeconds)
 	// Nobody trips over a body that is down.
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, Medical->IsConscious() && !Haul->IsHeld() ? ECR_Block : ECR_Ignore);
 	UpdatePose(DeltaSeconds);
+	Motion.Step(*this, DeltaSeconds);
 	if (HasAuthority())
 	{
+		SentStride = static_cast<uint8>(FMath::RoundToInt32(Motion.Stride * 256 / UE_DOUBLE_TWO_PI) & 255);
 		const double Now = GetWorld()->GetTimeSeconds();
-		History.Add({ Now, Pose });
+		// Moves arrive, and are stamped for everyone else, before the clock goes on to this frame: this is where the body was then.
+		History.Add({ Now - DeltaSeconds, Pose });
 		while (History.Num() > 2 && History[1].Time < Now - HistorySec)
 		{
 			History.RemoveAt(0, EAllowShrinking::No);
@@ -306,6 +311,16 @@ void AFlatlineCharacter::OnRep_ReplicatedMovement()
 	}
 }
 
+double AFlatlineCharacter::GetBodyTime() const
+{
+	if (HasAuthority())
+	{
+		return GetWorld()->GetTimeSeconds();
+	}
+	const AGameStateBase* State = GetWorld()->GetGameState();
+	return GetLocalRole() == ROLE_SimulatedProxy ? GetShownServerTime() : State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
+}
+
 double AFlatlineCharacter::GetShownServerTime() const
 {
 	// Between updates the engine carries the body on at its last velocity, so the shown time advances too.
@@ -439,7 +454,7 @@ FString AFlatlineCharacter::GetShownReach() const
 
 FVector AFlatlineCharacter::GetShownMuzzle() const
 {
-	return IsLocallyControlled() || !Shape ? Weapon->GetMuzzle() : Shape->GetMuzzle();
+	return IsLocallyControlled() || !Shape ? Weapon->GetMuzzle() : Motion.Muzzle;
 }
 
 void AFlatlineCharacter::UpdateBody(float DeltaSeconds)
@@ -454,14 +469,21 @@ void AFlatlineCharacter::UpdateBody(float DeltaSeconds)
 	}
 	Shape->Pose(*this, DeltaSeconds);
 #if !UE_BUILD_SHIPPING
-	if (CVarShowOrgans.GetValueOnGameThread() && !IsLocallyControlled())
+	const APlayerController* Viewer = GetWorld()->GetFirstPlayerController();
+	if (CVarShowOrgans.GetValueOnGameThread() && Viewer && Viewer->GetViewTarget() != this)
 	{
 		const FAnatomy& Anatomy = Content::GetMedicalTables()->Anatomy;
 		for (const FBodyVolume& Volume : Anatomy.Volumes)
 		{
-			FVector Size;
-			const FTransform Place = PlaceVolume(Anatomy, Volume, Pose, Size);
-			DrawDebugBox(GetWorld(), Place.GetLocation(), Size / 2, Place.GetRotation(), Volume.Region ? FColor::Yellow : Volume.Bone ? FColor::White : Volume.Artery ? FColor::Red : FColor::Cyan, false, -1, SDPG_Foreground, 0.4f);
+			FTransform Places[2];
+			FVector Sizes[2];
+			int32 Count = PlaceLimb(Anatomy, Volume, Pose, Places, Sizes);
+			if (Count == 0)
+			{
+				Places[Count] = PlaceVolume(Anatomy, Volume, Pose, Sizes[Count]);
+				++Count;
+			}
+			for (int32 i = 0; i < Count; ++i) DrawDebugBox(GetWorld(), Places[i].GetLocation(), Sizes[i] / 2, Places[i].GetRotation(), Volume.Region ? FColor::Yellow : Volume.Bone ? FColor::White : Volume.Artery ? FColor::Red : FColor::Cyan, false, -1, SDPG_Foreground, 0.4f);
 		}
 	}
 #endif

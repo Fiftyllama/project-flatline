@@ -84,6 +84,29 @@ bool FFlatlineAnatomyTest::RunTest(const FString& Parameters)
 		}
 	}
 
+	// With joints, an arm held forward is hit where it is held, and no longer where it would hang.
+	FBodyPose Aiming = Stand;
+	Aiming.Yaw = 0;
+	Aiming.bJointed = true;
+	Aiming.Hips = Aiming.Feet + FVector(0, 0, 92);
+	for (int32 s = 0; s < 2; ++s)
+	{
+		const double Y = s ? 25 : -25;
+		Aiming.Arms[s][0] = Aiming.Feet + FVector(0, Y, 151);
+		Aiming.Arms[s][1] = Aiming.Feet + FVector(18, Y * 1.2, 127);
+		Aiming.Arms[s][2] = Aiming.Feet + FVector(46, Y * 0.4, 135);
+		Aiming.Legs[s][0] = Aiming.Feet + FVector(0, Y * 0.4, 81);
+		Aiming.Legs[s][1] = Aiming.Feet + FVector(20, Y * 0.4, 48);
+		Aiming.Legs[s][2] = Aiming.Feet + FVector(-15, Y * 0.4, 20);
+	}
+	auto Across = [&](double Ahead, double Up) { return TraceBody(Anatomy, Aiming, Aiming.Feet + FVector(Ahead, -300, Up), Aiming.Feet + FVector(Ahead, 300, Up)); };
+	TestTrue(TEXT("a forearm held forward is hit"), Is(Across(40, 133), ERegion::ArmL));
+	TestTrue(TEXT("a raised knee is hit"), Is(Across(20, 50), ERegion::LegL));
+	TestFalse(TEXT("nothing under a lifted foot"), Across(-12, 5).IsSet());
+	TestFalse(TEXT("nor where the arm would hang"), TraceBody(Anatomy, Aiming, Aiming.Feet + FVector(-300, -40, 108), Aiming.Feet + FVector(300, -40, 108)).IsSet());
+	const TOptional<FBodyHit> Through = Across(9, 139);
+	TestTrue(TEXT("through the middle of the upper arm: bone"), Through && Through->Region == ERegion::ArmL && Through->bBone);
+
 	FBodyPose Lean = Stand;
 	Lean.Lean = 1;
 	TestTrue(TEXT("leaning exposes the head to that side"), Is(Shoot(Lean, LeanReachCm, 170), ERegion::Head, EOrgan::Brain));

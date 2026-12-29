@@ -3,15 +3,8 @@
 #include "CoreMinimal.h"
 #include "Animation/AnimInstance.h"
 #include "Animation/AnimInstanceProxy.h"
+#include "BodyMotion.h"
 #include "SoldierAnim.generated.h"
-
-/** The bones of every SK_ mesh (people and gear), in the order of BONES in Art/models.py. */
-namespace EBone
-{
-	enum Type { Root, Pelvis, Spine1, Spine2, Spine3, Neck, Head, ClavicleL, UpperArmL, LowerArmL, HandL, ThighL, CalfL, FootL, BallL, ClavicleR, UpperArmR, LowerArmR, HandR, ThighR, CalfR, FootR, BallR, Count };
-	/** From a bone on the left to the same on the right. */
-	inline constexpr int32 Side = ClavicleR - ClavicleL;
-}
 
 USTRUCT()
 struct FSoldierAnimProxy : public FAnimInstanceProxy

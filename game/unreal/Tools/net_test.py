@@ -35,6 +35,7 @@ def main():
     p.add_argument("--devices", action="store_true", help="turrets and cameras: set up, load, fire awake, unconscious and as a stored brain")
     p.add_argument("--rejoin", action="store_true", help="four players on the Front map: squad map, disconnecting, coming back, joining late")
     p.add_argument("--slots", action="store_true", help="three players on the Front map: role slots, interim quartermaster")
+    p.add_argument("--low", action="store_true", help="with --far: aim at the running legs, where both sides must agree on every step")
     p.add_argument("--far", type=int, default=0, help="the shooting test at this many metres (Front map, at most 100): compares what the shooter saw with what the server decided")
     p.add_argument("--menu", action="store_true", help="one player works the front menu by keys: refused, joining, leaving, hosting; pictures in Saved/Menu")
     p.add_argument("--round", action="store_true", help="two sides on the Front map: capture, contest, collapse, restart")
@@ -207,8 +208,8 @@ def main():
             ok = (not a.medic or (watched and own)) and (not a.surgery or (followed and returned)) and "failures=0" in log("medic") and apart < 15 and stale < 5 and overflow == 0 and (a.surgery or len(reloaded) == 3)
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
-        start("shooter", f"{address}:{a.port}", "-game", "-FlatlinePilot=shoot", f"-FlatlineFar={a.far}")
-        start("target", f"{address}:{a.port}", "-game", "-FlatlinePilot=strafe", f"-FlatlineFar={a.far}")
+        start("shooter", f"{address}:{a.port}", "-game", "-FlatlinePilot=shoot", f"-FlatlineFar={a.far}", *(["-FlatlineAimLow"] if a.low else []))
+        start("target", f"{address}:{a.port}", "-game", "-FlatlinePilot=strafe", f"-FlatlineFar={a.far}", *(["-FlatlineAimLow"] if a.low else []))
         wait("server", "Join succeeded", 2)
         time.sleep(a.seconds)
     finally:
@@ -227,13 +228,18 @@ def main():
     # At long range the runner often turns while the bullet is on its way, which is a fair miss; there the agreement counts.
     # Shot by shot: the shooter's own bullet on screen against the server's.
     server = dict(re.findall(r"SHOT shooter=\S+ victim=(?:none|\S+) .* id=(\d+) hit=(\d)", log("server")))
+    parts = [(r, seen.get(i)) for seen in [dict(re.findall(r"SEEN id=(\d+) .*region=(-?\d+)", log("shooter")))] for r, i in re.findall(r"SHOT shooter=\S+ victim=\S+ region=(-?\d+) .* id=(\d+)", log("server")) if i in seen]
+    names = {"-1": "miss", "0": "head", "1": "chest", "2": "groin", "3": "arm_l", "4": "arm_r", "5": "leg_l", "6": "leg_r"}
+    print("same body part on both sides:", sum(x == y for x, y in parts), "of", len(parts), " server / screen where not:", [f"{names.get(x, x)}/{names.get(y, y)}" for x, y in parts if x != y])
     seen_shots = dict(re.findall(r"SEEN id=(\d+) hit=(\d)", log("shooter")))
     both = server.keys() & seen_shots.keys()
     agree = sum(server[i] == seen_shots[i] for i in both)
     false_hits = sum(seen_shots[i] == "1" and server[i] == "0" for i in both)
     flights = [int(x) for x in re.findall(r"flight_ms=(\d+)", log("server"))] or [0]
     print(f"screen and server agree on {agree} of {len(both)}  seen as a hit but refused: {false_hits}  flight {min(flights)}-{max(flights)} ms")
-    ok = bool(both) and agree / len(both) >= 0.95 and bool(shots) and hits / len(shots) >= (0.6 if a.far else a.min_hits) and (not hits or (wounded and seen)) and not leaked
+    reload_seen = not a.far or "other_hands=1" in log("target")
+    print("the other player sees the magazine change:", reload_seen)
+    ok = reload_seen and bool(both) and agree / len(both) >= (0.9 if a.low else 0.95) and bool(shots) and hits / len(shots) >= (0.3 if a.low else 0.6 if a.far else a.min_hits) and (not hits or (wounded and seen)) and not leaked
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1
 

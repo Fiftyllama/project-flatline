@@ -39,6 +39,7 @@ void UWeaponComponent::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(UWeaponComponent, Shown, COND_SkipOwner);
+	DOREPLIFETIME_CONDITION(UWeaponComponent, Handling, COND_SkipOwner);
 }
 
 AFlatlineCharacter* UWeaponComponent::GetCharacter() const
@@ -85,9 +86,18 @@ void UWeaponComponent::Hold(int32 NewSlot)
 	Sync();
 }
 
+void UWeaponComponent::Handle(EHandling Kind, double Seconds)
+{
+	if (GetOwner()->HasAuthority())
+	{
+		Handling = { Kind, Now(), static_cast<float>(Seconds) };
+	}
+}
+
 void UWeaponComponent::Sync()
 {
 	ReloadDone = 0;
+	Handle(EHandling::None, 0);
 	if (GetOwner()->HasAuthority() && GetOwner()->GetNetConnection())
 	{
 		GetCharacter()->GetPack()->SyncGuns();
@@ -159,6 +169,7 @@ void UWeaponComponent::BeginReload()
 	ReloadBegan = Now();
 	LastChange = 0;
 	ReloadDone = Now() + GetSpec().ReloadSec * FMath::Max(bOneArm ? Tables.OneArmReloadMultiplier : 1.0, Vitals.GetPainTier().Handling);
+	Handle(EHandling::Reload, ReloadDone - Now());
 }
 
 double UWeaponComponent::Now() const
@@ -230,6 +241,7 @@ void UWeaponComponent::Cycle()
 	if (CanUse() && !IsReloading() && EditGun().Chamber())
 	{
 		BoltAt = Now();
+		Handle(EHandling::Bolt, 0.6);
 		bEjected = !GetSpec().bManualAction;
 		Sounds::Play(GetWorld(), Sounds::ECue::BoltBack);
 		ServerCycle();
@@ -242,6 +254,7 @@ void UWeaponComponent::Select(int32 NewSlot)
 	if (NewSlot != Slot && !GetCharacter()->GetPack()->GetGun(NewSlot).Item.IsNone())
 	{
 		Slot = NewSlot;
+		Handle(EHandling::None, 0);
 		ReloadDone = KnownUntil = 0; // the shot interval carries over, so switching cannot beat it
 		ServerSelect(Slot);
 	}
@@ -298,9 +311,9 @@ void UWeaponComponent::ServerReload_Implementation()
 
 void UWeaponComponent::ServerCycle_Implementation()
 {
-	if (!GetCharacter()->IsLocallyControlled() && CanUse())
+	if (!GetCharacter()->IsLocallyControlled() && CanUse() && EditGun().Chamber())
 	{
-		EditGun().Chamber();
+		Handle(EHandling::Bolt, 0.6);
 	}
 }
 
@@ -310,6 +323,7 @@ void UWeaponComponent::ServerSelect_Implementation(uint8 NewSlot)
 	{
 		Slot = NewSlot;
 		ReloadDone = 0;
+		Handle(EHandling::None, 0);
 	}
 }
 

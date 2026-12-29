@@ -70,6 +70,7 @@ private:
 	/** The same for bodies: standing, running, crouched, prone, treating, dragging, carrying, falling, without a leg. */
 	void Poses(class AFlatlineCharacter& Me, APlayerController& Player);
 	double HeldSince = 0;
+	int32 HandsSeen = 0;
 	int32 Failures = 0;
 	int32 Stock = 0;
 	TWeakObjectPtr<class AFlatlineCharacter> Partner; // stays the same body when its player leaves it

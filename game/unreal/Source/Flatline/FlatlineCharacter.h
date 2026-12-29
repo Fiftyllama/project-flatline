@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Anatomy.h"
+#include "BodyMotion.h"
 #include "FlatlineMovement.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Controller.h"
@@ -68,6 +69,12 @@ public:
 	void KickAim(FVector2D Degrees);
 
 	const Flatline::Medical::FBodyPose& GetPose() const { return Pose; }
+	const FBodyMotion& GetMotion() const { return Motion; }
+	/** From FBodyMotion: where the arms and legs are. */
+	void SetLimbs(const Flatline::Medical::FBodyPose& Limbs) { Pose = Limbs; }
+	/** Server time of what this body is doing as shown here, the same moment its position is from. */
+	double GetBodyTime() const;
+	double GetServerStride() const { return SentStride * UE_DOUBLE_TWO_PI / 256; }
 	/** Server only: the pose at an earlier server time, for lag compensation. */
 	Flatline::Medical::FBodyPose GetPoseAt(double ServerTime) const;
 
@@ -172,12 +179,14 @@ private:
 	UPROPERTY(Replicated) uint8 Side = 0;
 	UPROPERTY(Replicated) uint8 Person = 0;
 	UPROPERTY(Replicated) uint8 Worn = 0;
+	UPROPERTY(Replicated) uint8 SentStride = 0; // where in a step the legs are, for everyone else
 	UPROPERTY(Replicated) FString AbsentName;
 	UPROPERTY(Replicated) uint8 AbsentSquad = 0;
 
 	struct FPoseSample { double Time; Flatline::Medical::FBodyPose Pose; };
 	TArray<FPoseSample> History;
 	Flatline::Medical::FBodyPose Pose;
+	FBodyMotion Motion;
 	float EyeHeight = 162;
 	FVector2D AimOffset = FVector2D::ZeroVector;
 	float Suppression = 0;

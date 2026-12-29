@@ -309,6 +309,19 @@ void AFlatlineController::PawnLeavingGame()
 	}
 }
 
+void AFlatlineController::GetPlayerViewPoint(FVector& Location, FRotator& Rotation) const
+{
+	const AActor* Target = HasAuthority() && !IsLocalController() && GetPawn() ? GetViewTarget() : nullptr;
+	if (!Target)
+	{
+		Super::GetPlayerViewPoint(Location, Rotation);
+		return;
+	}
+	const APawn* Body = Cast<APawn>(Target);
+	Location = Body ? Body->GetPawnViewLocation() : Target->GetActorLocation();
+	Rotation = GetControlRotation();
+}
+
 bool AFlatlineController::InputKey(const FInputKeyEventArgs& Params)
 {
 	AFlatlineHUD* Menu = Cast<AFlatlineHUD>(GetHUD());
