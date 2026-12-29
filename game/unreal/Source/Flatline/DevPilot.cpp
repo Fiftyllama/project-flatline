@@ -3,6 +3,7 @@
 #include "Brain.h"
 #include "Device.h"
 #include "CareComponent.h"
+#include "Ballistics.h"
 #include "EngineUtils.h"
 #include "Flatline.h"
 #include "FlatlineCharacter.h"
@@ -117,6 +118,14 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	case 39: UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=%d"), Bad); ++At; break;
 	default: break;
 	}
+}
+
+/** -FlatlineFar=90: the shooting test at that many metres, on the Front map. */
+static double FarCm()
+{
+	double Metres = 0;
+	FParse::Value(FCommandLine::Get(), TEXT("FlatlineFar="), Metres);
+	return Metres * 100;
 }
 
 void UDevPilot::Tick(float DeltaTime)
@@ -310,7 +319,7 @@ void UDevPilot::Tick(float DeltaTime)
 	if (Mode == TEXT("strafe"))
 	{
 		const bool bRight = FMath::Fmod(Now, 3.0) < 1.5;
-		Me->AddMovementInput(FVector(1, 0, 0), bRight ? 1 : -1); // across the line between the player starts
+		Me->AddMovementInput(FarCm() > 0 ? FVector(0, 1, 0) : FVector(1, 0, 0), bRight ? 1 : -1); // across the line of fire
 		if ((!Me->GetMedical()->IsConscious() || Me->GetMedical()->GetVitals().Pain >= 40) && Now > NextShot) // pain would slow the target
 		{
 			NextShot = Now + 1;
@@ -320,7 +329,15 @@ void UDevPilot::Tick(float DeltaTime)
 	else if (Mode == TEXT("shoot") && Other)
 	{
 		const FVector Chest = Other->GetPose().Feet + FVector(0, 0, Other->GetPose().Stature * 0.72);
-		Player->SetControlRotation((Chest - Me->GetEyeLocation()).Rotation());
+		if (const double Far = FarCm(); Far > 0 && FMath::Abs(FVector::Dist2D(Me->GetActorLocation(), Other->GetActorLocation()) - Far) > 1500 && Now > NextShot)
+		{
+			NextShot = Now + 3;
+			Me->ServerPlace(Me, FVector(-Far / 2, 0, 1));
+			Me->ServerPlace(Other, FVector(Far / 2, -350, 1));
+			Me->GetPack()->ServerGive(TEXT("pistol"));
+		}
+		// Ahead of the runner and over them, as far as the bullet takes to get there.
+		Player->SetControlRotation((Flatline::Ballistics::Lead(Me->GetEyeLocation(), Chest, Other->GetVelocity(), Me->GetWeapon()->GetSpec().SpeedCm) - Me->GetEyeLocation()).Rotation());
 		if (Now > NextShot && Other->GetMedical()->IsConscious() && Other->GetVelocity().Size2D() > 400)
 		{
 			NextShot = Now + 0.4;
@@ -330,6 +347,10 @@ void UDevPilot::Tick(float DeltaTime)
 			}
 			else if (Me->GetWeapon()->GetGun().Rounds == 0)
 			{
+				if (FarCm() > 0)
+				{
+					Me->GetPack()->ServerGive(TEXT("mag_pistol"));
+				}
 				Me->GetWeapon()->Reload();
 				NextShot = Now + 2;
 			}
@@ -795,7 +816,7 @@ void UDevPilot::Attack(AFlatlineCharacter& Me)
 		{ 3, nullptr, nullptr, [&] { Check(TEXT("new round, back at the own base"), !State->Winner && State->Held[Theirs] == 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && Me.GetMedical()->IsConscious());
 			Check(TEXT("points, pool and roles start again"), Me.CanChooseRole() && Pack.GetRole() == 0 && Near->Side == 0 && Mine->Pool < Tables.StartPoints + 5); } },
 		{ 2.5, [&] { Me.ServerPlace(&Me, FVector(-25000 * Ahead, 0, 1)); if (Partner.IsValid()) Me.ServerPlace(Partner.Get(), FVector(25000 * Ahead, 0, 1)); Pack.ServerGive(TEXT("rifle")); }, nullptr, nullptr },
-		{ 2, [&] { if (Partner.IsValid()) { Me.GetController()->SetControlRotation((Partner->GetPose().Feet + FVector(0, 0, 130) - Me.GetEyeLocation()).Rotation()); Me.GetWeapon()->SetTrigger(true); Me.GetWeapon()->SetTrigger(false); } }, nullptr, [&] { Check(TEXT("a rifle hits at 500 m"), Partner.IsValid() && Partner->GetMedical()->GetVisible().Bleeding != 0); } },
+		{ 2, [&] { if (Partner.IsValid()) { Me.GetController()->SetControlRotation((Flatline::Ballistics::Lead(Me.GetEyeLocation(), Partner->GetPose().Feet + FVector(0, 0, 130), FVector::ZeroVector, Me.GetWeapon()->GetSpec().SpeedCm) - Me.GetEyeLocation()).Rotation()); Me.GetWeapon()->SetTrigger(true); Me.GetWeapon()->SetTrigger(false); } }, nullptr, [&] { Check(TEXT("a rifle hits at 500 m"), Partner.IsValid() && Partner->GetMedical()->GetVisible().Bleeding != 0); } },
 		{ 2, [&] { if (Partner.IsValid()) Me.ServerHurt(Partner.Get(), 1, 0, EHurt::Arrest); }, nullptr, [&] { Check(TEXT("nobody left conscious loses"), State->Winner == Side && State->Why == ERoundEnd::Collapse); } },
 	};
 	if (!bSecondRound)

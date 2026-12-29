@@ -527,7 +527,7 @@ void AFlatlineCharacter::ResetSoldier()
 void AFlatlineCharacter::ServerResetRange_Implementation()
 {
 #if !UE_BUILD_SHIPPING
-	if (IsInRound())
+	if (IsInRound() && !FParse::Param(FCommandLine::Get(), TEXT("FlatlineResets"))) // a server started for the long-range shooting test
 	{
 		return;
 	}

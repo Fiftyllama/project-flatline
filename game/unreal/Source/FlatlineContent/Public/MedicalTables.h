@@ -16,6 +16,7 @@ namespace Flatline::Content
 		int32 Magazine = 0;         // what its magazine holds
 		double IntervalSec = 0;
 		double RangeCm = 0;
+		double SpeedCm = 0;         // of the bullet, per second
 		double ReloadSec = 0;
 		bool bAutomatic = false;
 		bool bManualAction = false; // the shooter works the action between shots

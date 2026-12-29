@@ -193,6 +193,7 @@ void UWeaponComponent::Fire()
 	Sounds::Play(GetWorld(), Sounds::ECue::Snap, Spec.Pitch);
 	Sounds::Play(GetWorld(), Sounds::ECue::Tail);
 
+	Shots::Show(*Character, GetIndex(), Origin, Direction, true); // leaves at once, without waiting for the server
 	ServerFire(GetIndex(), Origin, Direction, GetSeenTime(Origin, Direction));
 
 	if (Spec.bTwoHanded && Character->GetMedical()->GetVitals().Arms < 2)
@@ -265,18 +266,14 @@ void UWeaponComponent::ServerFire_Implementation(uint8 Weapon, FVector_NetQuanti
 		Sync();
 		return;
 	}
-	Resolve(Origin, Direction, SeenTime);
-}
-
-void UWeaponComponent::Resolve(const FVector& Origin, const FVector& Direction, double SeenTime)
-{
-	AFlatlineCharacter* Shooter = GetCharacter();
-	const Shots::FShot Shot = Shots::Resolve(*Shooter, GetSpec(), Origin, Direction, SeenTime);
-	if (Shot.Victim)
+	Shots::Fire(*GetCharacter(), Weapon, Origin, Direction, SeenTime, [Mine = TWeakObjectPtr<UWeaponComponent>(this)]
 	{
-		ClientConfirmHit();
-	}
-	MulticastShot(GetIndex(), Origin, Shot.End, Shot.bSurface, Shot.Victim);
+		if (Mine.IsValid())
+		{
+			Mine->ClientConfirmHit();
+		}
+	});
+	MulticastShot(Weapon, Origin, Direction);
 }
 
 void UWeaponComponent::ServerReload_Implementation()
@@ -326,9 +323,13 @@ void UWeaponComponent::ClientConfirmHit_Implementation()
 	Sounds::Play(GetWorld(), Sounds::ECue::Confirm);
 }
 
-void UWeaponComponent::MulticastShot_Implementation(uint8 Weapon, FVector_NetQuantize Start, FVector_NetQuantize End, bool bSurface, AFlatlineCharacter* Victim)
+void UWeaponComponent::MulticastShot_Implementation(uint8 Weapon, FVector_NetQuantize100 Origin, FVector_NetQuantizeNormal Direction)
 {
-	Shots::Show(*GetWorld(), Weapon, Start, End, bSurface, Victim, GetCharacter()->IsLocallyControlled());
+	if (!GetCharacter()->IsLocallyControlled())
+	{
+		Shots::Hear(*GetWorld(), Weapon, Origin);
+		Shots::Show(*GetCharacter(), Weapon, Origin, Direction, false);
+	}
 }
 
 // ---- View model ----

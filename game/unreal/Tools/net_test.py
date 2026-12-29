@@ -35,6 +35,7 @@ def main():
     p.add_argument("--devices", action="store_true", help="turrets and cameras: set up, load, fire awake, unconscious and as a stored brain")
     p.add_argument("--rejoin", action="store_true", help="four players on the Front map: squad map, disconnecting, coming back, joining late")
     p.add_argument("--slots", action="store_true", help="three players on the Front map: role slots, interim quartermaster")
+    p.add_argument("--far", type=int, default=0, help="the shooting test at this many metres (Front map, at most 100): compares what the shooter saw with what the server decided")
     p.add_argument("--menu", action="store_true", help="one player works the front menu by keys: refused, joining, leaving, hosting; pictures in Saved/Menu")
     p.add_argument("--round", action="store_true", help="two sides on the Front map: capture, contest, collapse, restart")
     p.add_argument("--shots", action="store_true", help="with --round: the attacker renders and saves pictures to Saved/Round")
@@ -75,7 +76,7 @@ def main():
             time.sleep(0.5)
 
     try:
-        start("server", f"/Game/Maps/{'Front' if a.round or a.slots or a.rejoin else 'Range'}", "-server", f"-port={a.port}", *(["-FlatlineFreeJoin=30"] if a.rejoin else []), *(["-FlatlinePassword=secret"] if a.menu else []), f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
+        start("server", f"/Game/Maps/{'Front' if a.round or a.slots or a.rejoin or a.far else 'Range'}", "-server", f"-port={a.port}", *(["-FlatlineFreeJoin=30"] if a.rejoin else []), *(["-FlatlinePassword=secret"] if a.menu else []), *(["-FlatlineResets"] if a.far else []), f"-ExecCmds=flatline.LagCompensation {int(not a.no_lag_compensation)}")
         wait("server", f"listening on port {a.port}")
         if a.menu:
             start("medic", "-game", "-FlatlinePilot=menu", f"-FlatlineTestPort={a.port}", "-RenderOffscreen", "-ResX=1280", "-ResY=720", "-windowed")
@@ -206,8 +207,8 @@ def main():
             ok = (not a.medic or (watched and own)) and (not a.surgery or (followed and returned)) and "failures=0" in log("medic") and apart < 15 and stale < 5 and overflow == 0 and (a.surgery or len(reloaded) == 3)
             print("PASS" if ok else "FAIL")
             return 0 if ok else 1
-        start("shooter", f"{address}:{a.port}", "-game", "-FlatlinePilot=shoot")
-        start("target", f"{address}:{a.port}", "-game", "-FlatlinePilot=strafe")
+        start("shooter", f"{address}:{a.port}", "-game", "-FlatlinePilot=shoot", f"-FlatlineFar={a.far}")
+        start("target", f"{address}:{a.port}", "-game", "-FlatlinePilot=strafe", f"-FlatlineFar={a.far}")
         wait("server", "Join succeeded", 2)
         time.sleep(a.seconds)
     finally:
@@ -223,7 +224,16 @@ def main():
     leaked = any(int(x) > 0 for x in re.findall(r"other_blood_known=(-?\d+)", log("shooter")))
     print(f"shots {len(shots)}  hits {hits}  rewind {min(rewinds)}-{max(rewinds)} ms  ping {pings} ms")
     print(f"victim feels wounds: {wounded}  shooter sees bleeding: {seen}  private vitals leaked: {leaked}")
-    ok = bool(shots) and hits / len(shots) >= a.min_hits and (not hits or (wounded and seen)) and not leaked
+    # At long range the runner often turns while the bullet is on its way, which is a fair miss; there the agreement counts.
+    # Shot by shot: the shooter's own bullet on screen against the server's.
+    server = dict(re.findall(r"SHOT shooter=\S+ victim=(?:none|\S+) .* id=(\d+) hit=(\d)", log("server")))
+    seen_shots = dict(re.findall(r"SEEN id=(\d+) hit=(\d)", log("shooter")))
+    both = server.keys() & seen_shots.keys()
+    agree = sum(server[i] == seen_shots[i] for i in both)
+    false_hits = sum(seen_shots[i] == "1" and server[i] == "0" for i in both)
+    flights = [int(x) for x in re.findall(r"flight_ms=(\d+)", log("server"))] or [0]
+    print(f"screen and server agree on {agree} of {len(both)}  seen as a hit but refused: {false_hits}  flight {min(flights)}-{max(flights)} ms")
+    ok = bool(both) and agree / len(both) >= 0.95 and bool(shots) and hits / len(shots) >= (0.6 if a.far else a.min_hits) and (not hits or (wounded and seen)) and not leaked
     print("PASS" if ok else "FAIL")
     return 0 if ok else 1
 

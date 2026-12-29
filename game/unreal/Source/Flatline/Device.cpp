@@ -177,7 +177,7 @@ void ADevice::TakeShot(double Damage)
 	}
 }
 
-bool ADevice::Fire(const FVector& Direction, double SeenTime, bool& bOutHit)
+bool ADevice::Fire(const FVector& Direction, double SeenTime, TFunction<void()> OnHit)
 {
 	const Content::FWeaponSpec* Gun = GetGun();
 	const double Now = GetWorld()->GetTimeSeconds();
@@ -187,17 +187,18 @@ bool ADevice::Fire(const FVector& Direction, double SeenTime, bool& bOutHit)
 	}
 	--Rounds;
 	ReadyAt = FMath::Max(ReadyAt, Now - 0.06) + Gun->IntervalSec;
-	const Shots::FShot Shot = Shots::Resolve(*this, *Gun, GetEye(), Direction, SeenTime);
-	bOutHit = Shot.Victim != nullptr;
-	MulticastShot(GetEye() + Direction * 80, Shot.End, Shot.bSurface, Shot.Victim);
+	Shots::Fire(*this, GetSpec().Weapon, GetEye(), Direction, SeenTime, MoveTemp(OnHit));
+	MulticastShot(Direction);
 	return true;
 }
 
-void ADevice::MulticastShot_Implementation(FVector_NetQuantize Start, FVector_NetQuantize End, bool bSurface, AFlatlineCharacter* Victim)
+void ADevice::MulticastShot_Implementation(FVector_NetQuantizeNormal Direction)
 {
-	if (GetSpec().Weapon >= 0)
+	const UOperatorComponent* Mine = UOperatorComponent::Local(*GetWorld());
+	if (GetSpec().Weapon >= 0 && !(Mine && Mine->GetUsing() == this)) // its operator saw it leave at once
 	{
-		Shots::Show(*GetWorld(), GetSpec().Weapon, Start, End, bSurface, Victim, false);
+		Shots::Hear(*GetWorld(), GetSpec().Weapon, GetEye());
+		Shots::Show(*this, GetSpec().Weapon, GetEye(), Direction, false);
 	}
 }
 
@@ -337,11 +338,13 @@ void UOperatorComponent::ServerFire_Implementation(FVector2f NewTurn, double See
 	}
 	NoteActive();
 	Using->Aim = Using->Clamp(NewTurn);
-	bool bHit = false;
-	if (Using->Fire(Using->DirectionOf(Using->Aim), SeenTime, bHit) && bHit)
+	Using->Fire(Using->DirectionOf(Using->Aim), SeenTime, [Mine = TWeakObjectPtr<UOperatorComponent>(this)]
 	{
-		ClientConfirmHit();
-	}
+		if (Mine.IsValid())
+		{
+			Mine->ClientConfirmHit();
+		}
+	});
 }
 
 void UOperatorComponent::ClientConfirmHit_Implementation()
@@ -414,7 +417,10 @@ void UOperatorComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		bPulled = true;
 		NextShot = Now + Gun->IntervalSec;
 		Sent = Turn;
-		ServerFire(Turn, Shots::SeenTime(*GetWorld(), nullptr, Using->GetEye(), Using->DirectionOf(Turn)));
+		const FVector Direction = Using->DirectionOf(Turn);
+		Shots::Hear(*GetWorld(), Using->GetSpec().Weapon, Using->GetEye());
+		Shots::Show(*Using, Using->GetSpec().Weapon, Using->GetEye(), Direction, true);
+		ServerFire(Turn, Shots::SeenTime(*GetWorld(), nullptr, Using->GetEye(), Direction));
 	}
 	bPulled &= bTrigger;
 	if (Now >= NextAim && !Turn.Equals(Sent, 0.05f))
