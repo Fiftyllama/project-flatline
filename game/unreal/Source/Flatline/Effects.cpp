@@ -204,7 +204,8 @@ UStaticMeshComponent* UFlatlineEffects::TakeStreak()
 	Streak->SetCastShadow(false);
 	Streak->SetVisibility(false);
 	UMaterialInstanceDynamic* Paint = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/M_Glow.M_Glow")), Holder);
-	Paint->SetVectorParameterValue(TEXT("Color"), FLinearColor(1, 0.7f, 0.35f));
+	Paint->SetVectorParameterValue(TEXT("Color"), FLinearColor(1, 0.16f, 0.03f)); // red phosphorus; more would turn white against the sky
+	Paint->SetScalarParameterValue(TEXT("Power"), 1.8f);
 	Streak->SetMaterial(0, Paint);
 	Streaks.Add(Streak);
 	return Streak;

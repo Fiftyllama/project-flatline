@@ -221,7 +221,7 @@ bool UBullets::Fly(FBullet& Bullet, double Now)
 		// Its glow carries: never thinner than a few pixels, however far off.
 		const APlayerController* Viewer = World.GetFirstPlayerController();
 		const double Away = Viewer && Viewer->PlayerCameraManager ? FVector::Dist(Viewer->PlayerCameraManager->GetCameraLocation(), Middle) : 0;
-		const double Thick = FMath::Max(1.7, Away * 0.008);
+		const double Thick = FMath::Max(1.7, Away * 0.0035);
 		Streak->SetWorldTransform(FTransform(Way.Rotation(), Middle, FVector(Length / 3.2, Thick, Thick)));
 		Streak->SetVisibility(Length > 50);
 		UE_LOG(LogFlatline, Verbose, TEXT("STREAK at %s length %.0f thick %.1f"), *Middle.ToCompactString(), Length, Thick);
