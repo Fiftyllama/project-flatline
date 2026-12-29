@@ -30,6 +30,7 @@ namespace Flatline::Medical
 		double Stature = 0;  // cm; lower when crouched
 		double Lie = 0;      // 0 upright, +1 lying on the front, -1 on the back
 		double Lean = 0;     // -1 left, +1 right
+		double Bow = 0;      // degrees the upper body bends forward at the hips, over a patient or a load
 	};
 
 	struct FBodyHit

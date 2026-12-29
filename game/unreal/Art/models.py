@@ -346,6 +346,11 @@ def stump():
 
 
 @model
+def strap():          # drag strap, 1 cm long upwards: stretched between a hand and a collar
+    return Mesh(3).box((-0.5, -1.7, 0), (0.5, 1.7, 1), "webbing", shade=0.7)
+
+
+@model
 def severed_arm():
     return Mesh(3).put(MODELS["upper_arm"], (0, -32, 6), 90, pitch=90).put(MODELS["forearm"], (0, -1, 6), 90, pitch=90).tube((0, -30, 6), (0, -38, 6), 5, 3.4, "meat").tube((0, -34, 6), (0, -42, 6), 1.7, 1.5, "bone_white", 5)
 
@@ -938,6 +943,100 @@ def hills():             # a low ridge, 12000 long
     return m
 
 
+# ---- The skinned soldier: one mesh on one skeleton, standing with the arms down, feet at 0 ----
+# Bone names follow Unreal's mannequin, so ready-made animation can be retargeted. SoldierLook.cpp uses the same order.
+BONES = [("root", None, (0, 0, 0)), ("pelvis", "root", (0, 0, 92)), ("spine_01", "pelvis", (0, 0, 104)), ("spine_02", "spine_01", (0, 0, 120)),
+         ("spine_03", "spine_02", (0, 0, 136)), ("neck_01", "spine_03", (0, 0, 156)), ("head", "neck_01", (0, 0, 163))]
+for _s, _w in (("l", -1), ("r", 1)):
+    BONES += [(f"clavicle_{_s}", "spine_03", (-1, 7 * _w, 151)), (f"upperarm_{_s}", f"clavicle_{_s}", (-1, 25 * _w, 151)), (f"lowerarm_{_s}", f"upperarm_{_s}", (-1, 25 * _w, 121)),
+              (f"hand_{_s}", f"lowerarm_{_s}", (-1, 25 * _w, 99)), (f"thigh_{_s}", "pelvis", (0, 9.5 * _w, 81)), (f"calf_{_s}", f"thigh_{_s}", (0, 9.5 * _w, 43)),
+              (f"foot_{_s}", f"calf_{_s}", (0, 9.5 * _w, 7)), (f"ball_{_s}", f"foot_{_s}", (10, 9.5 * _w, 3))]
+BONE = {b[0]: i for i, b in enumerate(BONES)}
+SLOTS = ["head", "chest", "groin", "arm_l", "arm_r", "leg_l", "leg_r"]  # in the order of ERegion, so each can be painted by itself
+
+
+def along(z, *stops):
+    """Weights shared between the two nearest of (z, bone), in falling z."""
+    if z >= stops[0][0]:
+        return {stops[0][1]: 1.0}
+    for (a, up), (b, down) in zip(stops, stops[1:]):
+        if z >= b:
+            t = (z - b) / (a - b)
+            t = t * t * (3 - 2 * t)
+            return {up: t, down: 1 - t} if up != down else {up: 1.0}
+    return {stops[-1][1]: 1.0}
+
+
+def torso_weights(p):
+    return along(p[2], (166, "neck_01"), (157, "spine_03"), (138, "spine_03"), (124, "spine_02"), (109, "spine_01"), (97, "pelvis"))
+
+
+def arm_weights(s, wrist=True):
+    def of(p):
+        if p[2] > 148:
+            return along(p[2], (158, f"clavicle_{s}"), (148, f"upperarm_{s}"))
+        return along(p[2], (126.5, f"upperarm_{s}"), (115.5, f"lowerarm_{s}"), (102, f"lowerarm_{s}"), (97, f"hand_{s}"))
+    return of
+
+
+def leg_weights(s):
+    def of(p):
+        if p[2] < 14:
+            toe = max(0.0, min(1.0, (p[0] - 7) / 5)) if p[2] < 7 else 0.0
+            up = max(0.0, min(1.0, (p[2] - 7) / 5))
+            return {f"calf_{s}": up, f"foot_{s}": (1 - up) * (1 - toe), f"ball_{s}": (1 - up) * toe}
+        return along(p[2], (90, "pelvis"), (76, f"thigh_{s}"), (49, f"thigh_{s}"), (37, f"calf_{s}"))
+    return of
+
+
+# One skin from shoulder to wrist and from hip to ankle, with enough rings at the joint to fold like cloth.
+ARM = [six(5.5, -4, 4, -8, -1.5), six(1.5, -6.6, 6.6, -7.5, 4.2), six(-6, -7.4, 7.4, -6, 7.4), six(-14, -6.2, 6.4, -5, 6), six(-22, -5.2, 5.4, -4.4, 5), six(-26.5, -5.2, 5, -4.4, 4.9),
+       six(-30, -5.6, 4.6, -4.5, 5), six(-33.5, -5.4, 5.4, -4.7, 5.3), six(-41, -4.6, 5, -4.4, 4.8), six(-50, -3.6, 3.8, -3.4, 3.7)]
+LEG = [six(7, -8.5, 7.5, -5.5, 8), six(0, -10.6, 9.4, -8.2, 9.6), six(-9, -10, 9.8, -8.4, 9.8), six(-21, -7.8, 9, -7, 7.8), six(-30, -6.6, 7.4, -5.9, 6.4), six(-34.5, -6.2, 7, -5.6, 6),
+       six(-38, -6, 7.2, -5.6, 6), six(-41.5, -6.6, 6.8, -5.8, 6), six(-49, -9, 5.8, -5.8, 6.4), six(-58, -7.2, 5, -5, 5.4), six(-65, -7.6, 6.4, -5.8, 6), six(-67.5, -5, 4.6, -4, 4)]
+
+
+def worn(name, rings):
+    """What a limb piece carries over its skin: its first loft, of six-sided rings, is left out."""
+    m = Mesh()
+    m.tris = MODELS[name].tris[(rings - 1) * 12 + 8:]
+    return m
+
+
+def skinned(kind):
+    """[(points, uvs, layer, shades, mask, slot, weights per corner)]"""
+    out = []
+
+    def dress(mesh, slot, weigh):
+        out.extend((p, uv, layer, shades, mask, SLOTS.index(slot), [weigh(q) for q in p]) for p, uv, layer, shades, mask in mesh.tris)
+    neck = lambda p: along(p[2], (166, "head"), (160, "neck_01"), (153, "spine_03"))
+    dress(Mesh().put(MODELS["head_" + kind], (0, 0, 172)), "head", neck)
+    dress(Mesh().put(MODELS["chest_" + kind], (0, 0, 130)), "chest", torso_weights)
+    dress(Mesh().put(MODELS["groin"], (0, 0, 88)), "groin", lambda p: {"pelvis": 1.0})
+    for s, way in (("l", -1), ("r", 1)):
+        flip = (1, way, 1)
+        arm = bands(Mesh(2).loft(ARM, "fatigues", mask=1), (5, 1.05), (-6, 1.0), (-16, 0.82), (-22, 0.92), (-30, 0.64), (-36, 0.98), (-50, 0.8))
+        arm.put(worn("upper_arm", 6)).put(worn("forearm", 4), (0, 0, -30))
+        dress(Mesh().put(arm, (-1, 25 * way, 151), scale=flip), "arm_" + s, arm_weights(s))
+        leg = bands(Mesh(2).loft(LEG, "fatigues", mask=1), (7, 0.66), (-6, 1.0), (-22, 0.92), (-34, 0.74), (-41, 0.92), (-50, 1.0), (-58, 0.72), (-64, 0.95), (-68, 0.5))
+        leg.put(worn("thigh", 6)).put(worn("shin", 6), (0, 0, -38)).put(MODELS["boot"], (0, 0, -74))
+        dress(Mesh().put(leg, (0, 9.5 * way, 81), scale=flip), "leg_" + s, leg_weights(s))
+    return out
+
+
+def skinned_data(kind):
+    tris, bones, weights = skinned(kind), [], []
+    for t in tris:
+        for w in t[6]:
+            w = sorted(((v, BONE[b]) for b, v in w.items() if v > 0.004), reverse=True)[:3]
+            total = sum(v for v, _ in w)
+            w = [(v / total, b) for v, b in w] + [(0.0, 0)] * (3 - len(w))
+            bones += [b for _, b in w]
+            weights += [round(v, 4) for v, _ in w]
+    return {"p": [round(x, 3) for t in tris for p in t[0] for x in p], "uv": [round(x, 4) for t in tris for q in t[1] for x in q], "layer": [t[2] for t in tris], "shade": [round(min(1, x / 1.6), 3) for t in tris for x in t[3]],
+            "mask": [t[4] for t in tris], "slot": [t[5] for t in tris], "bones": bones, "weights": weights}
+
+
 # ---- Output ----
 
 def header():
@@ -1038,6 +1137,7 @@ if __name__ == "__main__":
     from PIL import Image, ImageDraw
     data = {name: {"p": [round(x, 3) for t in m.tris for p in t[0] for x in p], "uv": [round(x, 4) for t in m.tris for q in t[1] for x in q], "layer": [t[2] for t in m.tris], "shade": [round(min(1, x / 1.6), 3) for t in m.tris for x in t[3]], "mask": [t[4] for t in m.tris]} for name, m in MODELS.items()}
     (HERE / "models.json").write_text(json.dumps(data, separators=(",", ":")))
+    (HERE / "soldiers.json").write_text(json.dumps({"bones": BONES, "slots": SLOTS, "bodies": {kind: skinned_data(kind) for kind in ("tide", "kiln")}}, separators=(",", ":")))
     (HERE.parent / "Source" / "Flatline" / "ArtPoints.h").write_text(header(), newline="\n")
     print(len(MODELS), "models,", sum(len(m.tris) for m in MODELS.values()), "triangles; most:", sorted(((len(m.tris), n) for n, m in MODELS.items()), reverse=True)[:6])
     if "--no-preview" not in sys.argv:

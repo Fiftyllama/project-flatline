@@ -105,7 +105,7 @@ F1, F3 = unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutpu
 P = unreal.MaterialProperty
 
 # For models: everything about a face is in its texture coordinates.
-g = Graph("M_Retro")
+g = Graph("M_Retro", used_with_skeletal_mesh=True)
 uv, look, mask = (g.add(unreal.MaterialExpressionTextureCoordinate, coordinate_index=i) for i in range(3))
 coords = g.code("return float3(UV, round(Look.x));", F3, UV=uv, Look=look)
 tile = g.sample(coords)
@@ -205,4 +205,20 @@ for name, m in models.items():
                                       [unreal.Vector2D(m["layer"][i // 3], m["shade"][i]) for i in range(n)], [m["mask"][i // 3] for i in range(n)], lib.load_asset(f"/Game/Art/{glowing.get(name, 'M_Retro')}"))
     if not ok or not lib.save_loaded_asset(mesh):
         bad.append(name)
+# ---- Soldiers: skinned bodies on one skeleton ----
+data = json.loads((ART / "soldiers.json").read_text())
+names = [b[0] for b in data["bones"]]
+if lib.does_asset_exist("/Game/Art/Models/SKEL_soldier"):
+    raise RuntimeError("run this through make-art.bat, which removes the old soldiers first")
+skeleton = unreal.ArtBuilder.new_skeleton("/Game/Art/Models", "SKEL_soldier")
+for kind, m in data["bodies"].items():
+    n = len(m["layer"]) * 3
+    body = unreal.ArtBuilder.new_body("/Game/Art/Models", f"SK_{kind}")
+    ok = unreal.ArtBuilder.build_body(body, skeleton, names, [names.index(b[1]) if b[1] else -1 for b in data["bones"]], [unreal.Vector(*b[2]) for b in data["bones"]],
+                                      [unreal.Vector(*m["p"][i * 3:i * 3 + 3]) for i in range(n)], [unreal.Vector2D(*m["uv"][i * 2:i * 2 + 2]) for i in range(n)], [unreal.Vector2D(m["layer"][i // 3], m["shade"][i]) for i in range(n)],
+                                      [m["mask"][i // 3] for i in range(n)], m["slot"], data["slots"], m["bones"], m["weights"], lib.load_asset("/Game/Art/M_Retro"))
+    if not ok or not lib.save_loaded_asset(body, False):
+        bad.append(f"SK_{kind}")
+if not lib.save_loaded_asset(skeleton, False):
+    bad.append("SKEL_soldier")
 unreal.log(f"ART tiles={len(files)} models={len(models)} failed={bad} shader_errors={[str(e) for mat in (retro, world) for e in (mel.get_statistics(mat).num_pixel_shader_instructions,)]}")

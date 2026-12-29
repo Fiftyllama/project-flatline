@@ -262,7 +262,13 @@ void AFlatlineCharacter::UpdatePose(float DeltaSeconds)
 		LieTarget = Pose.Lie < -0.5 ? -1 : 1;
 	}
 	Pose.Lie = FMath::FInterpConstantTo(Pose.Lie, LieTarget, DeltaSeconds, LieSpeed);
-	Pose.Stature = FMath::FInterpConstantTo(Pose.Stature, static_cast<double>(Statures[Index]), DeltaSeconds, EyeSpeed);
+	// Someone treating a body on the ground kneels and bends over it, and can be hit there. On a table there is no need to.
+	const AFlatlineCharacter* Patient = Look.bConscious && Stance != EStance::Prone ? Care->GetJob().Patient.Get() : nullptr;
+	const bool bOnGround = Patient && Patient != this && !Patient->GetHaul()->GetTable() && FMath::Abs(Patient->GetPose().Lie) > 0.5;
+	const bool bDragging = Look.bConscious && Stance != EStance::Prone && Haul->GetMode() == EHaul::Drag;
+	const double Bow = bOnGround ? 60 : bDragging ? 38 : Patient && Patient != this ? 18 : 0;
+	Pose.Bow = FMath::FInterpConstantTo(Pose.Bow, Bow, DeltaSeconds, 160.0);
+	Pose.Stature = FMath::FInterpConstantTo(Pose.Stature, static_cast<double>(Statures[bOnGround ? static_cast<int32>(EStance::Crouch) : Index]), DeltaSeconds, EyeSpeed);
 	Pose.Lean = FMath::FInterpConstantTo(Pose.Lean, Look.bConscious && Stance != EStance::Prone ? static_cast<double>(Lean) : 0.0, DeltaSeconds, LeanSpeed);
 	EyeHeight = FMath::FInterpConstantTo(EyeHeight, Look.bConscious && !Haul->IsHeld() ? EyeHeights[Index] : DownEyeHeight, DeltaSeconds, EyeSpeed);
 }
@@ -418,6 +424,11 @@ void AFlatlineCharacter::ClientStruck_Implementation()
 }
 
 // ---- Body ----
+
+FString AFlatlineCharacter::GetShownReach() const
+{
+	return Shape ? Shape->GetReach() : FString();
+}
 
 FVector AFlatlineCharacter::GetShownMuzzle() const
 {

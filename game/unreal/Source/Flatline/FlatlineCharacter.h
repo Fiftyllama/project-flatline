@@ -120,6 +120,8 @@ public:
 
 	/** Where this soldier's gun fires from on this player's screen. */
 	FVector GetShownMuzzle() const;
+	/** Development only: how far the shown hands are from what they should be holding, cm. */
+	FString GetShownReach() const;
 
 	/** Training casualty that walks side to side. Server only. */
 	bool bPatrol = false;

@@ -16,16 +16,26 @@ namespace Flatline::Medical
 
 		const double Upright = 1.0 - FMath::Abs(Pose.Lie);
 		const double LeanShare = FMath::Clamp((Volume.Center.Z - LeanFrom) / (EyeLine - LeanFrom), 0.0, 1.0);
-		const double X = Volume.Center.X;
+		double X = Volume.Center.X;
 		const double Y = Volume.Center.Y + Pose.Lean * LeanReachCm * LeanShare * Upright;
-		const double Z = Volume.Center.Z * Scale;
+		double Z = Volume.Center.Z * Scale;
+
+		// Everything above the hips but the hips themselves turns about them.
+		constexpr double HipLine = 92;
+		const double Bow = Volume.Center.Z > HipLine ? FMath::DegreesToRadians(Pose.Bow) * Upright : 0;
+		if (Bow != 0)
+		{
+			const double Above = Z - HipLine * Scale, Ahead = X;
+			X = Ahead * FMath::Cos(Bow) + Above * FMath::Sin(Bow);
+			Z = HipLine * Scale + Above * FMath::Cos(Bow) - Ahead * FMath::Sin(Bow);
+		}
 
 		double Sin, Cos;
 		FMath::SinCos(&Sin, &Cos, Pose.Lie * UE_DOUBLE_HALF_PI);
 		const FVector Local(Cos * X + Sin * (Z - EyeLine), Y, Cos * Z - Sin * X + FMath::Abs(Sin) * LyingHeight);
 
 		const FQuat Heading = FRotator(0, Pose.Yaw, 0).Quaternion();
-		const FQuat Tilt = FRotator(-90.0 * Pose.Lie, 0, 0).Quaternion();
+		const FQuat Tilt = FRotator(-90.0 * Pose.Lie - FMath::RadiansToDegrees(Bow), 0, 0).Quaternion();
 		return FTransform(Heading * Tilt, Pose.Feet + Heading.RotateVector(Local));
 	}
 
@@ -88,6 +98,7 @@ namespace Flatline::Medical
 		Out.Stature = FMath::Lerp(A.Stature, B.Stature, Alpha);
 		Out.Lie = FMath::Lerp(A.Lie, B.Lie, Alpha);
 		Out.Lean = FMath::Lerp(A.Lean, B.Lean, Alpha);
+		Out.Bow = FMath::Lerp(A.Bow, B.Bow, Alpha);
 		return Out;
 	}
 }

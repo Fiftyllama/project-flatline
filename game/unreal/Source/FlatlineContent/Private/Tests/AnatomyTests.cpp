@@ -64,6 +64,26 @@ bool FFlatlineAnatomyTest::RunTest(const FString& Parameters)
 	TestFalse(TEXT("a crouch clears a standing head shot"), Shoot(Crouch, 0, 170).IsSet());
 	TestTrue(TEXT("the crouched head is lower"), Is(Shoot(Crouch, 0, 116), ERegion::Head, EOrgan::Brain));
 
+	// Bent over a patient: the head is ahead of the hips and lower, and hit there and nowhere else.
+	FBodyPose Bow = Crouch;
+	Bow.Bow = 60;
+	for (const FBodyVolume& Volume : Anatomy.Volumes)
+	{
+		FVector Size;
+		const FVector Was = PlaceVolume(Anatomy, Volume, Crouch, Size).GetLocation(), Now = PlaceVolume(Anatomy, Volume, Bow, Size).GetLocation();
+		if (Volume.Region == ERegion::Head)
+		{
+			TestTrue(TEXT("a bowed head is further forward and lower"), Now.X < Was.X - 35 && Now.Z < Was.Z - 15);
+			const TOptional<FBodyHit> At = TraceBody(Anatomy, Bow, Now + FVector(0, 0, 200), Now);
+			TestTrue(TEXT("a bowed head is hit where it is"), At && At->Region == ERegion::Head);
+			TestFalse(TEXT("and not where it was"), TraceBody(Anatomy, Bow, Was + FVector(0, 200, 8), Was + FVector(0, -200, 8)).IsSet());
+		}
+		if (Volume.Region == ERegion::LegL)
+		{
+			TestTrue(TEXT("legs do not bow"), Was.Equals(Now));
+		}
+	}
+
 	FBodyPose Lean = Stand;
 	Lean.Lean = 1;
 	TestTrue(TEXT("leaning exposes the head to that side"), Is(Shoot(Lean, LeanReachCm, 170), ERegion::Head, EOrgan::Brain));

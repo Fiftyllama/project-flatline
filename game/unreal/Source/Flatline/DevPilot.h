@@ -67,6 +67,8 @@ private:
 	void Menu(class AFlatlineController& Player);
 	/** Pictures for judging the art: every gun in hand, soldiers, machines, both maps. */
 	void Gallery(class AFlatlineCharacter& Me, APlayerController& Player);
+	/** The same for bodies: standing, running, crouched, prone, treating, dragging, carrying, falling, without a leg. */
+	void Poses(class AFlatlineCharacter& Me, APlayerController& Player);
 	double HeldSince = 0;
 	int32 Failures = 0;
 	int32 Stock = 0;

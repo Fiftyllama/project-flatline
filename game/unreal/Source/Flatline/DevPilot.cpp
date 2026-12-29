@@ -163,6 +163,77 @@ void UDevPilot::Gallery(AFlatlineCharacter& Me, APlayerController& Player)
 	}
 }
 
+void UDevPilot::Poses(AFlatlineCharacter& Me, APlayerController& Player)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	static ACameraActor* Eye = nullptr;
+	static AFlatlineCharacter* Mate = nullptr;
+	static double Began = 0;
+	if (Now < 3)
+	{
+		return;
+	}
+	if (!Eye)
+	{
+		Eye = GetWorld()->SpawnActor<ACameraActor>();
+		Eye->GetCameraComponent()->SetFieldOfView(55);
+		Eye->GetCameraComponent()->bConstrainAspectRatio = false;
+		Player.bAutoManageActiveCameraTarget = false;
+		Player.SetViewTarget(Eye);
+		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+		{
+			if (!It->GetController() && !It->bPatrol) Mate = *It;
+		}
+		Me.ServerPlace(&Me, FVector(0, -700, 1));
+		Began = Now;
+	}
+	EStance& Stance = Me.GetFlatlineMovement()->WantedStance;
+	const FVector Ahead = Me.GetActorForwardVector();
+	const FVector Beside = Me.GetPose().Feet + Ahead * 75;
+	auto Haul = [&](EHaul How) { Me.GetHaul()->ServerHaul(Mate, How); };
+	struct FMoment { const TCHAR* Name; double At; TFunction<void()> Start; bool bWalk; double Aside; };
+	const FMoment Moments[] = {
+		{ TEXT("stand"), 1.5, nullptr, false, 1 },
+		{ TEXT("run1"), 1.0, nullptr, true, 1 }, { TEXT("run2"), 0.15, nullptr, true, 1 }, { TEXT("run3"), 0.15, nullptr, true, 1 },
+		{ TEXT("crouch"), 1.2, [&] { Stance = EStance::Crouch; }, false, 1 }, { TEXT("crouch_front"), 0.3, nullptr, false, -0.6 },
+		{ TEXT("prone"), 2.0, [&] { Stance = EStance::Prone; }, false, 1 },
+		{ TEXT("fall1"), 0.25, [&] { Stance = EStance::Crouch; Me.ServerPlace(Mate, Beside); Me.ServerHurt(Mate, static_cast<uint8>(Flatline::Medical::ERegion::Chest), 0, EHurt::Arrest); Me.ServerHurt(Mate, static_cast<uint8>(Flatline::Medical::ERegion::LegL), 16, 0); }, false, 1 },
+		{ TEXT("fall2"), 0.2, nullptr, false, 1 }, { TEXT("down"), 1.5, nullptr, false, 1 },
+		{ TEXT("treat"), 1.0, [&] { Me.GetCare()->ServerStart(Mate, static_cast<uint8>(Flatline::Content::ECareAction::Tourniquet), static_cast<uint8>(Flatline::Medical::ERegion::LegL), NAME_None); }, false, 1 },
+		{ TEXT("treat_front"), 0.3, nullptr, false, -0.6 },
+		{ TEXT("cpr"), 1.0, [&] { Me.GetCare()->ServerCancel(); Me.GetCare()->ServerStart(Mate, static_cast<uint8>(Flatline::Content::ECareAction::Cpr), 0, NAME_None); }, false, 1 },
+		{ TEXT("drag"), 1.5, [&] { Me.GetCare()->ServerCancel(); Haul(EHaul::Drag); Player.SetControlRotation(FRotator(0, Me.GetActorRotation().Yaw + 120, 0)); }, true, 1 }, { TEXT("drag_front"), 0.4, nullptr, true, -0.6 },
+		{ TEXT("carry"), 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Drag); Haul(EHaul::Carry); Stance = EStance::Stand; }, true, 1 },
+		{ TEXT("legless"), 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Carry); Me.ServerHurt(Mate, static_cast<uint8>(Flatline::Medical::ERegion::LegR), 80, EHurt::Blast); }, false, 1 } };
+	if (TourStep >= UE_ARRAY_COUNT(Moments))
+	{
+		if (HeldSince == 0)
+		{
+			HeldSince = 1;
+			UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=0"));
+		}
+		return;
+	}
+	const FMoment& Moment = Moments[TourStep];
+	if (!bEntered)
+	{
+		bEntered = true;
+		if (Moment.Start) Moment.Start();
+	}
+	if (Moment.bWalk) Me.AddMovementInput(Ahead);
+	const FVector Middle = Me.GetPose().Feet + Ahead * 25 + FVector(0, 0, 80);
+	const FVector From = Middle + (Me.GetActorRightVector() * Moment.Aside + Ahead * (Moment.Aside > 0 ? 0.45 : 1.0)).GetSafeNormal() * 330 + FVector(0, 0, 45);
+	Eye->SetActorLocationAndRotation(From, (Middle - From).Rotation());
+	if (Now - Began > Moment.At)
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Gallery") / (TEXT("pose_") + FString(Moment.Name) + TEXT(".png")), false, false);
+		UE_LOG(LogFlatline, Log, TEXT("POSE %s note=%s hands=%s mate_conscious=%d job=%d load=%d"), Moment.Name, *Me.GetCare()->GetNote(), *Me.GetShownReach(), Mate && Mate->GetMedical()->IsConscious(), Me.GetCare()->IsBusy(), Me.GetHaul()->IsHauling());
+		++TourStep;
+		bEntered = false;
+		Began = Now;
+	}
+}
+
 void UDevPilot::Menu(AFlatlineController& Player)
 {
 	// Static: the run goes through several worlds.
@@ -302,6 +373,11 @@ void UDevPilot::Tick(float DeltaTime)
 	if (Mode == TEXT("gallery"))
 	{
 		Gallery(*Me, *Player);
+		return;
+	}
+	if (Mode == TEXT("poses"))
+	{
+		Poses(*Me, *Player);
 		return;
 	}
 	if (Mode == TEXT("tour"))
