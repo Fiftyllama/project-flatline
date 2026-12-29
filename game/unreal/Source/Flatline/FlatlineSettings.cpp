@@ -2,6 +2,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Flatline.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GenericPlatform/GenericApplication.h"
 #include "Containers/Ticker.h"
@@ -31,7 +32,6 @@ namespace
 				SDL_Window* Handle = static_cast<SDL_Window*>(Native->GetOSWindowHandle());
 				SDL_SetWindowPosition(Handle, Monitor.DisplayRect.Left, Monitor.DisplayRect.Top);
 				SDL_SyncWindow(Handle);
-				FSlateApplication::Get().OnMovedWindow(Native.ToSharedRef(), 0, 0); // mouse positions count from the window's corner there
 			}
 			return true;
 		}
@@ -104,6 +104,32 @@ bool UFlatlineSettings::MoveToMonitor(int32 Index)
 		Window->SetWindowMode(Mode);
 	}
 	return true;
+}
+
+void UFlatlineSettings::WatchOrigin()
+{
+#if FLATLINE_SDL
+	// Under Wayland the engine believes its window is at 0,0, but counts the mouse from the corner of the whole desktop. On a monitor that does not
+	// start at 0,0 every click then lands beside the pointer, by as much as the monitors before it are wide.
+	FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([](float)
+	{
+		const char* Driver = SDL_GetCurrentVideoDriver();
+		const TSharedPtr<SWindow> Window = GEngine && GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+		const TSharedPtr<FGenericWindow> Native = Window ? Window->GetNativeWindow() : nullptr;
+		if (!Driver || FCStringAnsi::Strcmp(Driver, "wayland") || !Native)
+		{
+			return true;
+		}
+		int32 X = 0, Y = 0;
+		const FVector2D Known = Window->GetPositionInScreen();
+		if (SDL_GetWindowPosition(static_cast<SDL_Window*>(Native->GetOSWindowHandle()), &X, &Y) && !Known.Equals(FVector2D(X, Y), 0.5))
+		{
+			UE_LOG(LogFlatline, Log, TEXT("WINDOW at %d,%d, the engine had %.0f,%.0f"), X, Y, Known.X, Known.Y);
+			FSlateApplication::Get().OnMovedWindow(Native.ToSharedRef(), X, Y);
+		}
+		return true;
+	}), 0.2f);
+#endif
 }
 
 void UFlatlineSettings::SetGraphics(int32 Level)

@@ -24,6 +24,8 @@ public:
 	/** 0 low to 3 very high. The engine's own answer is "mixed" as soon as the render resolution is set by hand. */
 	int32 GetGraphics() const { return GetShadowQuality(); }
 	void SetGraphics(int32 Level);
+	/** Keeps the engine's idea of where the window is right under Wayland, for as long as the game runs. Call once. */
+	static void WatchOrigin();
 	static int32 CountMonitors();
 	/** The size of the monitor in use. */
 	static FIntPoint MonitorSize(int32 Index);

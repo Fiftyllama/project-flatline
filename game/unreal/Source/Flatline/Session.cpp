@@ -290,6 +290,7 @@ void AFlatlineController::BeginPlay()
 	if (!bTried)
 	{
 		bTried = true;
+		UFlatlineSettings::WatchOrigin();
 		if (const int32 Monitor = UFlatlineSettings::Get().Monitor; Monitor >= 0)
 		{
 			UFlatlineSettings::MoveToMonitor(Monitor);
