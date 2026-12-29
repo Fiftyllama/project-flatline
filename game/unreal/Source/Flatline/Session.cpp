@@ -1,9 +1,12 @@
 #include "Session.h"
 
 #include "Async/Async.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/PendingNetGame.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Flatline.h"
 #include "FlatlineGameMode.h"
 #include "FlatlineHUD.h"
@@ -337,6 +340,16 @@ bool UFlatlineViewport::InputChar(FViewport* InViewport, int32 ControllerId, TCH
 	const APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	AFlatlineHUD* Menu = Player ? Cast<AFlatlineHUD>(Player->GetHUD()) : nullptr;
 	return (Menu && Menu->TypeChar(Character)) || Super::InputChar(InViewport, ControllerId, Character);
+}
+
+void AMenuGameMode::StartPlay()
+{
+	// A placed camera keeps to 16:9 by itself. On any other screen the menu would sit between bars, beside where the mouse points.
+	for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
+	{
+		It->GetCameraComponent()->SetConstraintAspectRatio(false);
+	}
+	Super::StartPlay();
 }
 
 AMenuGameMode::AMenuGameMode()

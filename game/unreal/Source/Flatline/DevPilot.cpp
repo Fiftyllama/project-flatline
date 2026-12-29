@@ -292,7 +292,7 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	using EPage = AFlatlineHUD::EPage;
 	switch (At)
 	{
-	case 0: Expect(TEXT("starts in the main menu"), bMenuWorld && Hud.GetPage() == EPage::Main); Shot(TEXT("1_main.png")); Go(); break;
+	case 0: Expect(TEXT("starts in the main menu"), bMenuWorld && Hud.GetPage() == EPage::Main); Expect(TEXT("the menu fills any screen shape"), !Player.PlayerCameraManager->GetCameraCacheView().bConstrainAspectRatio); Shot(TEXT("1_main.png")); Go(); break;
 	case 1: Tap(EKeys::Down); Go(0.2); break;
 	case 2: Tap(EKeys::Down); Go(0.2); break;
 	case 3: Tap(EKeys::Enter); Go(); break;

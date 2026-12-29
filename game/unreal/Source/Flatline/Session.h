@@ -90,4 +90,5 @@ class FLATLINE_API AMenuGameMode : public AGameModeBase
 public:
 	AMenuGameMode();
 	virtual void RestartPlayer(AController* NewPlayer) override {}
+	virtual void StartPlay() override;
 };
