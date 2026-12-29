@@ -535,7 +535,13 @@ void AFlatlineCharacter::ServerResetRange_Implementation()
 	{
 		if (*It == this || !It->GetController())
 		{
+			const FVector Feet = It->GetPose().Feet;
 			It->ResetSoldier();
+			if (IsInRound())
+			{
+				// Healed on the spot: sent to the base in mid-shot, the target would be gone when the bullet arrives.
+				It->ServerPlace_Implementation(*It, Feet);
+			}
 		}
 	}
 #endif
