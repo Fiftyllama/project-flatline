@@ -13,6 +13,7 @@
 #include "MedicalTables.h"
 #include "Net/UnrealNetwork.h"
 #include "PackComponent.h"
+#include "Art.h"
 
 namespace
 {
@@ -52,6 +53,8 @@ void AOperatingTable::BeginPlay()
 {
 	Super::BeginPlay();
 	ShapeBox(*Mesh, TableSize, FLinearColor(0.12f, 0.3f, 0.28f));
+	Flatline::Art::Dress(*Mesh, TEXT("operating_table"));
+	Flatline::Art::Dress(*Mesh, TEXT("lamp"));
 }
 
 FVector AOperatingTable::GetHeadSpot() const
@@ -83,6 +86,7 @@ void ASupplyCabinet::BeginPlay()
 {
 	Super::BeginPlay();
 	ShapeBox(*Mesh, CabinetSize, FLinearColor(0.7f, 0.68f, 0.6f));
+	Flatline::Art::Dress(*Mesh, TEXT("supply_cabinet"));
 }
 
 void ASupplyCabinet::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -116,6 +120,7 @@ void AMachine::BeginPlay()
 {
 	Super::BeginPlay();
 	ShapeBox(*Mesh, Kind == EMachine::Printer ? FVector(50, 100, 130) : FVector(60, 120, 230), Kind == EMachine::Printer ? FLinearColor(0.2f, 0.32f, 0.12f) : FLinearColor(0.12f, 0.16f, 0.34f));
+	Flatline::Art::Dress(*Mesh, Kind == EMachine::Printer ? TEXT("organ_printer") : TEXT("body_machine"));
 }
 
 float AMachine::GetSecondsLeft() const

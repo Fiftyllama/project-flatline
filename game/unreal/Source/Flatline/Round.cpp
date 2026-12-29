@@ -1,6 +1,7 @@
 #include "Round.h"
 
 #include "Device.h"
+#include "Art.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -100,22 +101,21 @@ void AZone::BeginPlay()
 {
 	Super::BeginPlay();
 	const double Radius = GetRadius();
-	Disc->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
-	Disc->SetRelativeScale3D(FVector(Radius / 50, Radius / 50, 0.02));
-	Pole->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cylinder.Cylinder")));
-	Pole->SetRelativeLocation(FVector(0, 0, 400));
-	Pole->SetRelativeScale3D(FVector(0.15, 0.15, 8)); // seen over cover from across the map
-	Paint = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")), this);
-	Disc->SetMaterial(0, Paint);
-	Pole->SetMaterial(0, Paint);
+	Disc->SetStaticMesh(Flatline::Art::Mesh(TEXT("zone_ring")));
+	Disc->SetRelativeLocation(FVector(0, 0, 1.5));
+	Disc->SetRelativeScale3D(FVector(Radius / 100, Radius / 100, 1));
+	Pole->SetStaticMesh(Flatline::Art::Mesh(TEXT("flagpole"))); // seen over cover from across the map
 	OnRep_Side();
 }
 
 void AZone::OnRep_Side()
 {
-	if (Paint)
+	if (Disc->GetStaticMesh())
 	{
-		Paint->SetVectorParameterValue(TEXT("Color"), Side ? SideColor(Side) * 1.6f : FLinearColor(0.5f, 0.5f, 0.5f));
+		// Flags must be told apart from far off, so they are brighter than uniforms.
+		const FLinearColor Color = Side == 1 ? FLinearColor(0.1f, 0.28f, 0.7f) : Side == 2 ? FLinearColor(0.85f, 0.36f, 0.06f) : FLinearColor(0.75f, 0.73f, 0.68f);
+		Flatline::Art::Paint(*Disc, Color);
+		Flatline::Art::Paint(*Pole, Color);
 	}
 }
 

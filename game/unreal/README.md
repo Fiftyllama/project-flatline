@@ -34,12 +34,23 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `python Tools/load_test.py` — fills the server to 120 players, each with their own ping, jitter and loss (about 5 minutes; results in `docs/tech/LOAD_TEST.md`).
 - `python Tools/net_test.py --items` — guns, magazines and rounds as items, weapon slots, searching a body (19 checks, about 1 minute; `--shots` saves pictures).
 - `python Tools/net_test.py --far 90 --seconds 120` — shooting a runner at 90 m on a 200 ms line, comparing every shot on the shooter's screen with the server's verdict (at least 95 % must agree).
+- `python Tools/net_test.py --far 90 --low` — the same at the running legs, and whether both sides name the same leg. At least 90 % must agree on hit or miss: a knee is narrow, and jitter on a 200 ms line moves it. Both also check that the other player sees a magazine change.
 - `python Tools/net_test.py --devices` — turrets and cameras: set up, load, fire awake, unconscious and as a stored brain, destroy, pack away (21 checks, about 90 seconds; `--shots` saves pictures).
 - `python Tools/net_test.py --rejoin` — squad map, disconnecting, coming back to a body or brain, joining late (17 checks, four games, about 5 minutes; `--shots` saves pictures). Two games on one PC need different `-FlatlineToken=` values to be told apart when they return; otherwise the second is a player of its own.
 - `python Tools/net_test.py --slots` — three players: role slots, squads and the interim quartermaster (16 checks, about 4 minutes).
 - `python Tools/net_test.py --round [--shots]` — two sides on `Front`: quartermaster and machines, resource points and pool, base capture, contest, win, restart, long-range fire, collapse (21 checks, about 4 minutes); `--shots` also saves pictures to `Saved/Round`.
-- `python Tools/net_test.py --menu` — one player works the front menu by keys: refused without a password, joining by name, leaving, hosting (11 checks, about 1 minute; pictures in `Saved/Menu`).
+- `python Tools/net_test.py --menu` — one player works the front menu by keys: refused without a password, joining by name, leaving, hosting, changing the window and graphics from the settings page, the frame limit, looking around straight after joining (17 checks, about 1 minute; pictures in `Saved/Menu`).
 - `Tools\make-menu.bat` — regenerates the main menu's backdrop `/Game/Maps/Menu` from `make_menu.py`.
+- `Tools\make-art.bat` — rebuilds the look in `/Game/Art`: textures from `Art/tiles.py`, models from `Art/models.py`, imported by `import_art.py`. Rerun the `make-*.bat` map scripts after it if material names change.
+- `python Tools/gallery.py poses [--boxes]` — every body pose, reloading and treatment, with `--boxes` showing what bullets are tested against.
+- `python Tools/gallery.py [range] [front]` — pictures of every gun, the soldiers, the machines and both maps, in `Saved/Gallery`.
+
+### The look (branch `art/retro-pass`)
+
+- Everything is made by code: 35 textures of 64 x 64 and 64 models, all original. `tiles.py` order is the texture layer number, so only append.
+- Hits and collision still use the plain boxes; models only show. Arms and legs move for show, and their hit boxes do not follow yet.
+- `scene.py` holds what the map scripts share: dressed cover, houses, lorries, sky, light. Lorries stop bullets.
+- Do not stretch one box over a very long stretch of ground: a road made as one kilometre-long box rendered black.
 - `Tools\make-front.bat` — regenerates the round map `/Game/Maps/Front` from `make_front.py` (overwrites manual edits).
 - `Tools\make-range.bat` — regenerates the level `/Game/Maps/Range` from `make_range.py` (overwrites manual edits).
 - Open `Flatline.uproject` in UE 5.8 to use the editor. For networked testing use Play → Net Mode → **Play As Client** (runs an in-process dedicated server).

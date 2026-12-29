@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Anatomy.h"
+#include "BodyMotion.h"
 #include "FlatlineMovement.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/Controller.h"
@@ -18,6 +19,9 @@ class UPackComponent;
 class UStaticMeshComponent;
 class UWeaponComponent;
 struct FInputActionValue;
+
+/** Things to wear, as bits. */
+namespace EGear { inline constexpr uint8 Vest = 1, Helmet = 2, Pack = 4; }
 
 /** Flags for ServerHurt. */
 namespace EHurt { inline constexpr uint8 Bone = 1, Artery = 2, Arrest = 4, Lung = 8, Brain = 16, Blast = 32, Extract = 64; }
@@ -65,6 +69,12 @@ public:
 	void KickAim(FVector2D Degrees);
 
 	const Flatline::Medical::FBodyPose& GetPose() const { return Pose; }
+	const FBodyMotion& GetMotion() const { return Motion; }
+	/** From FBodyMotion: where the arms and legs are. */
+	void SetLimbs(const Flatline::Medical::FBodyPose& Limbs) { Pose = Limbs; }
+	/** Server time of what this body is doing as shown here, the same moment its position is from. */
+	double GetBodyTime() const;
+	double GetServerStride() const { return SentStride * UE_DOUBLE_TWO_PI / 256; }
 	/** Server only: the pose at an earlier server time, for lag compensation. */
 	Flatline::Medical::FBodyPose GetPoseAt(double ServerTime) const;
 
@@ -77,6 +87,8 @@ public:
 	float GetSuppression() const { return Suppression; }
 
 	UFUNCTION(Client, Reliable) void ClientStruck();
+	/** Blood is only ever shown on the server's word, so it never promises a hit that did not count. */
+	UFUNCTION(NetMulticast, Unreliable) void MulticastBlood(FVector_NetQuantize At, FVector_NetQuantizeNormal Way);
 	UFUNCTION(Server, Reliable) void ServerSetLean(int8 NewLean);
 	/** While unconscious: watch the next conscious soldier, or go back to your own dark. */
 	UFUNCTION(Server, Reliable) void ServerWatchNext();
@@ -116,14 +128,24 @@ public:
 	FString AbsentToken;
 	double AbsentSince = 0;
 
+	/** Where this soldier's gun fires from on this player's screen. */
+	FVector GetShownMuzzle() const;
+	/** Which of the side's people this body is; looks only. */
+	uint8 GetPerson() const { return Person; }
+	/** Gear worn over the clothes, one bit each in the order of EGear. Looks only until there are items for it. */
+	uint8 GetWorn() const { return Worn; }
+	void SetWorn(uint8 NewWorn) { Worn = NewWorn; }
+
+	/** Development only: how far the shown hands are from what they should be holding, cm. */
+	FString GetShownReach() const;
+
 	/** Training casualty that walks side to side. Server only. */
 	bool bPatrol = false;
 
 private:
 	void UpdatePose(float DeltaSeconds);
 	void UpdateView(float DeltaSeconds);
-	void UpdateBody();
-	void BuildBody();
+	void UpdateBody(float DeltaSeconds);
 	void BuildInput();
 	void SetLean(int8 NewLean);
 	UFUNCTION() void OnRep_Stance();
@@ -148,21 +170,23 @@ private:
 	UPROPERTY() TObjectPtr<UPackComponent> Pack;
 	UPROPERTY() TObjectPtr<UCareComponent> Care;
 	UPROPERTY() TObjectPtr<UHaulComponent> Haul;
-	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> BodyParts;
-	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BodyMaterials;
-	UPROPERTY() TObjectPtr<UStaticMeshComponent> CarriedWeapon;
+	UPROPERTY() TObjectPtr<class USoldierLook> Shape;
 	UPROPERTY() TObjectPtr<UInputMappingContext> Mapping;
 	UPROPERTY() TMap<FName, TObjectPtr<UInputAction>> Actions;
 
 	UPROPERTY(ReplicatedUsing = OnRep_Stance) EStance RemoteStance = EStance::Stand;
 	UPROPERTY(Replicated) int8 Lean = 0;
 	UPROPERTY(Replicated) uint8 Side = 0;
+	UPROPERTY(Replicated) uint8 Person = 0;
+	UPROPERTY(Replicated) uint8 Worn = 0;
+	UPROPERTY(Replicated) uint8 SentStride = 0; // where in a step the legs are, for everyone else
 	UPROPERTY(Replicated) FString AbsentName;
 	UPROPERTY(Replicated) uint8 AbsentSquad = 0;
 
 	struct FPoseSample { double Time; Flatline::Medical::FBodyPose Pose; };
 	TArray<FPoseSample> History;
 	Flatline::Medical::FBodyPose Pose;
+	FBodyMotion Motion;
 	float EyeHeight = 162;
 	FVector2D AimOffset = FVector2D::ZeroVector;
 	float Suppression = 0;

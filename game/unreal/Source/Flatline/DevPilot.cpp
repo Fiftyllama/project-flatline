@@ -4,10 +4,13 @@
 #include "Device.h"
 #include "CareComponent.h"
 #include "Ballistics.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "EngineUtils.h"
 #include "Flatline.h"
 #include "FlatlineCharacter.h"
 #include "FlatlineHUD.h"
+#include "FlatlineSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
 #include "HaulComponent.h"
@@ -41,6 +44,216 @@ bool UDevPilot::ShouldCreateSubsystem(UObject* Outer) const
 #endif
 }
 
+void UDevPilot::Gallery(AFlatlineCharacter& Me, APlayerController& Player)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	const bool bFront = GetWorld()->GetMapName().Contains(TEXT("Front"));
+	auto Shot = [&](const FString& Name) { FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Gallery") / ((bFront ? TEXT("front_") : TEXT("range_")) + Name + TEXT(".png")), true, false); };
+	if (Now < 4 || Now < NextShot)
+	{
+		return;
+	}
+	UWeaponComponent& Gun = *Me.GetWeapon();
+	static const TCHAR* Guns[] = { TEXT("pistol"), TEXT("rifle"), TEXT("smg"), TEXT("mg") };
+	const int32 Step = TourStep++;
+	NextShot = Now + 0.5;
+	if (bFront && Step < 10)
+	{
+		// A burst down the road, to see the tracers fly.
+		if (Step == 0)
+		{
+			Me.ServerPlace(&Me, FVector(-30000, 0, 1));
+			FPackItem Item = FPackItem::Make(TEXT("mg"));
+			Item.bMag = Item.bChambered = true;
+			Item.Rounds = 30;
+			Me.GetPack()->EditGun(0) = Item;
+			Gun.Hold(0);
+			Player.SetControlRotation(FRotator(1.2, 0, 0));
+			NextShot = Now + 1.5;
+			return;
+		}
+		Gun.SetTrigger(Step < 9);
+		Shot(FString::Printf(TEXT("tracer_%d"), Step));
+		NextShot = Now + 0.03;
+		return;
+	}
+	static int32 Side = 0;
+	if (bFront && Step == 10 && Side < 34)
+	{
+		// The same from beside the road, 40 m ahead: here a tracer must cross the picture.
+		--TourStep;
+		if (Side++ == 0)
+		{
+			ACameraActor* Beside = GetWorld()->SpawnActor<ACameraActor>(FVector(-26000, -2200, 260), FRotator(0, 90, 0));
+			Beside->GetCameraComponent()->SetFieldOfView(80);
+			Beside->GetCameraComponent()->bConstrainAspectRatio = false;
+			Player.bAutoManageActiveCameraTarget = false;
+			Player.SetViewTarget(Beside);
+			NextShot = Now + 2;
+			return;
+		}
+		Gun.SetTrigger(Side < 32);
+		Shot(FString::Printf(TEXT("side_%02d"), Side));
+		NextShot = 0;
+		return;
+	}
+	if (!bFront && Step < 4 * 9)
+	{
+		// Each gun: carried, over the sights, fired (three moments), worked or reloaded (three moments).
+		const int32 Which = Step / 9, Moment = Step % 9;
+		const int32 Slot = Which == 0 ? 1 : 0;
+		const FString Name = FString::Printf(TEXT("%d_%s_%d"), Which, Guns[Which], Moment);
+		switch (Moment)
+		{
+		case 0:
+		{
+			FPackItem Item = FPackItem::Make(Guns[Which]);
+			Item.bMag = Item.bChambered = true;
+			Item.Rounds = 20;
+			Me.GetPack()->EditGun(Slot) = Item;
+			Gun.Hold(Slot);
+			Player.SetControlRotation(FRotator(-1, 8, 0));
+			NextShot = Now + 0.9;
+			break;
+		}
+		case 1: Shot(Name + TEXT("_carried")); Gun.bFocus = false; NextShot = Now + 0.3; break;
+		case 2: Gun.bFocus = true; NextShot = Now + 0.8; break;
+		case 3: Shot(Name + TEXT("_sights")); NextShot = Now + 0.3; break;
+		case 4: Gun.SetTrigger(true); Shot(Name + TEXT("_fired")); NextShot = Now + 0.05; break;
+		case 5: Shot(Name + TEXT("_recoil")); Gun.bFocus = false; NextShot = Now + (Which == 1 ? 0.95 : 0.3); break;
+		case 6: Gun.SetTrigger(false); if (Which == 1) Gun.Cycle(); else Gun.Reload(); NextShot = Now + (Which == 1 ? 0.24 : Gun.GetSpec().ReloadSec * 0.3); break;
+		case 7: Shot(Name + TEXT("_hands")); NextShot = Now + (Which == 1 ? 0.1 : Gun.GetSpec().ReloadSec * 0.3); break;
+		default: Shot(Name + TEXT("_hands2")); NextShot = Now + 2.5; break;
+		}
+		return;
+	}
+	struct FView { const TCHAR* Name; FVector At; FVector To; };
+	static const FView RangeViews[] = {
+		{ TEXT("soldier_near"), FVector(-210, 60, 150), FVector(0, 0, 120) }, { TEXT("soldier_back"), FVector(190, 130, 160), FVector(0, 0, 120) },
+		{ TEXT("face"), FVector(-75, 12, 170), FVector(0, 0, 168) }, { TEXT("theatre"), FVector(-900, 60, 175), FVector(-1500, 0, 95) },
+		{ TEXT("machines"), FVector(-1230, 60, 165), FVector(-1600, 330, 110) }, { TEXT("machines2"), FVector(-1230, -60, 165), FVector(-1600, -330, 110) }, { TEXT("room"), FVector(500, -420, 170), FVector(1300, 0, 130) },
+		{ TEXT("truck"), FVector(3250, -1500, 170), FVector(3900, -1950, 130) }, { TEXT("wreck"), FVector(3700, 1500, 165), FVector(4350, 1850, 110) }, { TEXT("overview"), FVector(-1500, -1700, 520), FVector(1800, 200, 80) } };
+	static const FView FrontViews[] = {
+		{ TEXT("base"), FVector(-52800, -2300, 520), FVector(-49300, 300, 60) }, { TEXT("gate"), FVector(-49900, 250, 165), FVector(-46000, 0, 150) }, { TEXT("road"), FVector(-30000, 120, 165), FVector(-20000, -300, 150) },
+		{ TEXT("point"), FVector(-1500, -900, 240), FVector(0, 0, 100) }, { TEXT("field"), FVector(-22000, 5200, 165), FVector(-12000, 7000, 150) }, { TEXT("field2"), FVector(9000, -9000, 165), FVector(16000, -12500, 150) }, { TEXT("above"), FVector(-14000, -9000, 2600), FVector(0, 0, 0) } };
+	const TConstArrayView<FView> Views = bFront ? TConstArrayView<FView>(FrontViews) : TConstArrayView<FView>(RangeViews);
+	const int32 View = (Step - (bFront ? 10 : 36)) / 2;
+	if (View >= Views.Num())
+	{
+		UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=0 frame_ms=%.1f"), 1000 * FApp::GetDeltaTime());
+		NextShot = Now + 1000;
+		return;
+	}
+	if ((Step - (bFront ? 10 : 36)) % 2 == 0)
+	{
+		static TWeakObjectPtr<ACameraActor> Eye;
+		if (!Eye.IsValid())
+		{
+			Eye = GetWorld()->SpawnActor<ACameraActor>();
+			Eye->GetCameraComponent()->SetFieldOfView(80);
+			Eye->GetCameraComponent()->bConstrainAspectRatio = false;
+			Player.bAutoManageActiveCameraTarget = false;
+		}
+		Eye->SetActorLocationAndRotation(Views[View].At, (Views[View].To - Views[View].At).Rotation());
+		Player.SetViewTarget(Eye.Get());
+		NextShot = Now + 1.4;
+	}
+	else
+	{
+		Shot(Views[View].Name);
+	}
+}
+
+void UDevPilot::Poses(AFlatlineCharacter& Me, APlayerController& Player)
+{
+	const double Now = GetWorld()->GetTimeSeconds();
+	static ACameraActor* Eye = nullptr;
+	static AFlatlineCharacter* Mate = nullptr;
+	static TArray<AFlatlineCharacter*> Line;
+	static double Began = 0;
+	if (Now < 3)
+	{
+		return;
+	}
+	if (!Eye)
+	{
+		Eye = GetWorld()->SpawnActor<ACameraActor>();
+		Eye->GetCameraComponent()->SetFieldOfView(55);
+		Eye->GetCameraComponent()->bConstrainAspectRatio = false;
+		Player.bAutoManageActiveCameraTarget = false;
+		Player.SetViewTarget(Eye);
+		for (TActorIterator<AFlatlineCharacter> It(GetWorld()); It; ++It)
+		{
+			if (!It->GetController() && !It->bPatrol) Mate = *It;
+		}
+		Me.ServerPlace(&Me, FVector(0, -700, 1));
+		Began = Now;
+	}
+	EStance& Stance = Me.GetFlatlineMovement()->WantedStance;
+	const FVector Ahead = Me.GetActorForwardVector();
+	const FVector Beside = Me.GetPose().Feet + Ahead * 75;
+	auto Haul = [&](EHaul How) { Me.GetHaul()->ServerHaul(Mate, How); };
+	struct FMoment { const TCHAR* Name; double At; TFunction<void()> Start; bool bWalk; double Aside; };
+	const FMoment Moments[] = {
+		{ TEXT("lineup"), 2.0, [&] {
+			for (int32 i = 0; i < 9; ++i)
+			{
+				FActorSpawnParameters Params;
+				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				AFlatlineCharacter* One = GetWorld()->SpawnActor<AFlatlineCharacter>(FVector(1000 + 85 * (i % 3) + 270 * (i / 3), -900, 92), FRotator(0, -90, 0), Params);
+				One->SetBodySide(i < 3 ? 1 : i < 6 ? 2 : 1 + i % 2);
+				if (i >= 6) One->SetWorn(i == 6 ? EGear::Vest : i == 7 ? EGear::Pack : EGear::Vest | EGear::Helmet | EGear::Pack);
+				Line.Add(One);
+			}
+		}, false, 0 },
+		{ TEXT("lineup_back"), 1.0, nullptr, false, 0 },
+		{ TEXT("stand"), 1.5, [&] { for (AFlatlineCharacter* One : Line) One->Destroy(); Line.Reset(); }, false, 1 },
+		{ TEXT("reload1"), 0.55, [&] { Me.GetPack()->EditGun(0).Rounds = 0; Me.GetWeapon()->Reload(); }, false, 1 }, { TEXT("reload2"), 0.5, nullptr, false, 1 }, { TEXT("reload3"), 0.5, nullptr, false, 1 }, { TEXT("reload4"), 0.4, nullptr, false, 1 },
+		{ TEXT("bolt"), 0.25, [&] { Me.GetWeapon()->ResetWeapons(); Me.GetPack()->EditGun(0).bChambered = false; Me.GetWeapon()->Cycle(); }, false, 1 },
+		{ TEXT("run1"), 1.0, nullptr, true, 1 }, { TEXT("run2"), 0.15, nullptr, true, 1 }, { TEXT("run3"), 0.15, nullptr, true, 1 },
+		{ TEXT("crouch"), 1.2, [&] { Stance = EStance::Crouch; }, false, 1 }, { TEXT("crouch_front"), 0.3, nullptr, false, -0.6 },
+		{ TEXT("prone"), 2.0, [&] { Stance = EStance::Prone; }, false, 1 },
+		{ TEXT("fall1"), 0.25, [&] { Stance = EStance::Crouch; Me.ServerPlace(Mate, Beside); Me.ServerHurt(Mate, static_cast<uint8>(Flatline::Medical::ERegion::Chest), 0, EHurt::Arrest); Me.ServerHurt(Mate, static_cast<uint8>(Flatline::Medical::ERegion::LegL), 16, 0); }, false, 1 },
+		{ TEXT("fall2"), 0.2, nullptr, false, 1 }, { TEXT("down"), 1.5, nullptr, false, 1 },
+		{ TEXT("treat"), 1.0, [&] { Me.GetCare()->ServerStart(Mate, static_cast<uint8>(Flatline::Content::ECareAction::Tourniquet), static_cast<uint8>(Flatline::Medical::ERegion::LegL), NAME_None); }, false, 1 },
+		{ TEXT("treat_front"), 0.3, nullptr, false, -0.6 },
+		{ TEXT("cpr"), 1.0, [&] { Me.GetCare()->ServerCancel(); Me.GetCare()->ServerStart(Mate, static_cast<uint8>(Flatline::Content::ECareAction::Cpr), 0, NAME_None); }, false, 1 },
+		{ TEXT("drag"), 1.5, [&] { Me.GetCare()->ServerCancel(); Haul(EHaul::Drag); Player.SetControlRotation(FRotator(0, Me.GetActorRotation().Yaw + 120, 0)); }, true, 1 }, { TEXT("drag_front"), 0.4, nullptr, true, -0.6 },
+		{ TEXT("carry"), 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Drag); Haul(EHaul::Carry); Stance = EStance::Stand; }, true, 1 },
+		{ TEXT("legless"), 1.5, [&] { Me.GetHaul()->ServerHaul(nullptr, EHaul::Carry); Me.ServerHurt(Mate, static_cast<uint8>(Flatline::Medical::ERegion::LegR), 80, EHurt::Blast); }, false, 1 } };
+	if (TourStep >= UE_ARRAY_COUNT(Moments))
+	{
+		if (HeldSince == 0)
+		{
+			HeldSince = 1;
+			UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=0"));
+		}
+		return;
+	}
+	const FMoment& Moment = Moments[TourStep];
+	if (!bEntered)
+	{
+		bEntered = true;
+		if (Moment.Start) Moment.Start();
+	}
+	if (Moment.bWalk) Me.AddMovementInput(Ahead);
+	const FVector Middle = Me.GetPose().Feet + Ahead * 25 + FVector(0, 0, 80);
+	const FVector From = Middle + (Me.GetActorRightVector() * Moment.Aside + Ahead * (Moment.Aside > 0 ? 0.45 : 1.0)).GetSafeNormal() * 330 + FVector(0, 0, 45);
+	Eye->SetActorLocationAndRotation(From, (Middle - From).Rotation());
+	if (Moment.Aside == 0)
+	{
+		Eye->SetActorLocationAndRotation(FVector(1355, TourStep ? -100 : -1700, 135), FRotator(-3, TourStep ? -90 : 90, 0));
+	}
+	if (Now - Began > Moment.At)
+	{
+		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Gallery") / (TEXT("pose_") + FString(Moment.Name) + TEXT(".png")), false, false);
+		UE_LOG(LogFlatline, Log, TEXT("POSE %s note=%s hands=%s mate_conscious=%d job=%d load=%d"), Moment.Name, *Me.GetCare()->GetNote(), *Me.GetShownReach(), Mate && Mate->GetMedical()->IsConscious(), Me.GetCare()->IsBusy(), Me.GetHaul()->IsHauling());
+		++TourStep;
+		bEntered = false;
+		Began = Now;
+	}
+}
+
 void UDevPilot::Menu(AFlatlineController& Player)
 {
 	// Static: the run goes through several worlds.
@@ -71,16 +284,40 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	// Waits for something slow, up to a limit.
 	auto Ready = [&](bool bDone) { return bDone || Now - Since > 40; };
 	auto Go = [&](double Seconds = 0.6) { ++At; Next = Now + Seconds; Since = Now; };
+	static bool WasFull = false, S_Rate = false;
+	static uint64 Frames0 = 0;
+	static double Clock0 = 0;
 	int32 Port = 7777;
 	FParse::Value(FCommandLine::Get(), TEXT("FlatlineTestPort="), Port);
 	using EPage = AFlatlineHUD::EPage;
 	switch (At)
 	{
-	case 0: Expect(TEXT("starts in the main menu"), bMenuWorld && Hud.GetPage() == EPage::Main); Shot(TEXT("1_main.png")); Go(); break;
+	case 0: Expect(TEXT("starts in the main menu"), bMenuWorld && Hud.GetPage() == EPage::Main); Expect(TEXT("the menu fills any screen shape"), !Player.PlayerCameraManager->GetCameraCacheView().bConstrainAspectRatio); Shot(TEXT("1_main.png")); Go(); break;
 	case 1: Tap(EKeys::Down); Go(0.2); break;
 	case 2: Tap(EKeys::Down); Go(0.2); break;
 	case 3: Tap(EKeys::Enter); Go(); break;
-	case 4: Expect(TEXT("settings open"), Hud.GetPage() == EPage::Settings); Shot(TEXT("2_settings.png")); Go(); break;
+	case 4: Expect(TEXT("settings open"), Hud.GetPage() == EPage::Settings); Shot(TEXT("2_settings.png")); Go(); At = 40; break;
+	// Changing the window from its own settings page: the page is being drawn while it happens.
+	case 40: Tap(EKeys::Down); Go(0.3); break;
+	case 41: WasFull = UFlatlineSettings::Get().GetFullscreenMode() != EWindowMode::Windowed; Tap(EKeys::Enter); Go(2); break;
+	case 42: Expect(TEXT("the window setting changes without a crash"), (UFlatlineSettings::Get().GetFullscreenMode() != EWindowMode::Windowed) != WasFull && Hud.GetPage() == EPage::Settings); Shot(TEXT("2b_window.png")); Go(); break;
+	case 43: Tap(EKeys::Enter); Go(2); break;
+	case 44: Expect(TEXT("and back"), (UFlatlineSettings::Get().GetFullscreenMode() != EWindowMode::Windowed) == WasFull && Hud.GetPage() == EPage::Settings);
+		{
+			// Every graphics level can be reached, also with a render resolution of one's own.
+			UFlatlineSettings& S = UFlatlineSettings::Get();
+			const int32 Was = S.GetGraphics();
+			S.SetResolutionScaleValueEx(80);
+			S.SetGraphics(3);
+			for (int32 i = 0; i < 3; ++i) S.SetGraphics(S.GetGraphics() - 1);
+			Expect(TEXT("graphics go down to low"), S.GetGraphics() == 0 && S.GetTextureQuality() == 0);
+			S.SetGraphics(Was);
+			S.SetResolutionScaleValueEx(100);
+		}
+		S_Rate = UFlatlineSettings::Get().bShowRate; UFlatlineSettings::Get().bShowRate = true; UFlatlineSettings::Get().SetFrameRateLimit(60); UFlatlineSettings::Get().ApplySoon(false); Frames0 = GFrameCounter; Clock0 = FPlatformTime::Seconds(); Go(3); break;
+	case 45: { const double Rate = (GFrameCounter - Frames0) / (FPlatformTime::Seconds() - Clock0); Expect(*FString::Printf(TEXT("a limit of 60 holds: %.1f"), Rate), Rate > 40 && Rate < 63); }
+		Shot(TEXT("2c_rate.png")); Go(); break;
+	case 46: UFlatlineSettings::Get().bShowRate = S_Rate; UFlatlineSettings::Get().SetFrameRateLimit(0); UFlatlineSettings::Get().ApplySoon(false); Go(); At = 5; break;
 	case 5: Tap(EKeys::Escape); Go(); break;
 	case 6: Expect(TEXT("Esc goes back"), Hud.GetPage() == EPage::Main); Tap(EKeys::Down); Go(0.2); break;
 	case 7: Tap(EKeys::Enter); Go(); break;
@@ -100,7 +337,7 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	case 21: Shot(TEXT("5b_password.png")); Go(0.3); break;
 	case 22: Type(TEXT("secret")); Go(0.3); break;
 	case 23: Tap(EKeys::Enter); Go(1); break;
-	case 24: if (Ready(bSoldier)) { Expect(TEXT("joins by name with the password"), bSoldier && GetWorld()->GetNetMode() == NM_Client); Go(2); } break;
+	case 24: if (Ready(bSoldier)) { Expect(TEXT("joins by name with the password"), bSoldier && GetWorld()->GetNetMode() == NM_Client); Expect(TEXT("the mouse looks around at once after joining"), GetWorld()->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently || GetWorld()->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown); Go(2); } break;
 	case 25: Tap(EKeys::Escape); Go(); break;
 	case 26: Expect(TEXT("Esc pauses"), Hud.GetPage() == EPage::Pause); Shot(TEXT("6_pause.png")); Tap(EKeys::Down); Go(0.3); break;
 	case 27: Tap(EKeys::Down); Go(0.2); break;
@@ -112,7 +349,7 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	case 33: Tap(EKeys::Down, 1); Go(0.2); break;
 	case 34: Tap(EKeys::Down, 1); Go(0.2); break;
 	case 35: Tap(EKeys::Enter); Go(2); break;
-	case 36: if (Ready(bSoldier)) { Expect(TEXT("hosting starts a round"), bSoldier && GetWorld()->GetNetMode() == NM_ListenServer); Go(2); } break;
+	case 36: if (Ready(bSoldier)) { Expect(TEXT("hosting starts a round"), bSoldier && GetWorld()->GetNetMode() == NM_ListenServer); Expect(TEXT("the mouse looks around at once after hosting"), GetWorld()->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently || GetWorld()->GetGameViewport()->GetMouseCaptureMode() == EMouseCaptureMode::CapturePermanently_IncludingInitialMouseDown); Go(2); } break;
 	case 37: Tap(EKeys::Gamepad_Special_Right); Go(1); break;
 	case 38: Shot(TEXT("7_hosting.png")); Go(); break;
 	case 39: UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=%d"), Bad); ++At; break;
@@ -177,6 +414,16 @@ void UDevPilot::Tick(float DeltaTime)
 	}
 	const double Now = World->GetTimeSeconds();
 	const FString Mode = PilotMode();
+	if (Mode == TEXT("gallery"))
+	{
+		Gallery(*Me, *Player);
+		return;
+	}
+	if (Mode == TEXT("poses"))
+	{
+		Poses(*Me, *Player);
+		return;
+	}
 	if (Mode == TEXT("tour"))
 	{
 		Tour(*Me, *Player);
@@ -320,7 +567,8 @@ void UDevPilot::Tick(float DeltaTime)
 	{
 		const bool bRight = FMath::Fmod(Now, 3.0) < 1.5;
 		Me->AddMovementInput(FarCm() > 0 ? FVector(0, 1, 0) : FVector(1, 0, 0), bRight ? 1 : -1); // across the line of fire
-		if ((!Me->GetMedical()->IsConscious() || Me->GetMedical()->GetVitals().Pain >= 40) && Now > NextShot) // pain would slow the target
+		const bool bLow = FParse::Param(FCommandLine::Get(), TEXT("FlatlineAimLow"));
+		if ((!Me->GetMedical()->IsConscious() || Me->GetMedical()->GetVitals().Pain >= (bLow ? 1 : 40) || (bLow && Me->GetMedical()->GetVitals().LegLoad > 0)) && Now > NextShot) // pain or a bad leg would slow the target
 		{
 			NextShot = Now + 1;
 			Me->ServerResetRange();
@@ -328,7 +576,7 @@ void UDevPilot::Tick(float DeltaTime)
 	}
 	else if (Mode == TEXT("shoot") && Other)
 	{
-		const FVector Chest = Other->GetPose().Feet + FVector(0, 0, Other->GetPose().Stature * 0.72);
+		const FVector Chest = Other->GetPose().Feet + FVector(0, 0, Other->GetPose().Stature * (FParse::Param(FCommandLine::Get(), TEXT("FlatlineAimLow")) ? 0.25 : 0.72)); // the knees, or the chest
 		if (const double Far = FarCm(); Far > 0 && FMath::Abs(FVector::Dist2D(Me->GetActorLocation(), Other->GetActorLocation()) - Far) > 1500 && Now > NextShot)
 		{
 			NextShot = Now + 3;
@@ -362,16 +610,22 @@ void UDevPilot::Tick(float DeltaTime)
 		}
 	}
 
+	if (const FHandling* Hands = Other ? &Other->GetWeapon()->GetHandling() : nullptr; Hands && Hands->Kind == EHandling::Reload && Other->GetMotion().bArmed && Other->GetBodyTime() < Hands->StartedAt + Hands->Seconds)
+	{
+		HandsSeen = 1; // the other one is changing a magazine, as shown here
+	}
 	if (Now > NextReport)
 	{
 		NextReport = Now + 1;
 		const FOwnVitals& V = Me->GetMedical()->GetVitals();
 		UE_LOG(LogFlatline, Log, TEXT("VIEW conscious=%d watching=%s"), Me->GetMedical()->IsConscious(), *GetNameSafe(Me->GetWatched()));
-		UE_LOG(LogFlatline, Log, TEXT("PILOT %s pos=%s speed=%.0f blood=%d oxy=%d bleed=%d conscious=%d ping=%.0f other_bleeding=%d other_conscious=%d other_blood_known=%d other_pos=%s"),
+		UE_LOG(LogFlatline, Log, TEXT("PILOT %s pos=%s speed=%.0f blood=%d oxy=%d bleed=%d conscious=%d ping=%.0f other_bleeding=%d other_conscious=%d other_blood_known=%d other_pos=%s other_hands=%d"),
 			*Mode, *Me->GetActorLocation().ToCompactString(), Me->GetVelocity().Size2D(), V.BloodMl, V.Oxygen, V.BleedMlMin, Me->GetMedical()->IsConscious(),
 			Me->GetPlayerState()->GetPingInMilliseconds(), Other ? Other->GetMedical()->GetVisible().Bleeding : -1,
 			Other ? Other->GetMedical()->IsConscious() : -1, Other ? Other->GetMedical()->GetVitals().BloodMl : -1,
-			Other ? *Other->GetActorLocation().ToCompactString() : TEXT("-"));
+			Other ? *Other->GetActorLocation().ToCompactString() : TEXT("-"),
+			HandsSeen);
+		HandsSeen = 0;
 	}
 }
 

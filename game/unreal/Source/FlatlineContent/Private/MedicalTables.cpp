@@ -315,6 +315,7 @@ namespace Flatline::Content
 				Spec.Slot = Row.String(TEXT("slot")) == TEXT("sidearm") ? 1 : 0;
 				Spec.RangeCm = Row.Positive(TEXT("range_cm"));
 				Spec.SpeedCm = Row.Positive(TEXT("speed_ms")) * 100;
+				Spec.TracerEvery = FMath::RoundToInt32(Row.Number(TEXT("tracer_every")));
 				Spec.IntervalSec = Row.Positive(TEXT("interval_s"));
 				Spec.ReloadSec = Row.Positive(TEXT("reload_s"));
 				Spec.bAutomatic = Row.Bool(TEXT("automatic"));

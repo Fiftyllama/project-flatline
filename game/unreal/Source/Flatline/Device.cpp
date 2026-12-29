@@ -3,6 +3,7 @@
 #include "Brain.h"
 #include "CareComponent.h"
 #include "Camera/CameraTypes.h"
+#include "Art.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -141,6 +142,19 @@ void ADevice::BeginPlay()
 	Post->SetRelativeLocation(FVector(0, 0, Low / 2));
 	Build(Head, bGun ? FVector(46, 40, 32) : FVector(22, 14, 14), Side ? SideColor(Side) : FLinearColor(0.12f, 0.13f, 0.12f));
 	Build(Barrel, bGun ? FVector(60, 7, 7) : FVector(8, 9, 9), FLinearColor(0.02f, 0.02f, 0.022f));
+	if (GetNetMode() != NM_DedicatedServer)
+	{
+		// The boxes stay as what bullets hit; the models hang on them and undo their stretch.
+		const FLinearColor Tint = Art::Uniform(Side);
+		Art::Add(*this, GetRootComponent(), TEXT("turret_post"), FTransform(FQuat::Identity, FVector::ZeroVector, FVector(bGun ? 1 : 0.55, bGun ? 1 : 0.55, Low / 100)));
+		UStaticMeshComponent* Top = Art::Add(*this, Head, bGun ? TEXT("turret_head") : TEXT("camera_head"), FTransform::Identity, Tint);
+		Top->SetUsingAbsoluteScale(true);
+		Top->SetWorldScale3D(FVector::OneVector);
+		for (UStaticMeshComponent* Box : { Post.Get(), Head.Get(), Barrel.Get() })
+		{
+			Box->SetHiddenInGame(true, false);
+		}
+	}
 }
 
 void ADevice::Tick(float DeltaSeconds)
@@ -197,9 +211,15 @@ void ADevice::MulticastShot_Implementation(FVector_NetQuantizeNormal Direction)
 	const UOperatorComponent* Mine = UOperatorComponent::Local(*GetWorld());
 	if (GetSpec().Weapon >= 0 && !(Mine && Mine->GetUsing() == this)) // its operator saw it leave at once
 	{
-		Shots::Hear(*GetWorld(), GetSpec().Weapon, GetEye());
-		Shots::Show(*this, GetSpec().Weapon, GetEye(), Direction, false);
+		ShowShot(Direction, false);
 	}
+}
+
+void ADevice::ShowShot(const FVector& Direction, bool bOwn)
+{
+	const FVector Muzzle = Head->GetComponentLocation() + Direction * 82;
+	Shots::Hear(*GetWorld(), GetSpec().Weapon, GetEye(), Direction, Muzzle);
+	Shots::Show(*this, GetSpec().Weapon, GetEye(), Direction, Muzzle, bOwn);
 }
 
 // ---- Operator ----
@@ -418,8 +438,7 @@ void UOperatorComponent::TickComponent(float DeltaTime, ELevelTick TickType, FAc
 		NextShot = Now + Gun->IntervalSec;
 		Sent = Turn;
 		const FVector Direction = Using->DirectionOf(Turn);
-		Shots::Hear(*GetWorld(), Using->GetSpec().Weapon, Using->GetEye());
-		Shots::Show(*Using, Using->GetSpec().Weapon, Using->GetEye(), Direction, true);
+		Using->ShowShot(Direction, true);
 		ServerFire(Turn, Shots::SeenTime(*GetWorld(), nullptr, Using->GetEye(), Direction));
 	}
 	bPulled &= bTrigger;

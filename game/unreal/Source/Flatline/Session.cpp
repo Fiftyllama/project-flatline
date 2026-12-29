@@ -1,9 +1,12 @@
 #include "Session.h"
 
 #include "Async/Async.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/PendingNetGame.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Flatline.h"
 #include "FlatlineGameMode.h"
 #include "FlatlineHUD.h"
@@ -287,6 +290,7 @@ void AFlatlineController::BeginPlay()
 	if (!bTried)
 	{
 		bTried = true;
+		UFlatlineSettings::WatchOrigin();
 		if (const int32 Monitor = UFlatlineSettings::Get().Monitor; Monitor >= 0)
 		{
 			UFlatlineSettings::MoveToMonitor(Monitor);
@@ -309,6 +313,19 @@ void AFlatlineController::PawnLeavingGame()
 	}
 }
 
+void AFlatlineController::GetPlayerViewPoint(FVector& Location, FRotator& Rotation) const
+{
+	const AActor* Target = HasAuthority() && !IsLocalController() && GetPawn() ? GetViewTarget() : nullptr;
+	if (!Target)
+	{
+		Super::GetPlayerViewPoint(Location, Rotation);
+		return;
+	}
+	const APawn* Body = Cast<APawn>(Target);
+	Location = Body ? Body->GetPawnViewLocation() : Target->GetActorLocation();
+	Rotation = GetControlRotation();
+}
+
 bool AFlatlineController::InputKey(const FInputKeyEventArgs& Params)
 {
 	AFlatlineHUD* Menu = Cast<AFlatlineHUD>(GetHUD());
@@ -324,6 +341,16 @@ bool UFlatlineViewport::InputChar(FViewport* InViewport, int32 ControllerId, TCH
 	const APlayerController* Player = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
 	AFlatlineHUD* Menu = Player ? Cast<AFlatlineHUD>(Player->GetHUD()) : nullptr;
 	return (Menu && Menu->TypeChar(Character)) || Super::InputChar(InViewport, ControllerId, Character);
+}
+
+void AMenuGameMode::StartPlay()
+{
+	// A placed camera keeps to 16:9 by itself. On any other screen the menu would sit between bars, beside where the mouse points.
+	for (TActorIterator<ACameraActor> It(GetWorld()); It; ++It)
+	{
+		It->GetCameraComponent()->SetConstraintAspectRatio(false);
+	}
+	Super::StartPlay();
 }
 
 AMenuGameMode::AMenuGameMode()

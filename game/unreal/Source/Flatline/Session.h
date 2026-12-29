@@ -61,6 +61,12 @@ public:
 	/** In a round the body stays behind instead of vanishing. */
 	virtual void PawnLeavingGame() override;
 
+	/**
+	 * What is near enough to be sent is judged from here. The engine asks the player's machine for its camera, but that only reports while the
+	 * player walks: anyone placed somewhere and standing still was not sent what lay around them. The server knows where they are.
+	 */
+	virtual void GetPlayerViewPoint(FVector& Location, FRotator& Rotation) const override;
+
 	/** The front menu takes every key while it is open; Esc or Start opens it. */
 	virtual bool InputKey(const FInputKeyEventArgs& Params) override;
 };
@@ -84,4 +90,5 @@ class FLATLINE_API AMenuGameMode : public AGameModeBase
 public:
 	AMenuGameMode();
 	virtual void RestartPlayer(AController* NewPlayer) override {}
+	virtual void StartPlay() override;
 };

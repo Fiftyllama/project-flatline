@@ -15,6 +15,7 @@
  * =items checks guns, magazines, loose rounds and searching a body (other player =still);
  * =devices checks turrets and cameras (other player =stored);
  * =slots checks role slots and standing in for the quartermaster (a player on its side =buyer, one on the other =still);
+ * =gallery (single player) takes pictures of everything for judging the art, into Saved/Gallery;
  * =menu works the front menu by keys: wrong password, right password by name, leaving, hosting (Tools/net_test.py --menu);
  * =tour (single player) walks through stances, shooting and injury, logs measurements and takes screenshots. Not in shipping builds.
  */
@@ -64,7 +65,12 @@ private:
 	int32 CrowdFrames = 0;
 	void Check(const TCHAR* What, bool bOk);
 	void Menu(class AFlatlineController& Player);
+	/** Pictures for judging the art: every gun in hand, soldiers, machines, both maps. */
+	void Gallery(class AFlatlineCharacter& Me, APlayerController& Player);
+	/** The same for bodies: standing, running, crouched, prone, treating, dragging, carrying, falling, without a leg. */
+	void Poses(class AFlatlineCharacter& Me, APlayerController& Player);
 	double HeldSince = 0;
+	int32 HandsSeen = 0;
 	int32 Failures = 0;
 	int32 Stock = 0;
 	TWeakObjectPtr<class AFlatlineCharacter> Partner; // stays the same body when its player leaves it

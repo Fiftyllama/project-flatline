@@ -17,6 +17,7 @@ namespace Flatline::Content
 		double IntervalSec = 0;
 		double RangeCm = 0;
 		double SpeedCm = 0;         // of the bullet, per second
+		int32 TracerEvery = 0;      // every so many shots glow; 0 none
 		double ReloadSec = 0;
 		bool bAutomatic = false;
 		bool bManualAction = false; // the shooter works the action between shots

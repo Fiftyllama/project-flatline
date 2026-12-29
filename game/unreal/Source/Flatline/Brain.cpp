@@ -2,6 +2,7 @@
 
 #include "Components/InputComponent.h"
 #include "Device.h"
+#include "Art.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
@@ -311,6 +312,7 @@ void ABrainStorage::BeginPlay()
 	UMaterialInstanceDynamic* Material = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial")), this);
 	Material->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.35f, 0.16f, 0.22f));
 	Mesh->SetMaterial(0, Material);
+	Flatline::Art::Dress(*Mesh, TEXT("brain_storage"));
 }
 
 void ABrainStorage::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

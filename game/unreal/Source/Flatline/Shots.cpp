@@ -6,6 +6,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
+#include "Effects.h"
 #include "EngineUtils.h"
 #include "Device.h"
 #include "Flatline.h"
@@ -29,22 +30,7 @@ namespace
 
 	TAutoConsoleVariable<int32> CVarLagCompensation(TEXT("flatline.LagCompensation"), 1, TEXT("Rewind targets to what the shooter saw."), ECVF_Cheat);
 
-	/** Leaves a mark where a bullet went in. */
-	void MarkSpot(UWorld& World, const FVector& End)
-	{
-		Sounds::PlayAt(&World, Sounds::ECue::Surface, End, FMath::FRandRange(0.9f, 1.1f));
-		AStaticMeshActor* Spot = World.SpawnActor<AStaticMeshActor>(End, FRotator::ZeroRotator);
-		Spot->SetMobility(EComponentMobility::Movable);
-		Spot->SetActorEnableCollision(false);
-		Spot->GetStaticMeshComponent()->SetStaticMesh(LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Sphere.Sphere")));
-		Spot->GetStaticMeshComponent()->SetCastShadow(false);
-		UMaterialInstanceDynamic* Dark = Spot->GetStaticMeshComponent()->CreateDynamicMaterialInstance(0);
-		Dark->SetVectorParameterValue(TEXT("Color"), FLinearColor(0.01f, 0.01f, 0.01f));
-		Spot->SetActorScale3D(FVector(0.05));
-		Spot->SetLifeSpan(12);
-	}
-
-	void Hurt(AFlatlineCharacter& Victim, const FBodyHit& BodyHit, const FImpactProfile& Impact, const FVector& Direction)
+	void Hurt(AFlatlineCharacter& Victim, const FBodyHit& BodyHit, const FImpactProfile& Impact, const FVector& At, const FVector& Direction)
 	{
 		FHit Hit;
 		Hit.Region = BodyHit.Region;
@@ -56,6 +42,7 @@ namespace
 		const bool bFromBehind = FVector::DotProduct(Direction, Victim.GetActorForwardVector()) > 0;
 		Victim.GetMedical()->TakeHit(Hit, bFromBehind);
 		Victim.ClientStruck();
+		Victim.MulticastBlood(At, Direction);
 	}
 }
 
@@ -74,7 +61,7 @@ void Shots::Fire(AActor& Shooter, int32 Weapon, const FVector& Origin, const FVe
 	Shooter.GetWorld()->GetSubsystem<UBullets>()->Add(MoveTemp(Bullet), Direction);
 }
 
-void Shots::Show(AActor& Shooter, int32 Weapon, const FVector& Origin, const FVector& Direction, bool bOwn)
+void Shots::Show(AActor& Shooter, int32 Weapon, const FVector& Origin, const FVector& Direction, const FVector& Muzzle, bool bOwn)
 {
 	if (Shooter.GetNetMode() != NM_DedicatedServer)
 	{
@@ -83,14 +70,18 @@ void Shots::Show(AActor& Shooter, int32 Weapon, const FVector& Origin, const FVe
 		Bullet.Weapon = Weapon;
 		Bullet.Origin = Origin;
 		Bullet.bOwn = bOwn;
+		Bullet.Aside = Muzzle - Origin;
 		Shooter.GetWorld()->GetSubsystem<UBullets>()->Add(MoveTemp(Bullet), Direction);
 	}
 }
 
-void Shots::Hear(UWorld& World, int32 Weapon, const FVector& At)
+void Shots::Hear(UWorld& World, int32 Weapon, const FVector& Origin, const FVector& Direction, const FVector& Muzzle)
 {
-	Sounds::PlayAt(&World, Sounds::ECue::Shot, At, Content::GetMedicalTables()->Weapons[Weapon].Pitch);
-	Sounds::PlayAt(&World, Sounds::ECue::Tail, At);
+	Sounds::PlayShot(&World, Weapon, Origin);
+	if (UFlatlineEffects* Effects = UFlatlineEffects::Get(World))
+	{
+		Effects->Muzzle(Muzzle, Direction, FMath::Clamp(Content::GetMedicalTables()->Weapons[Weapon].Kick, 0.55, 1.3));
+	}
 }
 
 // ---- Flying ----
@@ -102,6 +93,11 @@ void UBullets::Add(FBullet&& Bullet, const FVector& Direction)
 	Bullet.Life = Gun.RangeCm / Gun.SpeedCm;
 	Bullet.Fired = GetWorld()->GetTimeSeconds();
 	Bullet.Id = Bullet.bReal ? ++RealCount : Bullet.bOwn ? ++OwnCount : 0;
+	UFlatlineEffects* Effects = UFlatlineEffects::Get(*GetWorld());
+	if (!Bullet.bReal && Effects && Gun.TracerEvery > 0 && Shown.FindOrAdd(Bullet.Shooter)++ % Gun.TracerEvery == 0)
+	{
+		Bullet.Streak = Effects->TakeStreak();
+	}
 	Bullets.Add(MoveTemp(Bullet));
 }
 
@@ -113,6 +109,10 @@ void UBullets::Tick(float DeltaTime)
 	{
 		if (!Fly(Bullets[i], Now))
 		{
+			if (UStaticMeshComponent* Streak = Bullets[i].Streak.Get())
+			{
+				UFlatlineEffects::Get(*GetWorld())->DropStreak(*Streak);
+			}
 			Bullets.RemoveAtSwap(i, EAllowShrinking::No);
 		}
 	}
@@ -158,6 +158,8 @@ bool UBullets::Fly(FBullet& Bullet, double Now)
 		{
 			Bullet.NearestCm = Gap;
 			Bullet.Nearest = Pose.Feet;
+			Bullet.NearestStride = Pose.Stride;
+			Bullet.NearestSpeed = It->GetVelocity().Y;
 			Bullet.NearestAge = FMath::Lerp(Bullet.Age, Until, Share);
 		}
 		const TOptional<FBodyHit> Hit = TraceBody(Tables.Anatomy, Pose, From, To, It->GetMedical()->GetVisible().Missing);
@@ -178,7 +180,7 @@ bool UBullets::Fly(FBullet& Bullet, double Now)
 		const FImpactProfile& Impact = Tables.Weapons[Bullet.Weapon].Impact;
 		if (Victim)
 		{
-			Hurt(*Victim, BodyHit, Impact, Way);
+			Hurt(*Victim, BodyHit, Impact, End, Way);
 			if (Bullet.OnHit)
 			{
 				Bullet.OnHit();
@@ -190,8 +192,8 @@ bool UBullets::Fly(FBullet& Bullet, double Now)
 		}
 		if (bSpent)
 		{
-			UE_LOG(LogFlatline, Log, TEXT("SHOT shooter=%s victim=%s region=%d organ=%d bone=%d artery=%d rewind_ms=%.0f flight_ms=%.0f id=%d hit=%d body=%.0f,%.0f gap=%.0f at_ms=%.0f"), *GetNameSafe(Bullet.Shooter.Get()), Victim ? *Victim->GetName() : TEXT("none"),
-				Victim ? static_cast<int32>(BodyHit.Region) : -1, Victim && BodyHit.Organ ? static_cast<int32>(*BodyHit.Organ) : -1, BodyHit.bBone, BodyHit.bArtery, Bullet.Rewind * 1000, Flown * 1000, Bullet.Id, Victim != nullptr, Bullet.Nearest.X, Bullet.Nearest.Y, Bullet.NearestCm, Bullet.NearestAge * 1000);
+			UE_LOG(LogFlatline, Log, TEXT("SHOT shooter=%s victim=%s region=%d organ=%d bone=%d artery=%d rewind_ms=%.0f flight_ms=%.0f id=%d hit=%d body=%.0f,%.0f gap=%.0f at_ms=%.0f stride=%.2f vy=%.0f"), *GetNameSafe(Bullet.Shooter.Get()), Victim ? *Victim->GetName() : TEXT("none"),
+				Victim ? static_cast<int32>(BodyHit.Region) : -1, Victim && BodyHit.Organ ? static_cast<int32>(*BodyHit.Organ) : -1, BodyHit.bBone, BodyHit.bArtery, Bullet.Rewind * 1000, Flown * 1000, Bullet.Id, Victim != nullptr, Bullet.Nearest.X, Bullet.Nearest.Y, Bullet.NearestCm, Bullet.NearestAge * 1000, Bullet.NearestStride, Bullet.NearestSpeed);
 		}
 		return !bSpent;
 	}
@@ -206,13 +208,29 @@ bool UBullets::Fly(FBullet& Bullet, double Now)
 			Me->Suppress();
 		}
 	}
-	if (bWall && !Victim)
+	UFlatlineEffects* Effects = UFlatlineEffects::Get(World);
+	if (Effects && bWall && !Victim)
 	{
-		MarkSpot(World, End);
+		Effects->Impact(From, End, FMath::Clamp(Tables.Weapons[Bullet.Weapon].Kick, 0.6, 1.3));
+	}
+	if (UStaticMeshComponent* Streak = Bullet.Streak.Get())
+	{
+		// As long as the bullet travels in about a hundredth of a second, and never reaching back behind the muzzle.
+		const double Covered = Bullet.Velocity.Size() * Flown;
+		const double Length = FMath::Min(Bullet.Velocity.Size() * 0.011, Covered);
+		const FVector Aside = Bullet.Aside * FMath::Max(0.0, 1 - Covered / 4000);
+		const FVector Middle = End + Aside - Way * Length / 2;
+		// Its glow carries: never thinner than a few pixels, however far off.
+		const APlayerController* Viewer = World.GetFirstPlayerController();
+		const double Away = Viewer && Viewer->PlayerCameraManager ? FVector::Dist(Viewer->PlayerCameraManager->GetCameraLocation(), Middle) : 0;
+		const double Thick = FMath::Max(1.7, Away * 0.0035);
+		Streak->SetWorldTransform(FTransform(Way.Rotation(), Middle, FVector(Length / 3.2, Thick, Thick)));
+		Streak->SetVisibility(Length > 50);
+		UE_LOG(LogFlatline, Verbose, TEXT("STREAK at %s length %.0f thick %.1f"), *Middle.ToCompactString(), Length, Thick);
 	}
 	if (bSpent && Bullet.bOwn)
 	{
-		UE_LOG(LogFlatline, Log, TEXT("SEEN id=%d hit=%d body=%.0f,%.0f gap=%.0f at_ms=%.0f"), Bullet.Id, Victim != nullptr, Bullet.Nearest.X, Bullet.Nearest.Y, Bullet.NearestCm, Bullet.NearestAge * 1000);
+		UE_LOG(LogFlatline, Log, TEXT("SEEN id=%d hit=%d body=%.0f,%.0f gap=%.0f at_ms=%.0f region=%d stride=%.2f vy=%.0f"), Bullet.Id, Victim != nullptr, Bullet.Nearest.X, Bullet.Nearest.Y, Bullet.NearestCm, Bullet.NearestAge * 1000, Victim ? static_cast<int32>(BodyHit.Region) : -1, Bullet.NearestStride, Bullet.NearestSpeed);
 	}
 	return !bSpent; // a body stops it here; whether that counted is for the server to say
 }

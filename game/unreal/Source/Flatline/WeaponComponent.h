@@ -9,6 +9,20 @@ class AFlatlineCharacter;
 class UCameraComponent;
 class UStaticMeshComponent;
 
+UENUM()
+enum class EHandling : uint8 { None, Reload, Bolt };
+
+/** What the hands are doing with the gun, for everyone to see. */
+USTRUCT()
+struct FHandling
+{
+	GENERATED_BODY()
+
+	UPROPERTY() EHandling Kind = EHandling::None;
+	UPROPERTY() double StartedAt = 0; // server time
+	UPROPERTY() float Seconds = 0;
+};
+
 /**
  * Using the gun in the weapon slot in hand (UPackComponent holds the guns). The owning client runs its own copy for instant response;
  * the server owns the truth, rewinds targets to what the shooter saw and decides every hit.
@@ -41,7 +55,11 @@ public:
 	bool bShowDetails = false;
 
 	/** Visual shake of the held weapon when struck. */
-	void Jolt() { Kick = 1.6f; }
+	void Jolt();
+	/** A short knock of the view with every shot, in degrees: pitch, yaw, roll. Looks only; the aim does not move. */
+	FVector GetPunch() const { return Punch.At; }
+	/** Where the own gun's muzzle is on screen. */
+	FVector GetMuzzle() const;
 	/** Server only. */
 	void ResetWeapons();
 
@@ -54,6 +72,7 @@ public:
 	const Flatline::Content::FWeaponSpec& GetSpec() const;
 	const struct FPackItem& GetGun() const;
 	bool IsReloading() const;
+	const FHandling& GetHandling() const { return Handling; }
 	/** Not carrying, treating or collapsed; a drag leaves one hand for a pistol. */
 	bool HandsFree() const;
 	/** 1 just after a confirmed hit, fading to 0. */
@@ -88,6 +107,8 @@ private:
 	uint8 Slot = 0;
 	/** For everyone else: the weapon in hand, 255 for none. */
 	UPROPERTY(Replicated) uint8 Shown = 255;
+	UPROPERTY(Replicated) FHandling Handling;
+	void Handle(EHandling Kind, double Seconds);
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ViewParts;
 
 	double ReadyTime = 0;
@@ -96,7 +117,26 @@ private:
 	double KnownUntil = 0;
 	bool bTrigger = false;
 	float Focus = 0;
-	float Kick = 0;
+
+	// How the own gun moves on screen
+	struct FSpring
+	{
+		FVector At = FVector::ZeroVector, Speed = FVector::ZeroVector;
+		void Step(float DeltaTime, float Stiffness, float Damping);
+	};
+	void Recoil(float Strength);
+	void ShowShot();
+	void EjectCase();
+	void ShowView(float DeltaTime);
+	FSpring Push, Twist, Punch;
+	double ReloadBegan = 0;
+	double BoltAt = -10;
+	float LastChange = 1;
+	float Raised = 0;
+	bool bEjected = true;
+	int32 ViewIndex = INDEX_NONE;
+	FVector2D Lag = FVector2D::ZeroVector;
+	FRotator LastView = FRotator::ZeroRotator;
 	float Confirm = 0;
 	float Stride = 0;
 };

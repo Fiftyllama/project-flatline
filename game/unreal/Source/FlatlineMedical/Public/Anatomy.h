@@ -30,6 +30,14 @@ namespace Flatline::Medical
 		double Stature = 0;  // cm; lower when crouched
 		double Lie = 0;      // 0 upright, +1 lying on the front, -1 on the back
 		double Lean = 0;     // -1 left, +1 right
+		double Bow = 0;      // degrees the upper body bends forward at the hips, over a patient or a load
+
+		/** Where the limbs really are, once worked out: [left, right][shoulder, elbow, fist] and [hip, knee, sole]. */
+		bool bJointed = false;
+		double Stride = 0; // radians, where in a step
+		FVector Hips = FVector::ZeroVector;
+		FVector Arms[2][3] = {};
+		FVector Legs[2][3] = {};
 	};
 
 	struct FBodyHit
@@ -48,6 +56,9 @@ namespace Flatline::Medical
 
 	/** Rotation and position of a volume in the world. OutSize is its size in that pose. */
 	FLATLINEMEDICAL_API FTransform PlaceVolume(const FAnatomy& Anatomy, const FBodyVolume& Volume, const FBodyPose& Pose, FVector& OutSize);
+
+	/** The same for arms and legs of a jointed pose: up to two boxes, along the upper and lower part. Returns how many; 0 for anything else. */
+	FLATLINEMEDICAL_API int32 PlaceLimb(const FAnatomy& Anatomy, const FBodyVolume& Volume, const FBodyPose& Pose, FTransform (&Out)[2], FVector (&OutSize)[2]);
 
 	/** First region the segment enters and the first organ it passes through, if any. Missing: one bit per lost region. */
 	FLATLINEMEDICAL_API TOptional<FBodyHit> TraceBody(const FAnatomy& Anatomy, const FBodyPose& Pose, const FVector& Start, const FVector& End, uint32 Missing = 0);

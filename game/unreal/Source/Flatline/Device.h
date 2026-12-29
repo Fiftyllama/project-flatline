@@ -44,6 +44,8 @@ public:
 	bool Fire(const FVector& Direction, double SeenTime, TFunction<void()> OnHit);
 
 	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(FVector_NetQuantizeNormal Direction);
+	/** Flash, sound and flying bullet on this machine. bOwn: this player operates it. */
+	void ShowShot(const FVector& Direction, bool bOwn);
 
 	UPROPERTY(Replicated) FName Item;
 	UPROPERTY(Replicated) uint8 Side = 0;
