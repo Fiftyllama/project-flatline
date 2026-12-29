@@ -6,7 +6,9 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `Flatline` — game module: soldier, predicted movement, weapon, medical bridge, HUD, range game mode.
   - The server owns physiology and every hit. Clients get what they could see on a body, plus their own vitals.
   - Shots are traced against the boxes in `tools/medsim/data/anatomy.json`, posed for stance, lean and lying. The greybox body is drawn from the same boxes.
-  - Lag compensation rewinds each target to the server time the shooter was seeing (up to 350 ms).
+  - Bullets fly and fall (ruling 2026-12-28): pistol 350 m/s, SMG 400, rifle and MG 800 (playtest values, `speed_ms` in `weapons.json`). No drag and no sight zeroing: aim over distant targets.
+  - A shot is sent once. The server and every screen fly it along the same path (`Ballistics.h`, `Shots.cpp`); only the server's bullet hurts. The shooter's own leaves at once.
+  - Lag compensation keeps everyone rewound to what the shooter saw (up to 350 ms) for the bullet's whole flight.
 - `FlatlineMedical` — engine-agnostic medical core: plain C++, depends on `Core` only, no UObjects, no file access. `FPatient` is the server-side physiology of one body: wounds, blood, OXY, toxin, organs, tourniquets, arrest, revival.
 - `FlatlineContent` — reads the canonical tables in `tools/medsim/data` into the core's config. A missing or invalid value fails the load. Physiology tests live in its `Private/Tests/`. The build copies the tables to `Content/MedicalData/` (git-ignored) for packaged builds; edit the originals.
 
@@ -31,6 +33,7 @@ See [ADR-004](../../docs/project/adr/ADR-004-engine-ruling-unreal.md) for the ar
 - `python Tools/net_test.py --transplant` — the body machine grows a body, a limbless player's brain goes into it, and it must then get up and walk (10 checks, about 5 minutes).
 - `python Tools/load_test.py` — fills the server to 120 players, each with their own ping, jitter and loss (about 5 minutes; results in `docs/tech/LOAD_TEST.md`).
 - `python Tools/net_test.py --items` — guns, magazines and rounds as items, weapon slots, searching a body (19 checks, about 1 minute; `--shots` saves pictures).
+- `python Tools/net_test.py --far 90 --seconds 120` — shooting a runner at 90 m on a 200 ms line, comparing every shot on the shooter's screen with the server's verdict (at least 95 % must agree).
 - `python Tools/net_test.py --devices` — turrets and cameras: set up, load, fire awake, unconscious and as a stored brain, destroy, pack away (21 checks, about 90 seconds; `--shots` saves pictures).
 - `python Tools/net_test.py --rejoin` — squad map, disconnecting, coming back to a body or brain, joining late (17 checks, four games, about 5 minutes; `--shots` saves pictures). Two games on one PC need different `-FlatlineToken=` values to be told apart when they return; otherwise the second is a player of its own.
 - `python Tools/net_test.py --slots` — three players: role slots, squads and the interim quartermaster (16 checks, about 4 minutes).

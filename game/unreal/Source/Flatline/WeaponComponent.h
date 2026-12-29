@@ -73,7 +73,6 @@ private:
 	bool CanUse() const;
 	/** Server time of what this client is aiming at. */
 	double GetSeenTime(const FVector& Origin, const FVector& Direction) const;
-	void Resolve(const FVector& Origin, const FVector& Direction, double SeenTime);
 	/** The client guessed wrong: sends it the truth and clears its timers. */
 	void Sync();
 	struct FPackItem& EditGun();
@@ -88,7 +87,7 @@ private:
 	UFUNCTION(Server, Reliable) void ServerSelect(uint8 NewSlot);
 	UFUNCTION(Client, Reliable) void ClientSync(uint8 NewSlot);
 	UFUNCTION(Client, Reliable) void ClientConfirmHit();
-	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(uint8 Weapon, FVector_NetQuantize Start, FVector_NetQuantize End, bool bSurface, AFlatlineCharacter* Victim);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(uint8 Weapon, FVector_NetQuantize100 Origin, FVector_NetQuantizeNormal Direction);
 
 	uint8 Slot = 0;
 	/** For everyone else: the weapon in hand, 255 for none. */

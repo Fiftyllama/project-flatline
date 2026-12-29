@@ -14,6 +14,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Flatline.h"
+#include "Effects.h"
 #include "FlatlineAudio.h"
 #include "FlatlineHUD.h"
 #include "FlatlineSettings.h"
@@ -402,6 +403,14 @@ void AFlatlineCharacter::Suppress()
 	Sounds::Play(GetWorld(), Sounds::ECue::Pass, FMath::FRandRange(0.9f, 1.1f));
 }
 
+void AFlatlineCharacter::MulticastBlood_Implementation(FVector_NetQuantize At, FVector_NetQuantizeNormal Way)
+{
+	if (UFlatlineEffects* Effects = IsLocallyControlled() ? nullptr : UFlatlineEffects::Get(*GetWorld()))
+	{
+		Effects->Blood(At, Way);
+	}
+}
+
 void AFlatlineCharacter::ClientStruck_Implementation()
 {
 	Sounds::Play(GetWorld(), Sounds::ECue::Struck);
@@ -464,7 +473,7 @@ void AFlatlineCharacter::ResetSoldier()
 void AFlatlineCharacter::ServerResetRange_Implementation()
 {
 #if !UE_BUILD_SHIPPING
-	if (IsInRound())
+	if (IsInRound() && !FParse::Param(FCommandLine::Get(), TEXT("FlatlineResets"))) // a server started for the long-range shooting test
 	{
 		return;
 	}

@@ -197,6 +197,7 @@ void UWeaponComponent::Fire()
 	Sounds::Play(GetWorld(), Sounds::ShotOf(GetIndex()), FMath::FRandRange(0.97f, 1.03f));
 	ShowShot();
 
+	Shots::Show(*Character, GetIndex(), Origin, Direction, GetMuzzle(), true); // leaves at once, without waiting for the server
 	ServerFire(GetIndex(), Origin, Direction, GetSeenTime(Origin, Direction));
 
 	if (Spec.bTwoHanded && Character->GetMedical()->GetVitals().Arms < 2)
@@ -272,18 +273,14 @@ void UWeaponComponent::ServerFire_Implementation(uint8 Weapon, FVector_NetQuanti
 		Sync();
 		return;
 	}
-	Resolve(Origin, Direction, SeenTime);
-}
-
-void UWeaponComponent::Resolve(const FVector& Origin, const FVector& Direction, double SeenTime)
-{
-	AFlatlineCharacter* Shooter = GetCharacter();
-	const Shots::FShot Shot = Shots::Resolve(*Shooter, GetSpec(), Origin, Direction, SeenTime);
-	if (Shot.Victim)
+	Shots::Fire(*GetCharacter(), Weapon, Origin, Direction, SeenTime, [Mine = TWeakObjectPtr<UWeaponComponent>(this)]
 	{
-		ClientConfirmHit();
-	}
-	MulticastShot(GetIndex(), Origin, Shot.End, Shot.bSurface, Shot.Victim);
+		if (Mine.IsValid())
+		{
+			Mine->ClientConfirmHit();
+		}
+	});
+	MulticastShot(Weapon, Origin, Direction);
 }
 
 void UWeaponComponent::ServerReload_Implementation()
@@ -333,9 +330,14 @@ void UWeaponComponent::ClientConfirmHit_Implementation()
 	Sounds::Play(GetWorld(), Sounds::ECue::Confirm);
 }
 
-void UWeaponComponent::MulticastShot_Implementation(uint8 Weapon, FVector_NetQuantize Start, FVector_NetQuantize End, bool bSurface, AFlatlineCharacter* Victim)
+void UWeaponComponent::MulticastShot_Implementation(uint8 Weapon, FVector_NetQuantize100 Origin, FVector_NetQuantizeNormal Direction)
 {
-	Shots::Show(*GetWorld(), Weapon, Start, End, bSurface, Victim, GetCharacter()->IsLocallyControlled(), GetCharacter()->GetShownMuzzle());
+	if (!GetCharacter()->IsLocallyControlled())
+	{
+		const FVector Muzzle = GetCharacter()->GetShownMuzzle();
+		Shots::Hear(*GetWorld(), Weapon, Origin, Direction, Muzzle);
+		Shots::Show(*GetCharacter(), Weapon, Origin, Direction, Muzzle, false);
+	}
 }
 
 // ---- View model ----
@@ -401,15 +403,7 @@ void UWeaponComponent::ShowShot()
 		return;
 	}
 	const AFlatlineCharacter* Character = GetCharacter();
-	const FVector Eye = Character->GetEyeLocation(), Way = Character->GetAimDirection();
-	Effects->Muzzle(GetMuzzle(), Way, FMath::Clamp(GetSpec().Kick, 0.55f, 1.3f), true);
-	FHitResult Hit;
-	FCollisionQueryParams Params(SCENE_QUERY_STAT(FlatlineTracer), false, Character);
-	const FVector Far = Eye + Way * GetSpec().RangeCm;
-	if (FMath::FRand() < 0.4f)
-	{
-		Effects->Tracer(GetMuzzle(), GetWorld()->LineTraceSingleByChannel(Hit, Eye, Far, ECC_Visibility, Params) ? Hit.ImpactPoint : Far);
-	}
+	Effects->Muzzle(GetMuzzle(), Character->GetAimDirection(), FMath::Clamp(GetSpec().Kick, 0.55f, 1.3f), true);
 	if (!GetSpec().bManualAction)
 	{
 		BoltAt = Now();

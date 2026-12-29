@@ -77,6 +77,8 @@ public:
 	float GetSuppression() const { return Suppression; }
 
 	UFUNCTION(Client, Reliable) void ClientStruck();
+	/** Blood is only ever shown on the server's word, so it never promises a hit that did not count. */
+	UFUNCTION(NetMulticast, Unreliable) void MulticastBlood(FVector_NetQuantize At, FVector_NetQuantizeNormal Way);
 	UFUNCTION(Server, Reliable) void ServerSetLean(int8 NewLean);
 	/** While unconscious: watch the next conscious soldier, or go back to your own dark. */
 	UFUNCTION(Server, Reliable) void ServerWatchNext();

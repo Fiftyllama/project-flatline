@@ -158,7 +158,7 @@ g.out(sky, P.MP_EMISSIVE_COLOR)
 g.done()
 
 # Flames, tracers and sparks.
-g = Graph("M_Glow", shading_model=unreal.MaterialShadingModel.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_ADDITIVE, two_sided=True)
+g = Graph("M_Glow", shading_model=unreal.MaterialShadingModel.MSM_UNLIT, blend_mode=unreal.BlendMode.BLEND_ADDITIVE, two_sided=True, enable_responsive_aa=True)  # or smoothing over time erases a flying tracer
 color, power = g.color("Color", 1, .6, .25, 1), g.scalar("Power", 3.2)
 g.out(g.code("return C.rgb * S;", F3, C=color, S=power), P.MP_EMISSIVE_COLOR)
 g.done()

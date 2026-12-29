@@ -30,7 +30,7 @@ bool UFlatlineEffects::ShouldCreateSubsystem(UObject* Outer) const
 	return World && World->IsGameWorld() && !IsRunningDedicatedServer();
 }
 
-UFlatlineEffects::FBit& UFlatlineEffects::Throw(const TCHAR* Model, ELook Look, const FLinearColor& Color, const FVector& At, const FRotator& Turn, const FVector& Speed, float Life, const FVector& From, const FVector& To)
+void UFlatlineEffects::MakeHolder()
 {
 	if (!Holder)
 	{
@@ -39,6 +39,11 @@ UFlatlineEffects::FBit& UFlatlineEffects::Throw(const TCHAR* Model, ELook Look, 
 		Holder->SetRootComponent(Root);
 		Root->RegisterComponent();
 	}
+}
+
+UFlatlineEffects::FBit& UFlatlineEffects::Throw(const TCHAR* Model, ELook Look, const FLinearColor& Color, const FVector& At, const FRotator& Turn, const FVector& Speed, float Life, const FVector& From, const FVector& To)
+{
+	MakeHolder();
 	if (Bits.Num() < PoolSize)
 	{
 		Bits.AddDefaulted();
@@ -185,18 +190,30 @@ void UFlatlineEffects::Muzzle(const FVector& At, const FVector& Way, float Size,
 	}
 }
 
-void UFlatlineEffects::Tracer(const FVector& From, const FVector& To)
+UStaticMeshComponent* UFlatlineEffects::TakeStreak()
 {
-	const FVector Way = (To - From).GetSafeNormal();
-	const double Far = FVector::Dist(From, To);
-	if (Far < 600)
+	if (FreeStreaks.Num())
 	{
-		return;
+		return FreeStreaks.Pop(EAllowShrinking::No);
 	}
-	// A streak that crosses the distance, gone when it arrives.
-	constexpr double Speed = 42000;
-	const float Life = FMath::Clamp((Far - 300) / Speed, 0.02, 1.2);
-	Throw(TEXT("shell"), ELook::Glow, FLinearColor(1, 0.7f, 0.35f), From + Way * 200, Way.Rotation(), Way * (Far - 300) / Life, Life, FVector(130, 1.7, 1.7), FVector(160, 1.7, 1.7));
+	MakeHolder();
+	UStaticMeshComponent* Streak = Art::Add(*Holder, Holder->GetRootComponent(), TEXT("shell"));
+	Streak->SetUsingAbsoluteLocation(true);
+	Streak->SetUsingAbsoluteRotation(true);
+	Streak->SetUsingAbsoluteScale(true);
+	Streak->SetCastShadow(false);
+	Streak->SetVisibility(false);
+	UMaterialInstanceDynamic* Paint = UMaterialInstanceDynamic::Create(LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Art/M_Glow.M_Glow")), Holder);
+	Paint->SetVectorParameterValue(TEXT("Color"), FLinearColor(1, 0.7f, 0.35f));
+	Streak->SetMaterial(0, Paint);
+	Streaks.Add(Streak);
+	return Streak;
+}
+
+void UFlatlineEffects::DropStreak(UStaticMeshComponent& Streak)
+{
+	Streak.SetVisibility(false);
+	FreeStreaks.Add(&Streak);
 }
 
 void UFlatlineEffects::Impact(const FVector& From, const FVector& At, float Size)

@@ -19,10 +19,11 @@ public:
 	virtual void Tick(float DeltaTime) override;
 	virtual TStatId GetStatId() const override { RETURN_QUICK_DECLARE_CYCLE_STAT(UFlatlineEffects, STATGROUP_Tickables); }
 
-	/** Size 1 is a rifle. */
-	/** bOwn: seen from right behind the gun, where a full flash would hide everything. */
+	/** Size 1 is a rifle. bOwn: seen from right behind the gun, where a full flash would hide everything. */
 	void Muzzle(const FVector& At, const FVector& Way, float Size, bool bOwn = false);
-	void Tracer(const FVector& From, const FVector& To);
+	/** A glowing streak for a bullet to carry along; give it back when the bullet is spent. */
+	UStaticMeshComponent* TakeStreak();
+	void DropStreak(UStaticMeshComponent& Streak);
 	/** Looks up what was hit there and throws up dust, chips or sparks. */
 	void Impact(const FVector& From, const FVector& At, float Size);
 	void Blood(const FVector& At, const FVector& Way);
@@ -42,6 +43,10 @@ private:
 
 	FBit& Throw(const TCHAR* Model, ELook Look, const FLinearColor& Color, const FVector& At, const FRotator& Turn, const FVector& Speed, float Life, const FVector& From, const FVector& To);
 	void Light(const FVector& At, float Strength);
+	void MakeHolder();
+
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Streaks; // every one made
+	TArray<UStaticMeshComponent*> FreeStreaks;
 
 	TArray<FBit> Bits;
 	int32 Next = 0;

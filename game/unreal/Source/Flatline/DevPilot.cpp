@@ -3,6 +3,7 @@
 #include "Brain.h"
 #include "Device.h"
 #include "CareComponent.h"
+#include "Ballistics.h"
 #include "Camera/CameraActor.h"
 #include "Camera/CameraComponent.h"
 #include "EngineUtils.h"
@@ -55,6 +56,46 @@ void UDevPilot::Gallery(AFlatlineCharacter& Me, APlayerController& Player)
 	static const TCHAR* Guns[] = { TEXT("pistol"), TEXT("rifle"), TEXT("smg"), TEXT("mg") };
 	const int32 Step = TourStep++;
 	NextShot = Now + 0.5;
+	if (bFront && Step < 10)
+	{
+		// A burst down the road, to see the tracers fly.
+		if (Step == 0)
+		{
+			Me.ServerPlace(&Me, FVector(-30000, 0, 1));
+			FPackItem Item = FPackItem::Make(TEXT("mg"));
+			Item.bMag = Item.bChambered = true;
+			Item.Rounds = 30;
+			Me.GetPack()->EditGun(0) = Item;
+			Gun.Hold(0);
+			Player.SetControlRotation(FRotator(1.2, 0, 0));
+			NextShot = Now + 1.5;
+			return;
+		}
+		Gun.SetTrigger(Step < 9);
+		Shot(FString::Printf(TEXT("tracer_%d"), Step));
+		NextShot = Now + 0.03;
+		return;
+	}
+	static int32 Side = 0;
+	if (bFront && Step == 10 && Side < 34)
+	{
+		// The same from beside the road, 40 m ahead: here a tracer must cross the picture.
+		--TourStep;
+		if (Side++ == 0)
+		{
+			ACameraActor* Beside = GetWorld()->SpawnActor<ACameraActor>(FVector(-26000, -2200, 260), FRotator(0, 90, 0));
+			Beside->GetCameraComponent()->SetFieldOfView(80);
+			Beside->GetCameraComponent()->bConstrainAspectRatio = false;
+			Player.bAutoManageActiveCameraTarget = false;
+			Player.SetViewTarget(Beside);
+			NextShot = Now + 2;
+			return;
+		}
+		Gun.SetTrigger(Side < 32);
+		Shot(FString::Printf(TEXT("side_%02d"), Side));
+		NextShot = 0;
+		return;
+	}
 	if (!bFront && Step < 4 * 9)
 	{
 		// Each gun: carried, over the sights, fired (three moments), worked or reloaded (three moments).
@@ -95,14 +136,14 @@ void UDevPilot::Gallery(AFlatlineCharacter& Me, APlayerController& Player)
 		{ TEXT("base"), FVector(-52800, -2300, 520), FVector(-49300, 300, 60) }, { TEXT("gate"), FVector(-49900, 250, 165), FVector(-46000, 0, 150) }, { TEXT("road"), FVector(-30000, 120, 165), FVector(-20000, -300, 150) },
 		{ TEXT("point"), FVector(-1500, -900, 240), FVector(0, 0, 100) }, { TEXT("field"), FVector(-22000, 5200, 165), FVector(-12000, 7000, 150) }, { TEXT("field2"), FVector(9000, -9000, 165), FVector(16000, -12500, 150) }, { TEXT("above"), FVector(-14000, -9000, 2600), FVector(0, 0, 0) } };
 	const TConstArrayView<FView> Views = bFront ? TConstArrayView<FView>(FrontViews) : TConstArrayView<FView>(RangeViews);
-	const int32 View = (Step - (bFront ? 0 : 36)) / 2;
+	const int32 View = (Step - (bFront ? 10 : 36)) / 2;
 	if (View >= Views.Num())
 	{
 		UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=0 frame_ms=%.1f"), 1000 * FApp::GetDeltaTime());
 		NextShot = Now + 1000;
 		return;
 	}
-	if ((Step - (bFront ? 0 : 36)) % 2 == 0)
+	if ((Step - (bFront ? 10 : 36)) % 2 == 0)
 	{
 		static TWeakObjectPtr<ACameraActor> Eye;
 		if (!Eye.IsValid())
@@ -199,6 +240,14 @@ void UDevPilot::Menu(AFlatlineController& Player)
 	case 39: UE_LOG(LogFlatline, Log, TEXT("MEDIC done failures=%d"), Bad); ++At; break;
 	default: break;
 	}
+}
+
+/** -FlatlineFar=90: the shooting test at that many metres, on the Front map. */
+static double FarCm()
+{
+	double Metres = 0;
+	FParse::Value(FCommandLine::Get(), TEXT("FlatlineFar="), Metres);
+	return Metres * 100;
 }
 
 void UDevPilot::Tick(float DeltaTime)
@@ -397,7 +446,7 @@ void UDevPilot::Tick(float DeltaTime)
 	if (Mode == TEXT("strafe"))
 	{
 		const bool bRight = FMath::Fmod(Now, 3.0) < 1.5;
-		Me->AddMovementInput(FVector(1, 0, 0), bRight ? 1 : -1); // across the line between the player starts
+		Me->AddMovementInput(FarCm() > 0 ? FVector(0, 1, 0) : FVector(1, 0, 0), bRight ? 1 : -1); // across the line of fire
 		if ((!Me->GetMedical()->IsConscious() || Me->GetMedical()->GetVitals().Pain >= 40) && Now > NextShot) // pain would slow the target
 		{
 			NextShot = Now + 1;
@@ -407,7 +456,15 @@ void UDevPilot::Tick(float DeltaTime)
 	else if (Mode == TEXT("shoot") && Other)
 	{
 		const FVector Chest = Other->GetPose().Feet + FVector(0, 0, Other->GetPose().Stature * 0.72);
-		Player->SetControlRotation((Chest - Me->GetEyeLocation()).Rotation());
+		if (const double Far = FarCm(); Far > 0 && FMath::Abs(FVector::Dist2D(Me->GetActorLocation(), Other->GetActorLocation()) - Far) > 1500 && Now > NextShot)
+		{
+			NextShot = Now + 3;
+			Me->ServerPlace(Me, FVector(-Far / 2, 0, 1));
+			Me->ServerPlace(Other, FVector(Far / 2, -350, 1));
+			Me->GetPack()->ServerGive(TEXT("pistol"));
+		}
+		// Ahead of the runner and over them, as far as the bullet takes to get there.
+		Player->SetControlRotation((Flatline::Ballistics::Lead(Me->GetEyeLocation(), Chest, Other->GetVelocity(), Me->GetWeapon()->GetSpec().SpeedCm) - Me->GetEyeLocation()).Rotation());
 		if (Now > NextShot && Other->GetMedical()->IsConscious() && Other->GetVelocity().Size2D() > 400)
 		{
 			NextShot = Now + 0.4;
@@ -417,6 +474,10 @@ void UDevPilot::Tick(float DeltaTime)
 			}
 			else if (Me->GetWeapon()->GetGun().Rounds == 0)
 			{
+				if (FarCm() > 0)
+				{
+					Me->GetPack()->ServerGive(TEXT("mag_pistol"));
+				}
 				Me->GetWeapon()->Reload();
 				NextShot = Now + 2;
 			}
@@ -882,7 +943,7 @@ void UDevPilot::Attack(AFlatlineCharacter& Me)
 		{ 3, nullptr, nullptr, [&] { Check(TEXT("new round, back at the own base"), !State->Winner && State->Held[Theirs] == 0 && FVector::Dist2D(Home->GetActorLocation(), Me.GetActorLocation()) < 2500 && Me.GetMedical()->IsConscious());
 			Check(TEXT("points, pool and roles start again"), Me.CanChooseRole() && Pack.GetRole() == 0 && Near->Side == 0 && Mine->Pool < Tables.StartPoints + 5); } },
 		{ 2.5, [&] { Me.ServerPlace(&Me, FVector(-25000 * Ahead, 0, 1)); if (Partner.IsValid()) Me.ServerPlace(Partner.Get(), FVector(25000 * Ahead, 0, 1)); Pack.ServerGive(TEXT("rifle")); }, nullptr, nullptr },
-		{ 2, [&] { if (Partner.IsValid()) { Me.GetController()->SetControlRotation((Partner->GetPose().Feet + FVector(0, 0, 130) - Me.GetEyeLocation()).Rotation()); Me.GetWeapon()->SetTrigger(true); Me.GetWeapon()->SetTrigger(false); } }, nullptr, [&] { Check(TEXT("a rifle hits at 500 m"), Partner.IsValid() && Partner->GetMedical()->GetVisible().Bleeding != 0); } },
+		{ 2, [&] { if (Partner.IsValid()) { Me.GetController()->SetControlRotation((Flatline::Ballistics::Lead(Me.GetEyeLocation(), Partner->GetPose().Feet + FVector(0, 0, 130), FVector::ZeroVector, Me.GetWeapon()->GetSpec().SpeedCm) - Me.GetEyeLocation()).Rotation()); Me.GetWeapon()->SetTrigger(true); Me.GetWeapon()->SetTrigger(false); } }, nullptr, [&] { Check(TEXT("a rifle hits at 500 m"), Partner.IsValid() && Partner->GetMedical()->GetVisible().Bleeding != 0); } },
 		{ 2, [&] { if (Partner.IsValid()) Me.ServerHurt(Partner.Get(), 1, 0, EHurt::Arrest); }, nullptr, [&] { Check(TEXT("nobody left conscious loses"), State->Winner == Side && State->Why == ERoundEnd::Collapse); } },
 	};
 	if (!bSecondRound)

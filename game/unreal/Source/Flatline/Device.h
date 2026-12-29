@@ -40,9 +40,12 @@ public:
 
 	/** Server only. */
 	void TakeShot(double Damage);
-	bool Fire(const FVector& Direction, double SeenTime, bool& bOutHit);
+	/** OnHit: called if and when the bullet strikes someone. */
+	bool Fire(const FVector& Direction, double SeenTime, TFunction<void()> OnHit);
 
-	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(FVector_NetQuantize Start, FVector_NetQuantize End, bool bSurface, class AFlatlineCharacter* Victim);
+	UFUNCTION(NetMulticast, Unreliable) void MulticastShot(FVector_NetQuantizeNormal Direction);
+	/** Flash, sound and flying bullet on this machine. bOwn: this player operates it. */
+	void ShowShot(const FVector& Direction, bool bOwn);
 
 	UPROPERTY(Replicated) FName Item;
 	UPROPERTY(Replicated) uint8 Side = 0;
