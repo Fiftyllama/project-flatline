@@ -171,55 +171,102 @@ def model(f):
     return f
 
 
-# ---- Soldiers: pieces that fit the hit boxes in anatomy.json, each around its own middle or joint ----
+# ---- Soldiers: pieces hung on the frame of the hit boxes in anatomy.json, each around its own middle or joint ----
+# No part is a plain tube: limbs swell and narrow like real ones, joints overlap, and the outside (+y) differs from the inside.
 
 def ring(z, x, y, cut=0.35, shift=0.0):
     """An eight-sided cross-section."""
     return [(shift + a * x, b * y, z) for a, b in ((1, cut), (cut, 1), (-cut, 1), (-1, cut), (-1, -cut), (-cut, -1), (cut, -1), (1, -cut))]
 
 
-def head(helmet):
+def eight(z, x0, x1, y0, y1, cut=0.5):
+    """The same between limits, so front and back or in and out can differ."""
+    cx, cy, hx, hy = (x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2
+    return [(cx + a * hx, cy + b * hy, z) for a, b in ((1, cut), (cut, 1), (-cut, 1), (-1, cut), (-1, -cut), (-cut, -1), (cut, -1), (1, -cut))]
+
+
+def six(z, x0, x1, y0, y1, cut=0.5):
+    """Six-sided, with a flat front and back and an edge down each side."""
+    cx, cy, hy = (x0 + x1) / 2, (y0 + y1) / 2, (y1 - y0) / 2
+    return [(x1, cy + cut * hy, z), (cx, y1, z), (x0, cy + cut * hy, z), (x0, cy - cut * hy, z), (cx, y0, z), (x1, cy - cut * hy, z)]
+
+
+def bands(mesh, *stops):
+    """Painted light: shade by height, from (z, shade) pairs in falling z."""
+    def at(z):
+        if z >= stops[0][0]:
+            return stops[0][1]
+        for (a, s), (b, t) in zip(stops, stops[1:]):
+            if z >= b:
+                return t + (s - t) * (z - b) / (a - b)
+        return stops[-1][1]
+    mesh.tris = [(p, uv, layer, [s * at(q[2]) for s, q in zip(shades, p)], mask) for p, uv, layer, shades, mask in mesh.tris]
+    return mesh
+
+
+def head(kind):
     m = Mesh(3)
-    m.box((-7, -8, -16), (7, 8, -7), "cloth", mask=1, shade=0.6)                                                   # neck and collar
-    # The skull, with the face on the front.
-    a, b = [(8, -8), (9.5, -6), (9.5, 6), (8, 8)], [(-9, 7.5), (-9, -7.5)]
-    low, high = [(x, y, -10) for x, y in a + b], [(x, y, 9) for x, y in a + b]
-    for i in range(6):
-        j = (i + 1) % 6
-        if i in (0, 1, 2):
-            continue
-        m.face([low[i], low[j], high[j], high[i]], "skin", (low[i][0] + low[j][0], low[i][1] + low[j][1], 0), shade=0.8)
-    m.face([(9.6, -8, -10), (9.6, 8, -10), (9.6, 8, 9), (9.6, -8, 9)], "face", (1, 0, 0), fit=True)
-    m.face([(9.6, 8, -10), (8, 8.2, -10), (8, 8.2, 9), (9.6, 8, 9)], "skin", (0, 1, 0), shade=0.7)
-    m.face([(9.6, -8, -10), (8, -8.2, -10), (8, -8.2, 9), (9.6, -8, 9)], "skin", (0, -1, 0), shade=0.7)
-    m.solid([[(9.6, -1.6, 2), (9.6, 1.6, 2), (12, 0, -2.5)], [(9.6, 1.6, 2), (9.6, 1.8, -3), (12, 0, -2.5)], [(9.6, -1.6, 2), (9.6, -1.8, -3), (12, 0, -2.5)], [(9.6, -1.8, -3), (9.6, 1.8, -3), (12, 0, -2.5)]], "skin", shade=0.85)
-    m.loft([ring(-13, 10.5, 11, 0.5), ring(-3.5, 11.6, 9.8, 0.5, 0.6)], "cloth", caps=(True, True), shade=0.5)      # scarf over mouth and chin
-    if helmet == "tide":   # deep, with a skirt over ears and neck
-        m.loft([ring(2, 15.5, 13.8, 0.45, -1.5), ring(5, 13.2, 12.2, 0.45), ring(11, 11.5, 10.8, 0.45), ring(15, 6.5, 6, 0.45)], "gunmetal", shade=1.05, mask=0.55, caps=(True, True))
-        m.box((-14.5, -11, -3), (-4, -10.2, 4), "gunmetal", mask=0.55).box((-14.5, 10.2, -3), (-4, 11, 4), "gunmetal", mask=0.55).box((-14.8, -11, -3), (-13.8, 11, 4), "gunmetal", mask=0.55)
-    else:                  # a wide flat brim, with goggles pushed up
-        m.loft([ring(5, 17, 16, 0.5), ring(6.5, 16.6, 15.6, 0.5), ring(7.5, 11.6, 11, 0.5), ring(12.5, 10, 9.6, 0.5), ring(15.2, 5.5, 5.2, 0.5)], "steel_worn", shade=0.8, mask=0.55)
-        m.box((10, -8.5, 7.6), (12.4, -1, 11.6), "glass", shade=0.9).box((10, 1, 7.6), (12.4, 8.5, 11.6), "glass", shade=0.9).box((9.8, -1, 8.8), (11.4, 1, 10.4), "leather")
+    m.loft([eight(-17, -8.5, 7, -9, 9), eight(-7, -7.5, 5.4, -7, 7)], "skin", caps=(False, False), shade=0.62)             # neck
+    m.loft([eight(-18, -11, 10, -13.5, 13.5), eight(-10.5, -9.6, 9, -10, 10)], "fatigues", mask=1, shade=0.7)        # collar
+    # The skull narrows to the jaw; the face is one painted plane on its front.
+    outline = [(4.2, -11.5), (7.4, -6), (8, 1), (7.6, 9), (-7.6, 9), (-8, 1), (-7.4, -6), (-4.2, -11.5)]
+    front = [(10.2 if z > -8 else 9.4, y, z) for y, z in outline]
+    m.face(front, "face", (1, 0, 0), fit=True, shade=1.1)
+    back = [(2.5, y * 1.12, z + (3 if z < -8 else 0)) for y, z in outline]
+    for i in range(8):
+        j = (i + 1) % 8
+        c = middle([front[i], front[j]])
+        m.face([front[i], front[j], back[j], back[i]], "skin", (0, c[1], c[2] + 1), shade=0.78)
+    m.loft([eight(-8, -8, 3, -7.5, 7.5), eight(0, -10.5, 3, -9, 9), eight(9, -10, 3, -8.5, 8.5)], "skin", shade=0.6)
+    m.solid([[(10, -1.2, 2.6), (10, 1.2, 2.6), (12.4, 0, -2.2)], [(10, 1.2, 2.6), (10, 1.9, -3), (12.4, 0, -2.2)], [(10, -1.2, 2.6), (10, -1.9, -3), (12.4, 0, -2.2)], [(10, -1.9, -3), (10, 1.9, -3), (12.4, 0, -2.2)]], "skin", shade=1.0)
+    for s in (-1, 1):                                                                                                # chin strap
+        m.face([(5, s * 9.2, 5), (2.6, s * 9.2, 5), (6.6, s * 6.4, -11), (8.8, s * 6, -11)], "leather", (0, s, 0), shade=0.7)
+    if kind == "tide":     # a deep modern shell, cut high over the ears, with a cloth cover and a mount on the brow
+        m.loft([eight(1.5, -14, 9.5, -12, 12), eight(5.5, -14, 12.6, -12.6, 12.6), eight(11, -12.4, 10.6, -11, 11), eight(15.4, -7.5, 5.6, -6.4, 6.4)], "fatigues", mask=1, shade=0.95)
+        m.loft([eight(-3.5, -13.4, -4, -11.6, 11.6), eight(2.5, -14, -2, -12.1, 12.1)], "fatigues", mask=1, shade=0.72)
+        m.box((10.4, -2.4, 6.4), (13.8, 2.4, 10.4), "gunmetal", taper=(0.7, 0.9))
+        for s in (-1, 1):                                                                                            # ear cups
+            m.loft([[(x, s * y, z) for x, z in ((-3.6, -5), (2.6, -5), (3.6, -1), (2.6, 3), (-3.6, 3), (-4.4, -1))] for y in (8.6, 12.4)], "rubber", shade=1.6)
+    else:                  # an older wide-brimmed steel helmet, goggles pushed up, scarf over mouth and chin
+        m.loft([eight(3.2, -16.5, 15.5, -15, 15), eight(5.6, -14, 12.8, -12.8, 12.8), eight(11, -12, 10.6, -10.6, 10.6), eight(15.4, -6.6, 5.4, -5.8, 5.8)], "steel_worn", shade=0.72, mask=0.6)
+        for s in (-1, 1):
+            m.box((11.2, min(s * 1, s * 7.6), 6.6), (14, max(s * 1, s * 7.6), 11), "glass", taper=(0.7, 0.9))
+        m.box((10.8, -1.2, 7.8), (13, 1.2, 9.6), "leather")
+        m.loft([eight(-14.5, -10, 10, -9.5, 9.5), eight(-9, -10.5, 12, -9.4, 9.4), eight(-3.2, -10, 11.6, -9.2, 9.2)], "fatigues", mask=0.5, shade=0.55)
     return m
 
 
 def chest(kind):
     m = Mesh(2)
-    m.loft([ring(-35, 12, 20, 0.5), ring(-20, 12.5, 20.5, 0.5), ring(8, 14.5, 25, 0.5), ring(24, 13, 26, 0.45), ring(32, 9, 16, 0.5), ring(35, 7, 9, 0.6)], "cloth_patch" if kind == "tide" else "cloth", mask=1)
-    m.box((-19, -15, -14), (-11.5, 15, 20), "webbing", taper=(0.9, 0.9), shade=0.75)                                # pack
-    m.tube((-15.5, -17, 23), (-15.5, 17, 23), 5.2, tile="tarp", n=6)                                               # bedroll
-    for y in (-11, 11):                                                                                              # straps
-        m.face([(14.9, y - 2.4, 8), (14.9, y + 2.4, 8), (9.4, y * 0.95 + 2.4, 32.4), (9.4, y * 0.95 - 2.4, 32.4)], "webbing", (1, 0, 0.3), shade=0.8)
-        m.face([(14.9, y - 2.4, 8), (14.9, y + 2.4, 8), (13, y + 2.4, -22), (13, y - 2.4, -22)], "webbing", (1, 0, 0), shade=0.8)
-    if kind == "tide":     # three tall pouches and a plate
-        for y in (-12, 0, 12):
-            m.box((12, y - 5, -30), (18.5, y + 5, -13), "webbing", top="webbing", taper=(0.9, 0.95))
-        m.box((13.5, -11, -8), (17, 11, 14), "gunmetal", taper=(0.7, 0.85), shade=0.9, mask=0.4)
-    else:                  # a buttoned coat, a cross-belt and small pouches
-        m.face([(14.9, -20, -28), (14.9, -14, -31), (15.4, 15, 26), (15.4, 9, 29)], "leather", (1, 0, 0))
-        for y in (-16, -7, 7, 16):
-            m.box((11.5, y - 3.6, -31), (17, y + 3.6, -21), "leather", shade=1.2)
-        m.box((-3, 20, -26), (6, 27, -8), "webbing", shade=0.9)
+    # Narrow at the waist, wide at the shoulders, sloping up to the neck.
+    m.loft([eight(-36, -10.5, 10.5, -16.5, 16.5), eight(-24, -10.5, 11, -16.2, 16.2), eight(-4, -12, 12.5, -19.5, 19.5), eight(14, -12.5, 13, -22.5, 22.5), eight(23, -11, 10.5, -20.5, 20.5), eight(31, -9, 7.4, -13, 13), eight(35.5, -7.5, 6, -7.5, 7.5)], "fatigues", mask=1)
+    bands(m, (30, 1.0), (10, 0.95), (-20, 0.72), (-36, 0.6))
+    if kind == "tide":     # plate carrier: front and back plates, side bands, three magazine pouches, radio
+        m.loft([eight(-21, -13.8, 14.2, -17.8, 17.8, 0.6), eight(-2, -14.4, 15.4, -20.4, 20.4, 0.55)], "webbing", shade=0.72)
+        m.box((8, -12.5, -4), (17, 12.5, 21), "webbing", taper=(0.72, 0.78), shift=(-1.4, 0), shade=0.9)
+        for y in (-9.4, 0, 9.4):
+            m.box((13, y - 4.1, -21), (20, y + 4.1, -5), "webbing", taper=(0.84, 0.94), shift=(-0.5, 0), shade=1.12)
+            m.box((13, y - 4.3, -8.5), (20.6, y + 4.3, -4.2), "webbing", taper=(0.85, 0.95), shade=0.8)
+        m.box((14, 5.4, 6), (18.6, 10.4, 17), "rubber", taper=(0.9, 0.9), shade=1.5).tube((16, 9.2, 16), (12, 10.4, 33), 0.45, 0.3, "rubber", 4)
+        m.box((14.4, -9.6, 9), (17.6, -3.4, 15.6), "webbing", taper=(0.9, 0.95), shade=1.2)
+        m.box((-23, -13, -16), (-12, 13, 20), "webbing", taper=(0.72, 0.84), shift=(1.6, 0), shade=0.82)              # pack
+        m.box((-27.5, -9.5, -13), (-22, 9.5, 4), "webbing", taper=(0.7, 0.9), shift=(0.8, 0), shade=0.95)
+        for s in (-1, 1):
+            m.box((-21, min(s * 12.5, s * 17), -14), (-13, max(s * 12.5, s * 17), 0), "webbing", taper=(0.8, 0.9), shade=0.7)
+    else:                  # greatcoat with a turned collar, leather harness, small pouches, canvas pack and bedroll
+        m.loft([eight(27, -11, 10.5, -15, 15), eight(34.5, -10, 9.4, -11.5, 11.5)], "fatigues", mask=1, shade=0.62, caps=(False, True))
+        m.face([(13.6, -1, -36), (13.6, 1.2, -36), (13.9, 1.2, 14), (13.9, -1, 14)], "leather", (1, 0, 0), shade=0.7)
+        for s in (-1, 1):
+            m.box((8, min(s * 4, s * 15.5), -32), (17, max(s * 4, s * 15.5), -20), "leather", taper=(0.82, 0.94), shade=1.25)
+            m.face([(11.6, s * 17, 10), (12.4, s * 13, 10), (6, s * 10, 30.5), (5, s * 13.5, 30)], "leather", (1, 0, 0.6))
+            m.face([(14, s * 14.6, 12), (14, s * 11.2, 12), (13.2, s * 8, -22), (13.2, s * 11.4, -22)], "leather", (1, 0, 0))
+        m.box((-21.5, -14, -20), (-11.5, 14, 12), "tarp", taper=(0.8, 0.9), shift=(1, 0), shade=1.15)
+        m.tube((-17.5, -17.5, 16.5), (-17.5, 17.5, 16.5), 5.4, tile="sandbag", n=7, shade=0.75)
+        for y in (-9, 9):
+            m.box((-23.4, y - 1.2, -18), (-11, y + 1.2, 22.4), "leather", shade=0.8)
+        m.box((-6, 17, -30), (4, 23, -14), "leather", taper=(0.8, 0.8), shade=0.9)
+    for s in (-1, 1):                                                                                                # straps over the shoulders
+        m.box((-11, min(s * 9.5, s * 15), 22), (9.5, max(s * 9.5, s * 15), 31.5), "webbing" if kind == "tide" else "leather", taper=(0.72, 0.8), shift=(0, -s * 1.6), shade=0.85)
     return m
 
 
@@ -231,51 +278,69 @@ for _kind in ("tide", "kiln"):
 @model
 def groin():
     m = Mesh(2)
-    m.loft([ring(-13, 11, 19, 0.5), ring(4, 12.5, 21, 0.5), ring(12, 12.3, 20.3, 0.5)], "cloth", mask=1, shade=0.9)
-    m.loft([ring(7, 13.6, 21.6, 0.5), ring(12, 13.6, 21.6, 0.5)], "leather")
-    m.box((13, -3, 7), (14.6, 3, 12), "brass")
-    m.box((-3, 20.5, -12), (6, 25, 8), "leather", taper=(0.8, 0.9)).box((-13, -25, -10), (-2, -19.5, 7), "webbing")
+    m.loft([eight(-15, -6, 6, -7, 7), eight(-8, -11, 10, -16.5, 16.5), eight(3, -11.5, 10.8, -18, 18), eight(12, -10.8, 10.8, -17, 17)], "fatigues", mask=1)
+    bands(m, (12, 0.7), (4, 0.95), (-15, 0.62))
+    m.loft([eight(5.5, -12.4, 12, -18.8, 18.8), eight(10.5, -12.4, 12, -18.4, 18.4)], "leather", shade=0.8)
+    m.box((11, -2.8, 5.4), (13.4, 2.8, 10.6), "brass", shade=0.8)
+    m.box((-6, 17, -8), (5, 22.4, 7), "webbing", taper=(0.85, 0.85)).box((-15.5, -8, -5), (-11, 6, 7), "webbing", taper=(0.8, 0.9), shade=0.9)
+    m.tube((3, -20.4, -7), (3, -20.4, 7), 4, 3.8, "tarp", 7, shade=1.1)                                             # water bottle
     return m
-
-
-def limb(rings, tile="cloth", **kw):
-    return Mesh(2).loft([[(x + sx, y, z) for x, y, z in ring(z, w, d, 0.5)] for z, w, d, sx in rings], tile, mask=1, **kw)
 
 
 @model
 def upper_arm():      # from the shoulder down
-    return limb([(5, 5, 5, 0), (0, 8, 8, 0), (-14, 7, 7, 0), (-31, 5.6, 5.6, 0)])
+    m = Mesh(2)
+    m.loft([six(5.5, -4, 4, -8, -1.5), six(1.5, -6.6, 6.6, -7.5, 4.2), six(-6, -7.4, 7.4, -6, 7.4), six(-14, -6.2, 6.4, -5, 6), six(-24, -5, 5.2, -4.4, 4.8), six(-33, -5, 4.8, -4.4, 4.6)], "fatigues", mask=1)
+    bands(m, (5, 1.05), (-6, 1.0), (-16, 0.82), (-20, 0.92), (-33, 0.62))
+    return m.box((-3, 5.4, -12), (3, 7.8, -4), "webbing", taper=(1, 0.95), shade=0.8)                               # patch
 
 
 @model
 def forearm():        # from the elbow down, ending in a gloved fist
-    m = limb([(3, 5.8, 5.8, 0), (-12, 5.6, 5.4, 0), (-22, 4.6, 4.4, 0)])
-    m.loft([ring(-20, 5.3, 5.1, 0.5), ring(-24, 5.1, 4.9, 0.5)], "leather", shade=0.8)
-    m.box((-4.2, -3.4, -33), (4.6, 3.4, -23), "leather", taper=(0.8, 0.9)).box((2.5, -5, -29), (5.4, -2.6, -23.5), "leather", shade=0.9)
-    return m
+    m = Mesh(2)
+    m.loft([six(4, -4.6, 4.4, -4, 4.2), six(-4, -5.4, 5.8, -4.8, 5.4), six(-11, -4.6, 5, -4.4, 4.8), six(-20, -3.6, 3.8, -3.4, 3.7)], "fatigues", mask=1)
+    bands(m, (4, 0.66), (-4, 1.0), (-20, 0.8))
+    m.loft([six(2, -6.6, 2, -3.6, 4.4), six(-5, -7, 1.4, -3.8, 4.4)], "leather", shade=0.8)                          # elbow pad, behind
+    m.loft([six(-18, -4.4, 4.6, -4, 4.3), six(-22.5, -3.4, 3.6, -3.1, 3.3)], "rubber", shade=1.35)                   # cuff
+    m.loft([six(-22, -3.2, 3.4, -2.6, 2.9), six(-27, -4, 4.6, -2.8, 3.2), six(-30.5, -4, 4.4, -2.6, 3)], "rubber", shade=1.7)
+    m.box((-3.8, -4.6, -33), (4.2, 1.6, -29.4), "rubber", shade=1.35).box((-3.6, -5.2, -31.6), (3.8, -2.4, -26.4), "rubber", shade=1.55)  # fingers, curled inwards
+    return m.tube((3.6, 0, -23.8), (5.2, -3, -29.4), 1.5, 1.1, "rubber", 5, shade=1.5)
 
 
 @model
 def thigh():
-    m = limb([(4, 9, 9, 0), (-8, 9.6, 9.2, 0), (-38, 7.2, 7, 0)])
-    m.box((-5, 7.6, -24), (6, 11, -9), "cloth", mask=1, shade=0.85)
+    m = Mesh(2)
+    m.loft([six(7, -8.5, 7.5, -5.5, 8), six(0, -10.6, 9.4, -8.2, 9.6), six(-9, -10, 9.8, -8.4, 9.8), six(-21, -7.8, 9, -7, 7.8), six(-32, -6.4, 7.2, -5.8, 6.2), six(-40, -6.4, 6.8, -5.8, 6.2)], "fatigues", mask=1)
+    bands(m, (7, 0.66), (-6, 1.0), (-22, 0.9), (-31, 0.7), (-40, 0.85))
+    m.box((-6, 6.4, -24), (5.4, 11.2, -10), "fatigues", mask=1, taper=(0.9, 0.95), shift=(0, 0.6), shade=0.82).box((-6.3, 7, -13), (5.7, 12, -9.4), "fatigues", mask=1, shade=0.68)
     return m
 
 
 @model
-def shin():           # from the knee down, with the boot
-    m = limb([(4, 7.4, 7.2, 0), (-14, 7.6, 7, -0.6), (-24, 6.6, 6.2, 0)])
-    m.box((5.6, -5, -6), (9.2, 5, 5), "leather", taper=(0.6, 0.8), shade=1.1)
-    m.loft([ring(-22, 7.4, 6.8, 0.5), ring(-34, 6.6, 6, 0.5)], "leather", shade=0.7)
-    m.box((-7, -5.4, -41), (15, 5.4, -33), "leather", taper=(0.72, 0.85), shift=(-2.5, 0), shade=0.75).box((-7.4, -5.8, -42.5), (15.6, 5.8, -40.5), "rubber")
+def shin():           # from the knee to the ankle
+    m = Mesh(2)
+    m.loft([six(5, -5.6, 6.4, -5.4, 5.6), six(-2, -6.4, 7, -5.8, 6), six(-11, -9, 5.8, -5.8, 6.4), six(-20, -7.2, 5, -5, 5.4), six(-27, -7.6, 6.4, -5.8, 6), six(-29.5, -5, 4.6, -4, 4)], "fatigues", mask=1)
+    bands(m, (5, 0.72), (-3, 0.95), (-12, 1.0), (-20, 0.72), (-26, 0.95), (-30, 0.5))
+    m.loft([[(x, y, z) for y, z in ((-4.4, 3), (4.4, 3), (5, -2), (3.2, -7), (-3.2, -7), (-5, -2))] for x in (5.4, 8.4)] + [[(9.8, y, z) for y, z in ((-2.6, 1.4), (2.6, 1.4), (3, -2), (2, -5), (-2, -5), (-3, -2))]], "rubber", shade=1.5)   # knee pad
+    m.loft([six(-27, -5.4, 4.8, -4.4, 4.4), six(-37.5, -5.4, 5, -4.1, 4.1)], "leather", shade=0.62)
     return m
+
+
+@model
+def boot():           # around the ankle, 6.5 above the ground
+    m = Mesh(2)
+    m.loft([six(3.5, -5.4, 5, -4.2, 4.2), six(-3, -6.4, 7.4, -4.4, 4.6)], "leather", shade=0.62)
+    foot = lambda x, half, top: [(x, half, -5), (x, half * 0.9, (top - 5) / 2), (x, half * 0.5, top), (x, -half * 0.5, top), (x, -half * 0.9, (top - 5) / 2), (x, -half, -5)]
+    m.loft([foot(-7.6, 3.4, 0.6), foot(-3, 4.4, 2.6), foot(5, 4.6, 1.6), foot(11, 5.2, -0.8), foot(16, 4.6, -1.8), foot(18.4, 2.6, -3.2)], "leather", shade=0.72)
+    sole = [(-8.4, -3.6), (-2, -4.2), (4, -4.2), (11, -5.8), (16.4, -5), (19, -2.6), (19, 2.6), (16.4, 5), (11, 5.8), (4, 4.2), (-2, 4.2), (-8.4, 3.6)]
+    return m.loft([[(x, y, -6.5) for x, y in sole], [(x, y, -4.6) for x, y in sole]], "rubber", shade=0.8)
 
 
 @model
 def stump():
     m = Mesh(3)
-    m.loft([ring(3, 7.6, 7.6, 0.5), ring(-7, 7, 7, 0.5)], "cloth", mask=1, caps=(True, False))
-    m.loft([ring(-6, 6.6, 6.6, 0.5), ring(-10, 6, 6, 0.5), ring(-11, 3, 3, 0.5)], "meat")
+    m.loft([six(5, -6, 6, -5.5, 5.5), six(-1, -7.4, 7.4, -6.6, 7), six(-8, -6.6, 6.8, -5.8, 6.2)], "fatigues", mask=1, caps=(True, False))
+    m.loft([ring(-6, 5.8, 5.6, 0.5), ring(-10, 5.2, 5.2, 0.5), ring(-11, 2.6, 2.6, 0.5)], "meat")
     m.tube((0, 0, -9), (1, 1, -14), 1.8, 1.5, "bone_white", 5)
     return m
 
@@ -287,25 +352,28 @@ def severed_arm():
 
 @model
 def severed_leg():
-    return Mesh(3).put(MODELS["thigh"], (0, -42, 8), 90, pitch=90).put(MODELS["shin"], (0, -4, 8), 90, pitch=90).tube((0, -40, 8), (0, -48, 8), 7, 4.4, "meat").tube((0, -44, 8), (0, -53, 8), 2.2, 1.9, "bone_white", 5)
+    return Mesh(3).put(MODELS["thigh"], (0, -42, 8), 90, pitch=90).put(MODELS["shin"], (0, -4, 8), 90, pitch=90).put(MODELS["boot"], (0, 32, 8), 90, pitch=60).tube((0, -40, 8), (0, -48, 8), 7, 4.4, "meat").tube((0, -44, 8), (0, -53, 8), 2.2, 1.9, "bone_white", 5)
 
 
 @model
 def view_arm():       # the player's own forearm: the wrist joint at 0, the arm running back
     m = Mesh(4)
-    m.tube((-34, 0, 0), (-5, 0, 0), 6.2, 4.4, "cloth", 8, mask=1).tube((-8, 0, 0), (-3, 0, 0), 4.9, 4.7, "leather", 8, shade=0.8)
-    m.box((-4, -3.6, -2.6), (5, 3.6, 2.6), "leather", taper=(0.95, 0.85))
+    along = lambda x, y, up, down: [(x, y * a, up * b if b > 0 else -down * b) for a, b in ((1, 0.35), (0.5, 1), (-0.5, 1), (-1, 0.35), (-1, -0.4), (-0.45, -1), (0.45, -1), (1, -0.4))]
+    m.loft([along(-36, 6.6, 6, -6), along(-26, 6.4, 6, -6.4), along(-19, 5.4, 4.7, -5.2), along(-15, 5.6, 5.1, -5.2), along(-8, 4.2, 3.7, -3.9)], "fatigues", mask=1)
+    m.loft([along(-10, 4.7, 4.1, -4.3), along(-5, 4.0, 3.4, -3.6), along(-3, 3.4, 2.7, -2.9)], "rubber", shade=1.35)   # cuff
+    m.loft([along(-3.6, 3.2, 2.4, -2.6), along(1, 4.1, 2.8, -2.8), along(5, 4.0, 2.4, -2.6)], "rubber", shade=1.7)
+    m.box((-1.5, -3, 2.2), (4, 3, 3.4), "leather", taper=(0.8, 0.85), shade=1.2)                                   # knuckle guard
     for i, y in enumerate((-2.9, -1.0, 0.9, 2.8)):
-        m.box((4.5, y - 0.85, -2.2), (8.2, y + 0.85, 1.6), "leather", shade=0.9 + 0.06 * (i % 2))
-        m.box((6.2, y - 0.85, 1.2), (8.4, y + 0.85, 5.4), "leather", shade=0.82 + 0.06 * (i % 2))
-    return m
+        m.box((4.5, y - 0.85, -2.2), (8.2, y + 0.85, 1.6), "rubber", shade=1.55 + 0.15 * (i % 2))
+        m.box((6.2, y - 0.85, 1.2), (8.4, y + 0.85, 5.4), "rubber", shade=1.4 + 0.15 * (i % 2))
+    return m.tube((0.5, -3.6, 0.6), (5.2, -5, 3.4), 1.25, 0.95, "rubber", 5, shade=1.6)                             # thumb
 
 
 # ---- Guns: invented, but built the way real ones are. The grip is at 0. Moving parts are separate ----
 
-def gun(name, sight, muzzle, eject, mag, left, bolt=0.0, right=(0, 0, -4)):
-    """Points on the gun: sight line height, muzzle, ejection port, magazine well, left hand, how far the bolt runs, right hand."""
-    POINTS[name] = {"Sight": sight, "Muzzle": muzzle, "Eject": eject, "Mag": mag, "Left": left, "Right": right, "Bolt": bolt}
+def gun(name, sight, muzzle, eject, mag, left, bolt=0.0, right=(0, 0, -4), ahead=0.0):
+    """Points on the gun: sight line height, muzzle, ejection port, magazine well, left hand, how far the bolt runs, right hand, and how much further from the eye it is held."""
+    POINTS[name] = {"Sight": sight, "Muzzle": muzzle, "Eject": eject, "Mag": mag, "Left": left, "Right": right, "Bolt": bolt, "Ahead": ahead}
 
 
 @model
@@ -414,7 +482,7 @@ def mg():
         m.tube((48, y * 1.6, -1), (24, y * 3.4, -4.4), 0.75, tile="gunmetal", n=5).box((22, y * 3.4 - 1.1, -5.4), (25, y * 3.4 + 1.1, -4), "gunmetal")
     m.extrude([(6, 6), (7, 9.8), (15, 9.8), (16, 6), (15, 6), (14.4, 9), (7.6, 9), (7, 6)], -0.7, 0.7, "gunmetal")   # carrying handle, to one side
     m.box((50, -0.3, 4), (51.2, 0.3, 8.6), "steel_worn").box((-7, -1.5, 6), (-6.2, -0.5, 8.6), "gunmetal").box((-7, 0.5, 6), (-6.2, 1.5, 8.6), "gunmetal")
-    gun("mg", 8.3, (66.6, 0, 1.8), (4, 3.2, 2.0), (4.5, -4, -2.5), (17, -1, -3.6), 6.0, (-4.8, 0, -5))
+    gun("mg", 8.3, (66.6, 0, 1.8), (4, 3.2, 2.0), (4.5, -4, -2.5), (17, -1, -3.6), 6.0, (-4.8, 0, -5), 9.0)
     return m
 
 
@@ -874,11 +942,11 @@ def hills():             # a low ridge, 12000 long
 
 def header():
     lines = ["// Written by Art/models.py. Do not edit.", "#pragma once", "", "#include \"CoreMinimal.h\"", "", "/** Points on each gun model, in cm from its grip; x is along the barrel. In the order of weapons.json. */",
-             "struct FGunPoints", "{", "\tconst TCHAR* Name;", "\tfloat Sight, BoltRun;", "\tFVector Muzzle, Eject, Mag, Left, Right;", "};", "", "inline const FGunPoints GunPoints[] = {"]
+             "struct FGunPoints", "{", "\tconst TCHAR* Name;", "\tfloat Sight, BoltRun, Ahead;", "\tFVector Muzzle, Eject, Mag, Left, Right;", "};", "", "inline const FGunPoints GunPoints[] = {"]
     v = lambda p: "FVector(" + ", ".join(f"{x:g}" for x in p) + ")"
     for name in ("pistol", "rifle", "smg", "mg"):
         p = POINTS[name]
-        lines.append(f"\t{{ TEXT(\"{name}\"), {p['Sight']:.1f}f, {p['Bolt']:.1f}f, {v(p['Muzzle'])}, {v(p['Eject'])}, {v(p['Mag'])}, {v(p['Left'])}, {v(p['Right'])} }},")
+        lines.append(f"\t{{ TEXT(\"{name}\"), {p['Sight']:.1f}f, {p['Bolt']:.1f}f, {p['Ahead']:.1f}f, {v(p['Muzzle'])}, {v(p['Eject'])}, {v(p['Mag'])}, {v(p['Left'])}, {v(p['Right'])} }},")
     return "\n".join(lines + ["};", ""])
 
 
@@ -927,13 +995,37 @@ def picture(mesh, path, yaw=-35, pitch=18, size=(480, 360), tint=(0.62, 0.66, 0.
     return out
 
 
-def soldier(kind):
+def soldier(kind, gun="rifle"):
+    """Posed as SoldierLook.cpp does it, holding a gun."""
     m = Mesh()
-    at = {"head_" + kind: (0, 0, 172), "chest_" + kind: (0, 0, 130), "groin": (0, 0, 88)}
-    for name, p in at.items():
-        m.put(MODELS[name], p)
+
+    def frame(z, front):
+        z = unit(z)
+        x = unit(sub(front, mul(z, dot(front, z))))
+        return x, cross(z, x), z
+
+    def hang(name, at, axes=((1, 0, 0), (0, 1, 0), (0, 0, 1)), side=1):
+        for points, uvs, layer, shades, mask in MODELS[name].tris:
+            points = [add(at, add(add(mul(axes[0], p[0]), mul(axes[1], p[1] * side)), mul(axes[2], p[2]))) for p in points]
+            m.tris.append((points[::side], uvs[::side], layer, shades[::side], mask))
+
+    def bend(a, b, upper, lower, pole):
+        way = unit(sub(b, a))
+        reach = min(math.dist(a, b), upper + lower - 0.2)
+        ahead = (upper ** 2 - lower ** 2 + reach ** 2) / (2 * reach)
+        return add(add(a, mul(way, ahead)), mul(unit(sub(pole, mul(way, dot(pole, way)))), math.sqrt(max(0, upper ** 2 - ahead ** 2)))), add(a, mul(way, reach))
+    blade = math.radians(14)
+    twist = ((math.cos(blade), math.sin(blade), 0), (-math.sin(blade), math.cos(blade), 0), (0, 0, 1))
+    hang("head_" + kind, (0, 0, 172)), hang("chest_" + kind, (0, 0, 130), twist), hang("groin", (0, 0, 88))
+    grip = (27, 13, 157)
+    m.put(whole_gun(gun), grip)
     for s in (-1, 1):
-        m.put(MODELS["upper_arm"], (0, s * 31, 154), scale=(1, s, 1)).put(MODELS["forearm"], (0, s * 32, 124), scale=(1, s, 1), pitch=30).put(MODELS["thigh"], (0, s * 11, 81), scale=(1, s, 1)).put(MODELS["shin"], (0, s * 11, 43), scale=(1, s, 1))
+        shoulder = add((0, 0, 151), add(mul(twist[0], -1), mul(twist[1], 25 * s)))
+        elbow, hand = bend(shoulder, add(grip, POINTS[gun]["Right" if s > 0 else "Left"]), 30, 29, (-0.25, 0.7 * s, -1))
+        hang("upper_arm", shoulder, frame(sub(shoulder, elbow), (1, 0, 0)), s), hang("forearm", elbow, frame(sub(elbow, hand), (1, 0, 1)), s)
+        hip = (0, 9.5 * s, 81)
+        knee, foot = bend(hip, (9 if s < 0 else -11, 13 * s, 6.5), 38, 36, (1, 0.25 * s, 0))
+        hang("thigh", hip, frame(sub(hip, knee), (1, 0.25 * s, 0)), s), hang("shin", knee, frame(sub(knee, foot), (1, 0.25 * s, 0)), s), hang("boot", foot, frame((0, 0, 1), (1, 0.25 * s, 0)), s)
     return m
 
 

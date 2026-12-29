@@ -504,6 +504,7 @@ void UWeaponComponent::ShowView(float DeltaTime)
 	const FVector Sighted(bLong ? 17 : 36, 0, -Points.Sight);
 	const bool bLook = IsChecking();
 	FVector Place = FMath::Lerp(Hip, Sighted, FMath::SmoothStep(0.f, 1.f, Focus));
+	Place.X += Points.Ahead;
 	Place += FVector(0, FMath::Sin(Stride) * 0.9f * Sway - Lag.X * 0.25, -FMath::Abs(FMath::Cos(Stride)) * 0.9f * Sway - Lag.Y * 0.2 - 22 * (1 - Between(Raised, 0, 1)));
 	Place += Push.At + FVector(-3, -5, bLong ? -1 : 3) * Busy + FVector(-4, -5, 3) * (bLook ? 1 : 0) + (bManual ? FVector(-1, -1.5, -2) * Lift * (Change < 1 ? 0 : 1) : FVector::ZeroVector);
 	const FVector2D Offset = Character->GetAimOffset();

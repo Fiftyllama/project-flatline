@@ -275,8 +275,23 @@ def plain():
     return flat((255, 255, 255))
 
 
+def fatigues():
+    """Worn cloth, tinted with the side's colour: painted creases with a lit edge, over broad blots."""
+    img = shade(flat((200, 195, 182)), (1 - 0.07 * ((X + Y) % 2)) * (0.86 + 0.2 * noise(85, 4)))
+    blots = noise(86, 4, 2)
+    img = mix(img, img * np.array((0.62, 0.6, 0.55)), (blots > 0.57) * 1.0)
+    img = mix(img, img * np.array((0.8, 0.84, 0.78)), ((noise(87, 5, 2) > 0.6) & (blots <= 0.57)) * 1.0)
+    for i, (at, lean, reach) in enumerate(((6, 6, 30), (19, -8, 26), (31, 5, 36), (44, -5, 24), (55, 8, 32))):
+        along = (X - (i * 23) % N) % N
+        crease = (at + lean * np.sin(along / N * 2 * np.pi)).round() % N
+        inside = along < reach
+        img = shade(img, np.where(inside & ((Y - crease) % N < 2), 0.6, 1.0))
+        img = shade(img, np.where(inside & ((Y - crease) % N == N - 1), 1.22, 1.0))
+    return grain(dirty(img, 88, (92, 78, 58), 0.6, 0.45), 89, 0.05)
+
+
 TILES = [gunmetal, steel_worn, wood_stock, rubber, cloth, cloth_patch, webbing, leather, skin, face, bandage, paint_green, rust, corrugated, concrete, brick,
-         plaster, planks, sandbag, mud, grass, asphalt, tarp, glass, tread, bark, brass, white_steel, warning, screen, blood, meat, bone_white, plain, overcast]
+         plaster, planks, sandbag, mud, grass, asphalt, tarp, glass, tread, bark, brass, white_steel, warning, screen, blood, meat, bone_white, plain, overcast, fatigues]
 NAMES = [t.__name__ for t in TILES]
 
 

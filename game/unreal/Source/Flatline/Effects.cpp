@@ -181,7 +181,8 @@ void UFlatlineEffects::Muzzle(const FVector& At, const FVector& Way, float Size,
 	Throw(TEXT("flash"), ELook::Glow, FLinearColor(1, 0.55f, 0.18f), At, Turn, FVector::ZeroVector, 0.045f, Big, Big * 0.6f);
 	Turn.Roll += 45;
 	Throw(TEXT("flash"), ELook::Glow, FLinearColor(1, 0.9f, 0.65f), At, Turn, FVector::ZeroVector, 0.03f, Big * 0.55f, Big * 0.4f);
-	Light(At + Way * 20, 45 * Size);
+	// Your own is under and ahead of the barrel: it throws no shadows, so it would shine through the gun onto the stock at your cheek.
+	Light(bOwn ? At + Way * 45 - FVector(0, 0, 25) : At + Way * 20, 45 * Size);
 	for (int32 i = 0; i < 2; ++i)
 	{
 		FBit& Smoke = Throw(TEXT("puff"), ELook::Puff, FLinearColor(0.2f, 0.19f, 0.18f), At + Way * (8 + 10 * i), FRotator(Any(0, 360), Any(0, 360), 0), Way * Any(60, 190) * Size + FVector(Any(-12, 12), Any(-12, 12), 24), Any(0.25f, 0.5f), FVector(0.12f * Size), FVector(0.75f * Size));

@@ -17,14 +17,14 @@ using namespace Flatline::Medical;
 namespace
 {
 	constexpr double UpperArmCm = 30, ForearmCm = 29; // to the middle of the fist
-	constexpr double ThighCm = 38, ShinCm = 42.5;     // to the sole
-	constexpr ERegion PieceRegions[] = { ERegion::Head, ERegion::Chest, ERegion::Groin, ERegion::ArmL, ERegion::ArmR, ERegion::ArmL, ERegion::ArmR, ERegion::LegL, ERegion::LegR, ERegion::LegL, ERegion::LegR };
+	constexpr double ThighCm = 38, ShinCm = 36, AnkleCm = 6.5; // to the ankle, and from there to the sole
+	constexpr ERegion PieceRegions[] = { ERegion::Head, ERegion::Chest, ERegion::Groin, ERegion::ArmL, ERegion::ArmR, ERegion::ArmL, ERegion::ArmR, ERegion::LegL, ERegion::LegR, ERegion::LegL, ERegion::LegR, ERegion::LegL, ERegion::LegR };
 }
 
 void USoldierLook::Build(AFlatlineCharacter& Soldier)
 {
 	Clear();
-	const TCHAR* Names[] = { TEXT("head_tide"), TEXT("chest_tide"), TEXT("groin"), TEXT("upper_arm"), TEXT("upper_arm"), TEXT("forearm"), TEXT("forearm"), TEXT("thigh"), TEXT("thigh"), TEXT("shin"), TEXT("shin"), TEXT("rifle"), TEXT("rifle_mag"), TEXT("rifle_bolt") };
+	const TCHAR* Names[] = { TEXT("head_tide"), TEXT("chest_tide"), TEXT("groin"), TEXT("upper_arm"), TEXT("upper_arm"), TEXT("forearm"), TEXT("forearm"), TEXT("thigh"), TEXT("thigh"), TEXT("shin"), TEXT("shin"), TEXT("boot"), TEXT("boot"), TEXT("rifle"), TEXT("rifle_mag"), TEXT("rifle_bolt") };
 	static_assert(UE_ARRAY_COUNT(Names) == Count);
 	for (const TCHAR* Name : Names)
 	{
@@ -105,7 +105,6 @@ void USoldierLook::Pose(AFlatlineCharacter& Soldier, float DeltaTime)
 	const double Upright = 1 - FMath::Abs(Stand.Lie);
 	const FRotator Gaze(FMath::Clamp(Soldier.GetLookRotation().Pitch, -40.0, 40.0) * Upright, 0, 0);
 	Put(Head, Box(ERegion::Head).GetLocation(), Turn * (Look.bConscious ? Gaze.Quaternion() : FRotator(-8, 14, 12).Quaternion()));
-	Put(Chest, Box(ERegion::Chest).GetLocation(), Turn, FVector(1, 1, Squash));
 	Put(Groin, Box(ERegion::Groin).GetLocation(), Turn, FVector(1, 1, FMath::Max(Squash, 0.8)));
 
 	// The gun, against the shoulder and along the line of sight.
@@ -113,6 +112,8 @@ void USoldierLook::Pose(AFlatlineCharacter& Soldier, float DeltaTime)
 	const bool bArmed = Look.bConscious && Weapon.HandsFree() && Index != INDEX_NONE && Index < UE_ARRAY_COUNT(GunPoints);
 	Hold = FMath::FInterpConstantTo(Hold, bArmed ? 1.f : 0.f, DeltaTime, 7.f);
 	const FRotator Aim(Soldier.GetLookRotation().Pitch, Stand.Yaw, 0);
+	const FQuat Blade = Turn * FRotator(0, 14 * Hold, 0).Quaternion(); // left shoulder towards the target
+	Put(Chest, Box(ERegion::Chest).GetLocation(), Blade, FVector(1, 1, Squash));
 	const FGunPoints& Points = GunPoints[bArmed ? Index : 0];
 	const bool bLong = bArmed && Weapon.GetSpec().bTwoHanded;
 	const FVector Grip = Soldier.GetEyeLocation() + Aim.RotateVector(bLong ? FVector(27, 13, -17) : FVector(42, 8, -12));
@@ -135,7 +136,7 @@ void USoldierLook::Pose(AFlatlineCharacter& Soldier, float DeltaTime)
 		const ERegion Arm = s ? ERegion::ArmR : ERegion::ArmL, Leg = s ? ERegion::LegR : ERegion::LegL;
 		const FVector Mirror(1, Way, 1);
 
-		const FVector Shoulder = From(ERegion::Chest, FVector(0, 31 * Way, 24));
+		const FVector Shoulder = Box(ERegion::Chest).GetLocation() + Blade.RotateVector(FVector(-1, 25 * Way, 21 * Squash));
 		FVector Hand = From(Arm, FVector(7, 0, -30));
 		if (Hold > 0)
 		{
@@ -156,19 +157,23 @@ void USoldierLook::Pose(AFlatlineCharacter& Soldier, float DeltaTime)
 		}
 		const double Pace = FMath::Clamp(Speed.Size() / 260, 0.0, 1.0) * Upright;
 		const double Phase = Stride + (s ? UE_DOUBLE_PI : 0);
-		const FVector Hip = From(ERegion::Groin, FVector(0, 11 * Way, -7));
-		FVector Foot = From(Leg, FVector(0, (11 - 14) * Way, -44)) + Speed.GetSafeNormal() * FMath::Sin(Phase) * 36 * Pace + FVector(0, 0, FMath::Max(0.0, FMath::Cos(Phase)) * 15 * Pace);
+		const FVector Hip = From(ERegion::Groin, FVector(0, 9.5 * Way, -7));
+		FVector Foot = From(Leg, FVector((s ? -11 : 9) * Hold * (1 - Pace), -Way, -44 + AnkleCm / FMath::Max(Squash, 0.3))) + Speed.GetSafeNormal() * FMath::Sin(Phase) * 36 * Pace + FVector(0, 0, FMath::Max(0.0, FMath::Cos(Phase)) * 15 * Pace);
 		if (Upright > 0.5 && Squash < 0.9)
 		{
 			Foot += Front * (s ? -16 : 14) * (1 - Squash) * 3; // one foot ahead when crouching
 		}
-		const FVector Knee = Art::Bend(Hip, Foot, ThighCm, ShinCm, Front + Right * Way * 0.15);
+		const FVector Toes = Front + Right * Way * 0.25;
+		const FVector Knee = Art::Bend(Hip, Foot, ThighCm, ShinCm, Toes);
 		const bool bLegGone = (Look.Missing & (1 << static_cast<int32>(Leg))) != 0;
 		Model(s ? ThighR : ThighL, bLegGone ? TEXT("stump") : TEXT("thigh"));
-		Put(s ? ThighR : ThighL, Hip, Art::Along(Hip, Knee, Front), Mirror * (bLegGone ? 1.2 : 1));
-		Put(s ? ShinR : ShinL, Knee, Art::Along(Knee, Foot, Front), Mirror);
+		Put(s ? ThighR : ThighL, Hip, Art::Along(Hip, Knee, Toes), Mirror * (bLegGone ? 1.2 : 1));
+		Put(s ? ShinR : ShinL, Knee, Art::Along(Knee, Foot, Toes), Mirror);
+		// Level on the ground; heel up as the foot is lifted behind.
+		Put(s ? FootR : FootL, Foot, FRotationMatrix::MakeFromZX(Up, Toes).ToQuat() * FRotator(-32 * Pace * FMath::Max(0.0, -FMath::Sin(Phase)), 0, 0).Quaternion(), Mirror);
 		Pieces[s ? ForearmR : ForearmL]->SetHiddenInGame(bArmGone);
 		Pieces[s ? ShinR : ShinL]->SetHiddenInGame(bLegGone);
+		Pieces[s ? FootR : FootL]->SetHiddenInGame(bLegGone);
 	}
 
 	// A body across your own shoulders would fill the view.

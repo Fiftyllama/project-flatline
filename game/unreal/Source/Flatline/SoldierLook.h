@@ -25,7 +25,7 @@ public:
 	FVector GetMuzzle() const { return Muzzle; }
 
 private:
-	enum EPiece { Head, Chest, Groin, UpperArmL, UpperArmR, ForearmL, ForearmR, ThighL, ThighR, ShinL, ShinR, Gun, GunMag, GunBolt, Count };
+	enum EPiece { Head, Chest, Groin, UpperArmL, UpperArmR, ForearmL, ForearmR, ThighL, ThighR, ShinL, ShinR, FootL, FootR, Gun, GunMag, GunBolt, Count };
 
 	void Put(EPiece Piece, const FVector& At, const FQuat& Turn, const FVector& Size = FVector::OneVector);
 	void Model(EPiece Piece, const TCHAR* Name);
