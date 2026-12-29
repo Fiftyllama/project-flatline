@@ -476,7 +476,7 @@ void UDevPilot::Tick(float DeltaTime)
 			{
 				if (FarCm() > 0)
 				{
-					Me->GetPack()->ServerGive(TEXT("mag_pistol"));
+					Me->GetPack()->ServerGive(TEXT("pistol"));
 				}
 				Me->GetWeapon()->Reload();
 				NextShot = Now + 2;
