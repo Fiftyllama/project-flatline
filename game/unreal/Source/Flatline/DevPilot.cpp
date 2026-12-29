@@ -168,6 +168,7 @@ void UDevPilot::Poses(AFlatlineCharacter& Me, APlayerController& Player)
 	const double Now = GetWorld()->GetTimeSeconds();
 	static ACameraActor* Eye = nullptr;
 	static AFlatlineCharacter* Mate = nullptr;
+	static TArray<AFlatlineCharacter*> Line;
 	static double Began = 0;
 	if (Now < 3)
 	{
@@ -193,7 +194,19 @@ void UDevPilot::Poses(AFlatlineCharacter& Me, APlayerController& Player)
 	auto Haul = [&](EHaul How) { Me.GetHaul()->ServerHaul(Mate, How); };
 	struct FMoment { const TCHAR* Name; double At; TFunction<void()> Start; bool bWalk; double Aside; };
 	const FMoment Moments[] = {
-		{ TEXT("stand"), 1.5, nullptr, false, 1 },
+		{ TEXT("lineup"), 2.0, [&] {
+			for (int32 i = 0; i < 9; ++i)
+			{
+				FActorSpawnParameters Params;
+				Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+				AFlatlineCharacter* One = GetWorld()->SpawnActor<AFlatlineCharacter>(FVector(1000 + 85 * (i % 3) + 270 * (i / 3), -900, 92), FRotator(0, -90, 0), Params);
+				One->SetBodySide(i < 3 ? 1 : i < 6 ? 2 : 1 + i % 2);
+				if (i >= 6) One->SetWorn(i == 6 ? EGear::Vest : i == 7 ? EGear::Pack : EGear::Vest | EGear::Helmet | EGear::Pack);
+				Line.Add(One);
+			}
+		}, false, 0 },
+		{ TEXT("lineup_back"), 1.0, nullptr, false, 0 },
+		{ TEXT("stand"), 1.5, [&] { for (AFlatlineCharacter* One : Line) One->Destroy(); Line.Reset(); }, false, 1 },
 		{ TEXT("run1"), 1.0, nullptr, true, 1 }, { TEXT("run2"), 0.15, nullptr, true, 1 }, { TEXT("run3"), 0.15, nullptr, true, 1 },
 		{ TEXT("crouch"), 1.2, [&] { Stance = EStance::Crouch; }, false, 1 }, { TEXT("crouch_front"), 0.3, nullptr, false, -0.6 },
 		{ TEXT("prone"), 2.0, [&] { Stance = EStance::Prone; }, false, 1 },
@@ -224,6 +237,10 @@ void UDevPilot::Poses(AFlatlineCharacter& Me, APlayerController& Player)
 	const FVector Middle = Me.GetPose().Feet + Ahead * 25 + FVector(0, 0, 80);
 	const FVector From = Middle + (Me.GetActorRightVector() * Moment.Aside + Ahead * (Moment.Aside > 0 ? 0.45 : 1.0)).GetSafeNormal() * 330 + FVector(0, 0, 45);
 	Eye->SetActorLocationAndRotation(From, (Middle - From).Rotation());
+	if (Moment.Aside == 0)
+	{
+		Eye->SetActorLocationAndRotation(FVector(1355, TourStep ? -100 : -1700, 135), FRotator(-3, TourStep ? -90 : 90, 0));
+	}
 	if (Now - Began > Moment.At)
 	{
 		FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir() / TEXT("Gallery") / (TEXT("pose_") + FString(Moment.Name) + TEXT(".png")), false, false);

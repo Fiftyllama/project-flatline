@@ -290,8 +290,63 @@ def fatigues():
     return grain(dirty(img, 88, (92, 78, 58), 0.6, 0.45), 89, 0.05)
 
 
+def creased(img, dark=0.66, light=1.16):
+    for i, (at, lean, reach) in enumerate(((8, 5, 28), (24, -7, 30), (39, 6, 24), (54, -5, 34))):
+        along = (X - (i * 19) % N) % N
+        crease = (at + lean * np.sin(along / N * 2 * np.pi)).round() % N
+        img = shade(img, np.where((along < reach) & ((Y - crease) % N < 2), dark, 1.0))
+        img = shade(img, np.where((along < reach) & ((Y - crease) % N == N - 1), light, 1.0))
+    return img
+
+
+def canvas():
+    """Plain heavy work cloth, tinted with the side's colour. No pattern: nobody here is in uniform."""
+    img = shade(flat((206, 200, 188)), (1 - 0.06 * ((X + Y) % 2)) * (0.88 + 0.18 * noise(95, 4)))
+    return grain(dirty(creased(img), 96, (96, 80, 60), 0.62, 0.35), 97, 0.05)
+
+
+def denim():
+    img = shade(flat((74, 82, 98)), (1 - 0.12 * ((X + 2 * Y) % 4 == 0)) * (0.82 + 0.3 * noise(98, 3)))
+    return grain(dirty(creased(img, 0.7, 1.25), 99, (84, 72, 56), 0.62, 0.4), 100, 0.06)
+
+
+def hair():
+    """Grey strands, coloured by the shade and the model."""
+    img = shade(flat((92, 66, 44)), 0.6 + 0.55 * noise(101, 5) * (1 - 0.35 * (X % 3 == 0)))
+    return grain(img, 102, 0.1)
+
+
+def knit():
+    return grain(shade(flat((150, 146, 138)), np.where(X % 4 < 2, 1.0, 0.72) * (1 - 0.15 * (Y % 3 == 0))), 103, 0.06)
+
+
+def face_plain():
+    """A tired, clean-shaven face: painted eyes, brows, nose shadow and mouth."""
+    img = skin().astype(float)
+
+    def patch(x0, x1, y0, y1, color, a=1.0):
+        inside = (X >= x0) & (X < x1) & (Y >= y0) & (Y < y1)
+        return mix(img, flat(color), inside * a)
+    for c in (18, 46):
+        img = patch(c - 7, c + 7, 16, 25, (120, 78, 60), 0.35)
+        img = patch(c - 6, c + 6, 12, 15, (62, 44, 32), 0.9)
+        img = patch(c - 5, c + 5, 18, 23, (214, 206, 192))
+        img = patch(c - 2, c + 2, 18, 23, (42, 46, 44))
+        img = patch(c - 5, c + 5, 17, 18, (48, 32, 26))
+    img = patch(27, 37, 34, 36, (118, 74, 58), 0.6)
+    img = patch(22, 42, 46, 48, (112, 56, 48), 0.85)
+    img = patch(25, 39, 50, 51, (126, 82, 64), 0.5)
+    return img
+
+
+def face_rough():
+    """The same with a few days' beard."""
+    beard = np.where((Y > 38) & ((Y > 44) | (X < 16) | (X > 47)) & ~((Y >= 45) & (Y < 49) & (X > 21) & (X < 43)), 0.55 + 0.25 * noise(104, 6), 1.0)
+    return shade(face_plain(), beard)
+
+
 TILES = [gunmetal, steel_worn, wood_stock, rubber, cloth, cloth_patch, webbing, leather, skin, face, bandage, paint_green, rust, corrugated, concrete, brick,
-         plaster, planks, sandbag, mud, grass, asphalt, tarp, glass, tread, bark, brass, white_steel, warning, screen, blood, meat, bone_white, plain, overcast, fatigues]
+         plaster, planks, sandbag, mud, grass, asphalt, tarp, glass, tread, bark, brass, white_steel, warning, screen, blood, meat, bone_white, plain, overcast, fatigues, canvas, denim, hair, knit, face_plain, face_rough]
 NAMES = [t.__name__ for t in TILES]
 
 

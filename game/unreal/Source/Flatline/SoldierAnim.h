@@ -5,7 +5,7 @@
 #include "Animation/AnimInstanceProxy.h"
 #include "SoldierAnim.generated.h"
 
-/** The bones of SK_tide and SK_kiln, in the order of BONES in Art/models.py. */
+/** The bones of every SK_ mesh (people and gear), in the order of BONES in Art/models.py. */
 namespace EBone
 {
 	enum Type { Root, Pelvis, Spine1, Spine2, Spine3, Neck, Head, ClavicleL, UpperArmL, LowerArmL, HandL, ThighL, CalfL, FootL, BallL, ClavicleR, UpperArmR, LowerArmR, HandR, ThighR, CalfR, FootR, BallR, Count };

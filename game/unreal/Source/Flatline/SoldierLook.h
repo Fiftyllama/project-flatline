@@ -38,10 +38,12 @@ private:
 	UPROPERTY() TObjectPtr<class USkeletalMeshComponent> Body;
 	UPROPERTY() TArray<TObjectPtr<class UMaterialInstanceDynamic>> Skins; // one per region
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Pieces;
+	UPROPERTY() TArray<TObjectPtr<class USkeletalMeshComponent>> Gear; // bends with Body
 	TArray<FName> Models;
 	uint32 Painted[Flatline::Medical::NumRegions] = {};
 	uint8 HiddenLimbs = 0;
 	uint8 Side = 255;
+	uint8 Person = 255;
 	int32 GunIndex = -2;
 	double Stride = 0;
 	float Hold = 0; // 1 with the gun up, 0 with empty or hanging hands

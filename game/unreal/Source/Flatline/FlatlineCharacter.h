@@ -19,6 +19,9 @@ class UStaticMeshComponent;
 class UWeaponComponent;
 struct FInputActionValue;
 
+/** Things to wear, as bits. */
+namespace EGear { inline constexpr uint8 Vest = 1, Helmet = 2, Pack = 4; }
+
 /** Flags for ServerHurt. */
 namespace EHurt { inline constexpr uint8 Bone = 1, Artery = 2, Arrest = 4, Lung = 8, Brain = 16, Blast = 32, Extract = 64; }
 
@@ -120,6 +123,12 @@ public:
 
 	/** Where this soldier's gun fires from on this player's screen. */
 	FVector GetShownMuzzle() const;
+	/** Which of the side's people this body is; looks only. */
+	uint8 GetPerson() const { return Person; }
+	/** Gear worn over the clothes, one bit each in the order of EGear. Looks only until there are items for it. */
+	uint8 GetWorn() const { return Worn; }
+	void SetWorn(uint8 NewWorn) { Worn = NewWorn; }
+
 	/** Development only: how far the shown hands are from what they should be holding, cm. */
 	FString GetShownReach() const;
 
@@ -161,6 +170,8 @@ private:
 	UPROPERTY(ReplicatedUsing = OnRep_Stance) EStance RemoteStance = EStance::Stand;
 	UPROPERTY(Replicated) int8 Lean = 0;
 	UPROPERTY(Replicated) uint8 Side = 0;
+	UPROPERTY(Replicated) uint8 Person = 0;
+	UPROPERTY(Replicated) uint8 Worn = 0;
 	UPROPERTY(Replicated) FString AbsentName;
 	UPROPERTY(Replicated) uint8 AbsentSquad = 0;
 

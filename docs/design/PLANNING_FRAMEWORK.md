@@ -153,6 +153,7 @@ This section is the one-page "why". All rules, tiers, numbers and organ behaviou
 
 ### 6.0 Factions
 - **Tide** vs **Kiln** (working names). Fictional, deliberately not recognizable nationalities.
+- **People, not soldiers (ruled 2026-12-29):** the base model must not look military. Armour, vests and similar gear are welcome, as separate things worn over ordinary clothes, and could become part of the inventory. My reading of the rest: Tide wears short waxed jackets with hoods, Kiln canvas coats with neck cloths, both with jeans, work boots and bare hands; the jacket's colour tells the sides apart. Vest, helmet and pack exist as models that fit anyone, but no item or rule uses them yet.
 - **Symmetric for MVP:** same kit and rules, different looks. Asymmetry is deferred, not banned.
 
 ### 6.1 Roles (chosen on joining a round)

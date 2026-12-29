@@ -56,6 +56,19 @@ void USoldierLook::Build(AFlatlineCharacter& Soldier)
 	Body->SetOwnerNoSee(true);
 	Body->RegisterComponent();
 	Body->AddTickPrerequisiteActor(&Soldier); // the pose is worked out in its tick
+	for (const TCHAR* Name : { TEXT("vest"), TEXT("helmet"), TEXT("pack") })
+	{
+		USkeletalMeshComponent* Part = NewObject<USkeletalMeshComponent>(&Soldier);
+		Part->SetupAttachment(Body);
+		Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		Part->SetGenerateOverlapEvents(false);
+		Part->SetSkeletalMesh(LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Art/Models/SK_%s.SK_%s"), Name, Name)));
+		Part->SetBoundsScale(1.5f);
+		Part->SetVisibility(false);
+		Part->RegisterComponent();
+		Part->SetLeaderPoseComponent(Body);
+		Gear.Add(Part);
+	}
 	const TCHAR* Names[] = { TEXT("rifle"), TEXT("rifle_mag"), TEXT("rifle_bolt"), TEXT("stump"), TEXT("stump"), TEXT("stump"), TEXT("stump"), TEXT("strap") };
 	static_assert(UE_ARRAY_COUNT(Names) == Count);
 	for (const TCHAR* Name : Names)
@@ -78,6 +91,11 @@ void USoldierLook::Clear()
 	{
 		if (Part) Part->DestroyComponent();
 	}
+	for (USkeletalMeshComponent* Part : Gear)
+	{
+		if (Part) Part->DestroyComponent();
+	}
+	Gear.Reset();
 	if (Body) Body->DestroyComponent();
 	Body = nullptr;
 	Pieces.Reset();
@@ -120,10 +138,11 @@ void USoldierLook::Pose(AFlatlineCharacter& Soldier, float DeltaTime)
 	const FVisibleBody& Look = Soldier.GetMedical()->GetVisible();
 	const FBodyPose& Stand = Soldier.GetPose();
 	const UWeaponComponent& Weapon = *Soldier.GetWeapon();
-	if (Side != Soldier.GetSide())
+	if (Side != Soldier.GetSide() || Person != Soldier.GetPerson())
 	{
 		Side = Soldier.GetSide();
-		Body->SetSkeletalMesh(LoadObject<USkeletalMesh>(nullptr, Side == 2 ? TEXT("/Game/Art/Models/SK_kiln.SK_kiln") : TEXT("/Game/Art/Models/SK_tide.SK_tide")));
+		Person = Soldier.GetPerson();
+		Body->SetSkeletalMesh(LoadObject<USkeletalMesh>(nullptr, *FString::Printf(TEXT("/Game/Art/Models/SK_%s_%d.SK_%s_%d"), Side == 2 ? TEXT("kiln") : TEXT("tide"), Person % 3, Side == 2 ? TEXT("kiln") : TEXT("tide"), Person % 3)));
 		Body->SetAnimInstanceClass(USoldierAnim::StaticClass());
 		Skins.Reset();
 		for (int32 i = 0; i < NumRegions; ++i)
@@ -359,6 +378,11 @@ void USoldierLook::Paint(AFlatlineCharacter& Soldier, bool bShown, bool bArmed)
 	const FLinearColor Cloth = Art::Uniform(Side);
 	Body->SetVisibility(bShown);
 	Body->SetOwnerNoSee(bMine);
+	for (int32 i = 0; i < Gear.Num(); ++i)
+	{
+		Gear[i]->SetVisibility(bShown && (Soldier.GetWorn() & (1 << i)) != 0);
+		Gear[i]->SetOwnerNoSee(bMine);
+	}
 	constexpr ERegion Limbs[] = { ERegion::ArmL, ERegion::ArmR, ERegion::LegL, ERegion::LegR };
 	const FName Joints[] = { TEXT("upperarm_l"), TEXT("upperarm_r"), TEXT("thigh_l"), TEXT("thigh_r") };
 	for (int32 i = 0; i < Count; ++i)

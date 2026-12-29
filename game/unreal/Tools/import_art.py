@@ -211,12 +211,12 @@ names = [b[0] for b in data["bones"]]
 if lib.does_asset_exist("/Game/Art/Models/SKEL_soldier"):
     raise RuntimeError("run this through make-art.bat, which removes the old soldiers first")
 skeleton = unreal.ArtBuilder.new_skeleton("/Game/Art/Models", "SKEL_soldier")
-for kind, m in data["bodies"].items():
+for kind, m in {**data["bodies"], **data["gear"]}.items():
     n = len(m["layer"]) * 3
     body = unreal.ArtBuilder.new_body("/Game/Art/Models", f"SK_{kind}")
     ok = unreal.ArtBuilder.build_body(body, skeleton, names, [names.index(b[1]) if b[1] else -1 for b in data["bones"]], [unreal.Vector(*b[2]) for b in data["bones"]],
                                       [unreal.Vector(*m["p"][i * 3:i * 3 + 3]) for i in range(n)], [unreal.Vector2D(*m["uv"][i * 2:i * 2 + 2]) for i in range(n)], [unreal.Vector2D(m["layer"][i // 3], m["shade"][i]) for i in range(n)],
-                                      [m["mask"][i // 3] for i in range(n)], m["slot"], data["slots"], m["bones"], m["weights"], lib.load_asset("/Game/Art/M_Retro"))
+                                      [m["mask"][i // 3] for i in range(n)], m["slot"], data["slots"] if kind in data["bodies"] else ["gear"], m["bones"], m["weights"], lib.load_asset("/Game/Art/M_Retro"))
     if not ok or not lib.save_loaded_asset(body, False):
         bad.append(f"SK_{kind}")
 if not lib.save_loaded_asset(skeleton, False):

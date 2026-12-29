@@ -83,6 +83,8 @@ void AFlatlineCharacter::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	DOREPLIFETIME_CONDITION(AFlatlineCharacter, Lean, COND_SkipOwner);
 	DOREPLIFETIME(AFlatlineCharacter, Side);
 	DOREPLIFETIME(AFlatlineCharacter, AbsentName);
+	DOREPLIFETIME_CONDITION(AFlatlineCharacter, Person, COND_InitialOnly);
+	DOREPLIFETIME(AFlatlineCharacter, Worn);
 	DOREPLIFETIME(AFlatlineCharacter, AbsentSquad);
 }
 
@@ -90,6 +92,11 @@ void AFlatlineCharacter::BeginPlay()
 {
 	Super::BeginPlay();
 	SpawnTransform = GetActorTransform();
+	if (HasAuthority())
+	{
+		static uint8 Next = 0;
+		Person = Next++ % 3;
+	}
 	Pose.Stature = Statures[0];
 	Pose.Feet = GetActorLocation() - FVector(0, 0, StanceHalfHeights[0]);
 	Pose.Yaw = GetActorRotation().Yaw;
